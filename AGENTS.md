@@ -17,6 +17,10 @@ nothing here needs it.
 These records are working material: they stay on disk, untracked, and are never
 published.
 
+- Execute loops design: `docs/superpowers/specs/2026-12-02-execute-loops-design.md`
+- Execute loops plan: `docs/superpowers/plans/2026-12-02-execute-loops.md`
+- Bot workspaces design: `docs/superpowers/specs/2026-12-02-bot-workspaces-design.md`
+- Bot workspaces plan: `docs/superpowers/plans/2026-12-02-bot-workspaces.md`
 - Project map design (active next move): `docs/superpowers/specs/2026-11-26-project-map-design.md`
 - Project map plan (active next move): `docs/superpowers/plans/2026-11-26-project-map.md`
 - Chat-attested operations design: `docs/superpowers/specs/2026-11-26-chat-attested-operations.md`
