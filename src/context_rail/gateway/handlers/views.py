@@ -7,7 +7,11 @@ from typing import TYPE_CHECKING, Any
 
 from context_rail.context import operating, recipes
 from context_rail.gateway.confirmation import confirmation_phrase
-from context_rail.gateway.handlers.common import parse_relation_filter, read_refusal
+from context_rail.gateway.handlers.common import (
+    parse_relation_filter,
+    read_refusal,
+    read_row_refusal,
+)
 from context_rail.kernel import structure
 from context_rail.model.primitives import CATEGORIES
 from context_rail.store import approval, query
@@ -39,11 +43,10 @@ def find(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
 
 
 def _allow(ctx: Context) -> Any:
-    reach = ctx.reach
-    if reach is None:
+    if ctx.reach is None:
         return None
-    return lambda slug, path, preset: reach.can_read(
-        slug, path=path, preset=preset
+    return lambda slug, path, preset: (
+        read_row_refusal(ctx, slug, path=path, preset=preset) is None
     )
 
 
@@ -55,7 +58,7 @@ def check_list(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]
     else:
         def allow(slug: str, path: str, preset: str | None) -> bool:
             if preset != "check":
-                return reach.can_read(slug, path=path, preset=preset)
+                return read_row_refusal(ctx, slug, path=path, preset=preset) is None
             row = ctx.index.conn.execute(
                 "SELECT dst FROM relations WHERE src_path = ? AND rel = 'verifies' "
                 "LIMIT 1",
@@ -368,12 +371,7 @@ def _readable(ctx: Context, slug: Any) -> bool:
         return True
     if not isinstance(slug, str) or not slug:
         return False
-    row = ctx.index.conn.execute(
-        "SELECT path, preset FROM docs WHERE slug = ? LIMIT 1", (slug,)
-    ).fetchone()
-    if row is None:
-        return False
-    return ctx.reach.can_read(slug, path=row[0], preset=row[1])
+    return read_refusal(ctx, slug) is None
 
 
 def ledger(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:

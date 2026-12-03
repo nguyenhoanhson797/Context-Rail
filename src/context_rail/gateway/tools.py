@@ -921,6 +921,12 @@ TOOLS: tuple[Tool, ...] = (
                 help="an item slug, or 'project' for a project-anchored role",
             ),
             Param("profile", "str", help="an Actor profile in the store"),
+            Param(
+                "workspace",
+                "str",
+                default="none",
+                help="none, external or hosted, within the role's ceiling",
+            ),
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.bots:bot_grant",
@@ -952,6 +958,11 @@ TOOLS: tuple[Tool, ...] = (
                 required=True,
                 positional=True,
                 help="the handle of the live bot",
+            ),
+            Param(
+                "task",
+                "str",
+                help="the task item this session works; one live session per task",
             ),
             Param("ttl_hours", "int", default=12, help="session lifetime in hours"),
             Param(

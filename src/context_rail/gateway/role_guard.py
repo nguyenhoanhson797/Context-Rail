@@ -8,15 +8,23 @@ rather than allowed, so a new command cannot quietly become a bot capability.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import json
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Mapping
 
+import yaml
+
+from context_rail.context.reach import ReachError, resolve_reach
 from context_rail.core.result import fail
+from context_rail.core.util import load_yaml
 from context_rail.gateway.attestation import ATTESTED_TOOLS
 from context_rail.gateway.delegation import DELEGATED_TOOLS
 from context_rail.gateway.tools import TOOLS
-from context_rail.model.roles import role_tools
+from context_rail.model.roles import master_role, role_tools
+from context_rail.store import query
 from context_rail.store.index import Index
+from context_rail.store.placement import PlacementError, scope_of
+from context_rail.store.write import WriteRefused
 
 if TYPE_CHECKING:
     from context_rail.context.reach import ReachSet
@@ -25,9 +33,13 @@ if TYPE_CHECKING:
 
 __all__ = [
     "OPS_HUMAN_ONLY",
+    "DocumentScope",
     "Targets",
     "authorize_role",
+    "check_assignment",
+    "document_scope",
     "reach_hint",
+    "scoped_document",
     "targets_for",
     "tools_for",
 ]
@@ -87,6 +99,15 @@ _ITEM_TOOLS = {
 
 
 @dataclass(frozen=True)
+class DocumentScope:
+    """The workspace a bot- or task-scoped document belongs to."""
+
+    kind: str
+    bot: str | None = None
+    task: str | None = None
+
+
+@dataclass(frozen=True)
 class Targets:
     """The documents one call would touch, derived from its parameters."""
 
@@ -96,12 +117,148 @@ class Targets:
     parent: str | None = None
     status: str | None = None
     relation: str | None = None
+    scope: DocumentScope | None = None
+
+
+def document_scope(
+    manifest: Any, preset: str | None, *, bot: Any = None, about: Any = ()
+) -> DocumentScope | None:
+    """Which scoped workspace a document's own data selects, if any.
+
+    This asks the placement resolver itself, so the guard and the writer never
+    disagree about which workspace a document belongs to.
+    """
+    if not preset:
+        return None
+    targets = (
+        (about,)
+        if isinstance(about, str)
+        else tuple(
+            target for target in about if isinstance(target, str) and target.strip()
+        )
+    )
+    try:
+        kind = scope_of(manifest, preset, bot=bot, about=targets)
+    except PlacementError as error:
+        raise WriteRefused(
+            error.write_code, error.message, {"reason": error.code, **error.details}
+        ) from None
+    if kind is None:
+        return None
+    if kind == "bot":
+        return DocumentScope("bot", bot=bot.strip() if isinstance(bot, str) else None)
+    return DocumentScope("task", task=targets[0])
+
+
+def scoped_document(
+    context: Context, *, path: str, preset: str | None
+) -> DocumentScope | None:
+    """The indexed document's scope, or None when its scope cannot resolve."""
+    try:
+        return _indexed_scope(context, path, preset)
+    except WriteRefused:
+        return None
+
+
+def _indexed_scope(
+    context: Context, path: str, preset: str | None
+) -> DocumentScope | None:
+    if not preset or (
+        preset not in context.manifest.bot_placement
+        and preset not in context.manifest.task_placement
+    ):
+        return None
+    row = context.index.conn.execute(
+        "SELECT value_json FROM fields WHERE path = ? AND key = 'bot'", (path,)
+    ).fetchone()
+    bot = None if row is None else _json_value(row[0])
+    return document_scope(
+        context.manifest, preset, bot=bot, about=_about_targets(context.index, path)
+    )
+
+
+def _about_targets(index: Index, path: str) -> tuple[str, ...]:
+    return tuple(
+        found[0]
+        for found in index.conn.execute(
+            "SELECT dst FROM relations WHERE src_path = ? AND rel = 'about' "
+            "ORDER BY rowid",
+            (path,),
+        )
+    )
+
+
+def _json_value(raw: str) -> Any:
+    try:
+        return json.loads(raw)
+    except ValueError:
+        return None
 
 
 def targets_for(
-    tool_name: str, params: Mapping[str, Any], index: Index
+    tool_name: str, params: Mapping[str, Any], context: Context
 ) -> Targets:
     """The targets this tool's parameters name, resolved where the index can."""
+    targets = _base_targets(tool_name, params, context.index)
+    scope = _targets_scope(targets, tool_name, params, context)
+    return targets if scope is None else replace(targets, scope=scope)
+
+
+def _targets_scope(
+    targets: Targets,
+    tool_name: str,
+    params: Mapping[str, Any],
+    context: Context,
+) -> DocumentScope | None:
+    if not targets.preset:
+        return None
+    if tool_name == "add":
+        fields = _set_values(params.get("set"))
+        about = _relation_targets(params.get("rel"), "about")
+        return document_scope(
+            context.manifest,
+            targets.preset,
+            bot=fields.get("bot"),
+            about=about,
+        )
+    slug = targets.writes[0] if targets.writes else None
+    row = _doc(context.index, slug)
+    if row is None:
+        return None
+    if tool_name == "update":
+        requested = _set_values(params.get("set"))
+        if "bot" in requested:
+            return document_scope(
+                context.manifest,
+                targets.preset,
+                bot=requested.get("bot"),
+                about=_about_targets(context.index, row[0]),
+            )
+    return _indexed_scope(context, row[0], targets.preset)
+
+
+def _set_values(values: Any) -> dict[str, Any]:
+    if isinstance(values, str):
+        values = (values,)
+    if not isinstance(values, (list, tuple)):
+        return {}
+    fields: dict[str, Any] = {}
+    for raw in values:
+        if not isinstance(raw, str):
+            continue
+        key, separator, text = raw.partition("=")
+        if not separator or not key.strip():
+            continue
+        try:
+            fields[key.strip()] = load_yaml(text)
+        except yaml.YAMLError:
+            continue
+    return fields
+
+
+def _base_targets(
+    tool_name: str, params: Mapping[str, Any], index: Index
+) -> Targets:
     if tool_name == "add":
         preset = _text(params.get("preset"))
         parents = _relation_targets(params.get("rel"), "part_of")
@@ -309,21 +466,30 @@ def authorize_role(
             reach_hint(context.reach, identity.name),
         )
     role = identity.role
+    reach = context.reach
+    targets: Targets | None = None
+    if tool.name in ("add", "update"):
+        targets = targets_for(tool.name, params, context)
+        if targets.scope is not None:
+            if reach is None:
+                return _refuse("method_not_in_role", "the bot has no reach", None)
+            return _check_scope_write(context, role, reach, targets)
     allowed = role_tools(role)
     if tool.name == "do":
-        targets = targets_for(tool.name, params, context.index)
-        return _check_action(context, role, context.reach, targets)
+        if targets is None:
+            targets = targets_for(tool.name, params, context)
+        return _check_action(context, role, reach, targets)
     if tool.name not in allowed:
         return _refuse(
             "method_not_in_role",
             f"role {role.name!r} may not call {tool.name!r}",
-            reach_hint(context.reach, identity.name),
+            reach_hint(reach, identity.name),
             tools=sorted(allowed),
         )
-    reach = context.reach
     if reach is None:
         return _refuse("method_not_in_role", "the bot has no reach", None)
-    targets = targets_for(tool.name, params, context.index)
+    if targets is None:
+        targets = targets_for(tool.name, params, context)
     if tool.name == "relocate":
         if not reach.write_all:
             return _refuse(
@@ -389,6 +555,172 @@ def _check_link(
                 reach_hint(reach, context.identity.name),
             )
     return None
+
+
+def _check_scope_write(
+    context: Context, role: Any, reach: ReachSet, targets: Targets
+) -> dict[str, Any] | None:
+    """The workspace rule for one bot- or task-scoped document."""
+    scope = targets.scope
+    if scope is None:
+        return None
+    master = master_role(context.pack.operating.roles)
+    is_master = master is not None and role.name == master.name
+    if scope.kind == "bot":
+        return _check_bot_document(context, role, reach, targets, scope, is_master)
+    return _check_task_document(context, role, reach, targets, scope, is_master)
+
+
+def _check_bot_document(
+    context: Context,
+    role: Any,
+    reach: ReachSet,
+    targets: Targets,
+    scope: DocumentScope,
+    is_master: bool,
+) -> dict[str, Any] | None:
+    bot = scope.bot
+    preset = targets.preset
+    identity = context.identity
+    if bot is None:
+        return _refuse(
+            "write_out_of_reach",
+            "the bot workspace document names no bot",
+            None,
+            preset=preset,
+        )
+    mode = identity.seat.workspace if identity.seat is not None else "none"
+    if identity.name == bot:
+        if preset == "bot-profile":
+            return None
+        if role.workspace != "write" or mode not in ("external", "hosted"):
+            return _refuse(
+                "write_out_of_reach",
+                f"bot {bot!r} has workspace {role.workspace!r} and grant mode "
+                f"{mode!r}; it may not write {preset!r}",
+                reach_hint(reach, identity.name),
+                bot=bot,
+                preset=preset,
+                workspace=role.workspace,
+                mode=mode,
+            )
+        return None
+    if is_master and preset == "bot-handoff":
+        target = query.live_seats(context.index).get(bot)
+        if target is not None and target.workspace in ("external", "hosted"):
+            return None
+        return _refuse(
+            "write_out_of_reach",
+            f"bot {bot!r} has no inbox; a bot handoff needs an external or "
+            "hosted grant",
+            reach_hint(reach, identity.name),
+            bot=bot,
+            preset=preset,
+        )
+    return _refuse(
+        "write_out_of_reach",
+        f"bot {bot!r}'s {preset} is outside bot {identity.name!r}'s write reach",
+        reach_hint(reach, identity.name),
+        bot=bot,
+        preset=preset,
+    )
+
+
+def _check_task_document(
+    context: Context,
+    role: Any,
+    reach: ReachSet,
+    targets: Targets,
+    scope: DocumentScope,
+    is_master: bool,
+) -> dict[str, Any] | None:
+    task = scope.task
+    preset = targets.preset
+    identity = context.identity
+    if task is None:
+        return _refuse(
+            "write_out_of_reach",
+            "the task workspace document names no task",
+            None,
+            preset=preset,
+        )
+    if is_master:
+        if preset in ("bot-brief", "bot-handoff"):
+            return None
+        return _refuse(
+            "write_out_of_reach",
+            f"the master may write a brief or a handoff for task {task!r}, "
+            f"never {preset!r}",
+            reach_hint(reach, identity.name),
+            task=task,
+            preset=preset,
+        )
+    if preset == "bot-brief":
+        return _refuse(
+            "write_out_of_reach",
+            f"only the master or the human writes the brief for task {task!r}",
+            reach_hint(reach, identity.name),
+            task=task,
+            preset=preset,
+        )
+    row = _doc(context.index, task)
+    if row is None or not reach.can_write(task, path=row[0], preset=row[1]):
+        return _refuse(
+            "write_out_of_reach",
+            f"task {task!r} is outside bot {identity.name!r}'s write reach",
+            reach_hint(reach, identity.name),
+            task=task,
+            preset=preset,
+        )
+    mode = identity.seat.workspace if identity.seat is not None else "none"
+    if role.workspace != "write" or mode not in ("external", "hosted"):
+        return _refuse(
+            "write_out_of_reach",
+            f"bot {identity.name!r} has workspace {role.workspace!r} and grant "
+            f"mode {mode!r}; it writes no task documents",
+            reach_hint(reach, identity.name),
+            task=task,
+            preset=preset,
+            workspace=role.workspace,
+            mode=mode,
+        )
+    return None
+
+
+def check_assignment(context: Context, item: str, bot: str | None) -> None:
+    """Refuse an ``owned_by`` link to a live bot whose reach cannot write the item."""
+    if bot is None:
+        return
+    target = query.live_seats(context.index).get(bot)
+    if target is None:
+        return
+    role = context.pack.operating.roles.get(target.role)
+    row = _doc(context.index, item)
+    if role is None or row is None:
+        raise WriteRefused(
+            "PERMISSION_DENIED",
+            f"bot {bot!r} cannot be assigned {item!r}",
+            {"reason": "assignment_out_of_reach", "bot": bot, "item": item},
+        )
+    try:
+        reach = resolve_reach(context.index, context.pack, role, target)
+    except ReachError as error:
+        raise WriteRefused(
+            "PERMISSION_DENIED",
+            f"bot {bot!r} has no reach: {error}",
+            {"reason": "assignment_out_of_reach", "bot": bot, "item": item},
+        ) from error
+    if not reach.can_write(item, path=row[0], preset=row[1]):
+        raise WriteRefused(
+            "PERMISSION_DENIED",
+            f"bot {bot!r} cannot write {item!r}, so it cannot be assigned to it",
+            {
+                "reason": "assignment_out_of_reach",
+                "bot": bot,
+                "item": item,
+                "reach_hint": reach_hint(reach, bot),
+            },
+        )
 
 
 def _check_action(

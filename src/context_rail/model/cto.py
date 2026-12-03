@@ -172,6 +172,9 @@ PROFILE_KEYS = (
     "budget",
     "skills",
     "budgets",
+    # The bot a bot-scoped profile belongs to; placement metadata, not a
+    # profile behavior key.
+    "bot",
 )
 #: Runtime fields a profile used to carry; the tool that runs the agent owns them now.
 REMOVED_PROFILE_KEYS = (

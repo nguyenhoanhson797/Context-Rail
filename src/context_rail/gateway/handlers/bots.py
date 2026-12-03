@@ -19,7 +19,14 @@ from context_rail.gateway.handlers.common import (
 )
 from context_rail.gateway.tools import reserved_bot_names
 from context_rail.kernel.seats import fold
-from context_rail.model.roles import check_profile_narrows, is_name, Role
+from context_rail.model.roles import (
+    check_profile_narrows,
+    grant_modes,
+    has_workspace,
+    is_name,
+    master_role,
+    Role,
+)
 from context_rail.model.seats import GRANT_KINDS, HUMAN, SEAT_GRANTED, SEAT_KINDS, SEAT_REVOKED
 from context_rail.store import query
 from context_rail.store.location import local_dir
@@ -29,6 +36,7 @@ from context_rail.store.sessions import (
     close_all_sessions,
     close_sessions,
     drop_expired_sessions,
+    iter_sessions,
     open_session,
 )
 from context_rail.store.write import WriteRefused, commit
@@ -127,6 +135,7 @@ def bot_grant(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
                 "roles": sorted(ctx.pack.operating.roles),
             },
         )
+    mode = _grant_mode(args.get("workspace"), role)
     _check_granter(identity, role_name)
     _check_name(seat)
     _check_anchor(ctx, role, anchor)
@@ -168,6 +177,7 @@ def bot_grant(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
             "anchor": anchor,
             "profile": profile_name,
             "granted_by": identity.name,
+            "workspace": mode,
         },
     }
     with store_lock(ctx.store):
@@ -185,6 +195,7 @@ def bot_grant(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
                 f"bot {identity.name!r} is no longer live",
                 {"reason": "granter_not_live", "seat": identity.name},
             )
+        _check_master_order(ctx, identity, live)
         commit(
             ctx.store,
             ctx.manifest,
@@ -201,6 +212,7 @@ def bot_grant(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
         "anchor": anchor,
         "profile": profile_name,
         "granted_by": identity.name,
+        "workspace": mode,
         "live": True,
     }
 
@@ -288,6 +300,7 @@ def bot_open(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
     identity = ctx.identity
     drop_expired_sessions(ctx.store)
     seat = _text(args.get("bot"), "bot")
+    task = _named(args.get("task"))
     hours = _ttl_hours(args.get("ttl_hours"))
     live = query.live_seats(ctx.index)
     target = live.get(seat)
@@ -298,15 +311,30 @@ def bot_open(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
             {"reason": "seat_unknown", "seat": seat, "live": sorted(live)},
         )
     _check_opener(ctx, identity, seat, target, live)
-    token, session = open_session(
-        ctx.store,
-        seat,
-        role=target.role,
-        anchor=target.anchor,
-        profile=target.profile,
-        granted_by=target.granted_by,
-        ttl_s=hours * 3600,
-    )
+    if task is None:
+        token, session = open_session(
+            ctx.store,
+            seat,
+            role=target.role,
+            anchor=target.anchor,
+            profile=target.profile,
+            granted_by=target.granted_by,
+            ttl_s=hours * 3600,
+        )
+    else:
+        with store_lock(ctx.store):
+            drop_expired_sessions(ctx.store)
+            _check_task_open(ctx, target, task)
+            token, session = open_session(
+                ctx.store,
+                seat,
+                role=target.role,
+                anchor=target.anchor,
+                profile=target.profile,
+                granted_by=target.granted_by,
+                task=task,
+                ttl_s=hours * 3600,
+            )
     expires = (
         None
         if session.expires is None
@@ -391,6 +419,93 @@ def _check_opener(
             "PERMISSION_DENIED",
             f"bot {identity.name!r} may not open {seat!r}",
             {"reason": "open_denied", "seat": seat},
+        )
+
+
+def _check_task_open(ctx: Context, target: Any, task: str) -> None:
+    """Refuse a task outside the bot's reach or already held by a live session."""
+    row = _anchor_doc(ctx, task)
+    if row is None:
+        raise WriteRefused(
+            "NOT_FOUND",
+            f"unknown task {task!r}",
+            {"reason": "task_unknown", "task": task},
+        )
+    role = ctx.pack.operating.roles.get(target.role)
+    if role is None:
+        raise WriteRefused(
+            "PERMISSION_DENIED",
+            f"bot {target.seat!r} holds role {target.role!r}, which the pack no longer declares",
+            {"reason": "seat_role_unknown", "seat": target.seat, "role": target.role},
+        )
+    try:
+        reach = resolve_reach(ctx.index, ctx.pack, role, target)
+    except ReachError as exc:
+        raise WriteRefused(
+            "PERMISSION_DENIED",
+            f"bot {target.seat!r} has no reach: {exc}",
+            {"reason": "reach_unresolved", "seat": target.seat},
+        ) from exc
+    if not reach.can_read(task, path=row[0], preset=row[1]):
+        raise WriteRefused(
+            "PERMISSION_DENIED",
+            f"task {task!r} is outside bot {target.seat!r}'s reach",
+            {"reason": "task_out_of_reach", "task": task, "bot": target.seat},
+        )
+    holder = next(
+        (session for _, session in iter_sessions(ctx.store) if session.task == task),
+        None,
+    )
+    if holder is not None:
+        raise WriteRefused(
+            "CONFLICT",
+            f"task {task!r} already has a live session held by bot {holder.seat!r}; "
+            "close that session before opening the task again",
+            {"reason": "task_claimed", "task": task, "seat": holder.seat},
+        )
+
+
+def _grant_mode(value: Any, role: Role) -> str:
+    mode = "none" if value is None else value
+    allowed = grant_modes(role)
+    if mode not in allowed:
+        raise WriteRefused(
+            "VALIDATION_FAILED",
+            f"workspace {mode!r} is outside role {role.name!r}'s "
+            f"{role.workspace!r} ceiling",
+            {
+                "reason": "workspace_not_in_ceiling",
+                "workspace": mode,
+                "allowed": list(allowed),
+            },
+        )
+    return mode
+
+
+def _check_master_order(ctx: Context, identity: Any, live: dict[str, Any]) -> None:
+    """Refuse a bot grant before a live master when the pack has a workspace."""
+    if identity.kind == "human":
+        return
+    roles = ctx.pack.operating.roles
+    if not has_workspace(roles):
+        return
+    master = master_role(roles)
+    if (
+        master is None
+        or identity.kind != "seat"
+        or identity.role is None
+        or identity.role.name != master.name
+    ):
+        raise WriteRefused(
+            "PERMISSION_DENIED",
+            "only the master grants bots in a pack with a workspace",
+            {"reason": "master_required", "master": None if master is None else master.name},
+        )
+    if not any(seat.role == master.name for seat in live.values()):
+        raise WriteRefused(
+            "PERMISSION_DENIED",
+            f"no live master bot exists yet; the human grants role {master.name!r} first",
+            {"reason": "master_required", "master": master.name},
         )
 
 

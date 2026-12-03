@@ -53,6 +53,7 @@ __all__ = [
     "Sees",
     "check_profile_narrows",
     "grant_modes",
+    "has_workspace",
     "is_name",
     "master_role",
     "parse_roles",
@@ -226,6 +227,11 @@ def grant_modes(role: Role) -> tuple[str, ...]:
     return GRANT_MODES[role.workspace]
 
 
+def has_workspace(roles: Mapping[str, Role]) -> bool:
+    """Whether any role places a bot or task workspace."""
+    return any(role.workspace in ("read", "write") for role in roles.values())
+
+
 def _check_bot_presets(pack: Pack, roles: dict[str, Role]) -> None:
     """A bot-adopting pack must declare the presets its bot roles place."""
     if not any(name in pack.presets for name in BOT_PRESETS):
@@ -261,9 +267,7 @@ def _check_master(roles: dict[str, Role]) -> None:
             + ", ".join(sorted(holders))
             + "); a pack has exactly one master"
         )
-    if not holders and any(
-        role.workspace in ("read", "write") for role in roles.values()
-    ):
+    if not holders and has_workspace(roles):
         refuse(
             "a pack with a read or write workspace role needs one project-anchored "
             "role holding grant (the master)"

@@ -1088,7 +1088,7 @@ def approval_records(
 def seat_events(ix: Index) -> list[SeatEvent]:
     """Every projected seat grant and revoke, oldest first by ``(at, id)``."""
     rows = ix.conn.execute(
-        "SELECT kind, seat, role, anchor, profile, actor_by, at, record_id "
+        "SELECT kind, seat, role, anchor, profile, actor_by, at, record_id, workspace "
         "FROM seats ORDER BY at, record_id"
     ).fetchall()
     return [SeatEvent(*row) for row in rows]

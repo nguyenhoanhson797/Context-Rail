@@ -18,7 +18,7 @@ from context_rail.model.fields import (
     schema_version,
     string,
 )
-from context_rail.model.roles import MAX_NAME_LENGTH, is_name
+from context_rail.model.roles import GRANT_MODES, MAX_NAME_LENGTH, is_name
 
 __all__ = [
     "BOT_GRANTED",
@@ -47,11 +47,14 @@ SEAT_GRANTED = BOT_GRANTED
 SEAT_REVOKED = BOT_REVOKED
 SEAT_KINDS = (BOT_GRANTED, BOT_REVOKED, LEGACY_SEAT_GRANTED, LEGACY_SEAT_REVOKED)
 GRANT_KINDS = (BOT_GRANTED, LEGACY_SEAT_GRANTED)
-GRANT_KEYS = ("schema", "seat", "role", "anchor", "profile", "granted_by")
+GRANT_KEYS = ("schema", "seat", "role", "anchor", "profile", "granted_by", "workspace")
 REVOKE_KEYS = ("schema", "seat", "revoked_by")
 #: The granter name of a verified human. It is never a seat name.
 HUMAN = "human"
 _WHAT = "bot record"
+_GRANT_MODES = tuple(
+    dict.fromkeys(mode for modes in GRANT_MODES.values() for mode in modes)
+)
 
 
 @dataclass(frozen=True)
@@ -66,6 +69,7 @@ class SeatEvent:
     by: str
     at: str
     record_id: str
+    workspace: str = "none"
 
 
 def parse_seat_event(
@@ -110,7 +114,16 @@ def parse_seat_event(
         _by(payload["granted_by"], "granted_by"),
         at,
         record_id,
+        _workspace(payload.get("workspace", "none")),
     )
+
+
+def _workspace(value: Any) -> str:
+    if not isinstance(value, str) or value not in _GRANT_MODES:
+        refuse(
+            f"{_WHAT}.workspace must be one of: " + ", ".join(_GRANT_MODES)
+        )
+    return value
 
 
 def _seat_name(value: Any) -> str:

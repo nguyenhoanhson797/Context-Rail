@@ -54,6 +54,7 @@ class Session:
     granted_by: str | None
     created: float
     expires: float | None
+    task: str | None = None
 
 
 def open_session(
@@ -64,6 +65,7 @@ def open_session(
     anchor: str | None = None,
     profile: str | None = None,
     granted_by: str | None = None,
+    task: str | None = None,
     ttl_s: int | None = DEFAULT_TTL_S,
     now: float | None = None,
 ) -> tuple[str, Session]:
@@ -82,6 +84,7 @@ def open_session(
         granted_by=granted_by,
         created=created,
         expires=None if ttl_s is None else created + ttl_s,
+        task=task,
     )
     folder = _folder(store)
     folder.mkdir(parents=True, exist_ok=True)
@@ -197,10 +200,13 @@ def _load(path: Path) -> Session | None:
 
 
 def _session(raw: dict[str, Any]) -> Session:
-    if set(raw) != set(Session.__dataclass_fields__):
+    fields = set(Session.__dataclass_fields__)
+    if set(raw) - fields:
         raise TypeError("unexpected session keys")
+    # A session written before task bindings has no task key; it is not dead.
+    raw.setdefault("task", None)
     text = ("id", "seat")
-    optional_text = ("role", "anchor", "profile", "granted_by")
+    optional_text = ("role", "anchor", "profile", "granted_by", "task")
     for key in text:
         if not isinstance(raw[key], str) or not raw[key]:
             raise TypeError(key)

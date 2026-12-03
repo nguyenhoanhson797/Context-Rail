@@ -20,6 +20,7 @@ class LiveSeat:
     profile: str | None
     granted_by: str
     granted_at: str
+    workspace: str = "none"
 
 
 def fold(events: Sequence[SeatEvent]) -> dict[str, LiveSeat]:
@@ -37,7 +38,13 @@ def fold(events: Sequence[SeatEvent]) -> dict[str, LiveSeat]:
             if event.by != HUMAN and event.by not in live:
                 continue
             live[event.seat] = LiveSeat(
-                event.seat, event.role, event.anchor, event.profile, event.by, event.at
+                event.seat,
+                event.role,
+                event.anchor,
+                event.profile,
+                event.by,
+                event.at,
+                event.workspace,
             )
         elif event.seat in live:
             for name in _lineage(live, event.seat):

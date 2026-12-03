@@ -41,6 +41,7 @@ __all__ = [
     "path_fields",
     "placement_relations",
     "record_root",
+    "scope_of",
     "template_for",
 ]
 
@@ -467,6 +468,18 @@ class PlacementGraph:
 
 
 def _scope_of(manifest: Manifest, node: _Node) -> str | None:
+    """Which scoped placement map a document's own data selects, if any."""
+    return scope_of(
+        manifest,
+        node.preset,
+        bot=node.fields.get("bot"),
+        about=node.relations.get("about", ()),
+    )
+
+
+def scope_of(
+    manifest: Manifest, preset: str, *, bot: Any = None, about: Any = ()
+) -> str | None:
     """Which scoped placement map a document's own data selects, if any.
 
     A bot-scoped document carries its bot in frontmatter; a task-scoped
@@ -474,29 +487,36 @@ def _scope_of(manifest: Manifest, node: _Node) -> str | None:
     Both signals on one doubly-mapped document are refused, and so is a
     mapped document that names neither: the scope is never guessed.
     """
-    in_bot = node.preset in manifest.bot_placement
-    in_task = node.preset in manifest.task_placement
+    in_bot = preset in manifest.bot_placement
+    in_task = preset in manifest.task_placement
     if not in_bot and not in_task:
         return None
-    bot_hit = in_bot and isinstance(node.fields.get("bot"), str) and bool(
-        node.fields["bot"].strip()
+    bot_hit = in_bot and isinstance(bot, str) and bool(bot.strip())
+    targets = tuple(
+        target for target in about if isinstance(target, str) and target.strip()
     )
-    task_hit = in_task and any(node.relations.get("about", ()))
+    task_hit = in_task and bool(targets)
     if bot_hit and task_hit:
         raise PlacementError(
             "placement_ambiguous",
-            f"{node.slug!r} names both a bot and an about target",
-            {"slug": node.slug},
+            f"{preset!r} names both a bot and an about target",
+            {"preset": preset},
         )
     if bot_hit:
         return "bot"
     if task_hit:
+        if len(targets) > 1:
+            raise PlacementError(
+                "placement_ambiguous",
+                f"{preset!r} names more than one about target",
+                {"preset": preset, "targets": list(targets)},
+            )
         return "task"
     raise PlacementError(
         "placement_unresolved",
-        f"{node.slug!r} is placed by a scoped map and needs a bot field "
+        f"{preset!r} is placed by a scoped map and needs a bot field "
         "or an about target",
-        {"slug": node.slug},
+        {"preset": preset},
     )
 
 

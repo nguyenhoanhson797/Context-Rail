@@ -55,7 +55,15 @@ def test_the_vocabulary_is_fixed() -> None:
         "seat.granted",
         "seat.revoked",
     )
-    assert GRANT_KEYS == ("schema", "seat", "role", "anchor", "profile", "granted_by")
+    assert GRANT_KEYS == (
+        "schema",
+        "seat",
+        "role",
+        "anchor",
+        "profile",
+        "granted_by",
+        "workspace",
+    )
     assert REVOKE_KEYS == ("schema", "seat", "revoked_by")
 
 
@@ -87,6 +95,20 @@ def test_a_grant_parses() -> None:
         at=AT,
         record_id="rec-1",
     )
+
+
+def test_a_grant_records_its_workspace_mode_and_defaults_to_none() -> None:
+    assert _parse(SEAT_GRANTED, _grant()).workspace == "none"
+    assert _parse(SEAT_GRANTED, _grant(workspace="external")).workspace == "external"
+    assert _parse(SEAT_GRANTED, _grant(workspace="hosted")).workspace == "hosted"
+
+
+@pytest.mark.parametrize("mode", ["read", "Hosted", "", 3])
+def test_an_unknown_workspace_mode_is_refused(mode: Any) -> None:
+    with pytest.raises(ModelError) as caught:
+        _parse(SEAT_GRANTED, _grant(workspace=mode))
+
+    assert "workspace" in caught.value.message
 
 
 def test_a_grant_may_omit_the_profile_and_name_the_human() -> None:

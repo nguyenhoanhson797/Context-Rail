@@ -405,10 +405,7 @@ def validate_actor_write(
 
 def read_refusal(ctx: Context, slug: str, *, path: str | None = None) -> WriteRefused | None:
     """Why a direct read of ``slug`` is outside the caller's reach, or None."""
-    from context_rail.gateway.role_guard import reach_hint
-
-    reach = ctx.reach
-    if reach is None:
+    if ctx.reach is None:
         return None
     if path is None:
         row = ctx.index.conn.execute(
@@ -420,8 +417,68 @@ def read_refusal(ctx: Context, slug: str, *, path: str | None = None) -> WriteRe
             "SELECT path, preset FROM docs WHERE slug = ? AND path = ?",
             (slug, path),
         ).fetchone()
-    if row is not None and reach.can_read(slug, path=row[0], preset=row[1]):
+    if row is None:
+        from context_rail.gateway.role_guard import reach_hint
+
+        return WriteRefused(
+            "PERMISSION_DENIED",
+            f"{slug!r} is outside the bot's read reach",
+            {
+                "reason": "out_of_reach",
+                "reach_hint": reach_hint(ctx.reach, ctx.identity.name),
+            },
+        )
+    return read_row_refusal(ctx, slug, path=row[0], preset=row[1])
+
+
+def read_row_refusal(
+    ctx: Context, slug: str, *, path: str, preset: str | None
+) -> WriteRefused | None:
+    """Why an indexed document row is outside the caller's reach, or None.
+
+    A bot workspace and a task workspace are read through their own scope: a
+    bot reads its own folder and the task folders of tasks in its reach, even
+    though those paths are not under its graph reach. The caller passes the
+    row it already has, so a list never re-reads the index per document.
+    """
+    from context_rail.gateway.role_guard import reach_hint, scoped_document
+
+    reach = ctx.reach
+    if reach is None:
         return None
+    if reach.can_read(slug, path=path, preset=preset):
+        return None
+    scope = scoped_document(ctx, path=path, preset=preset)
+    if scope is not None and scope.kind == "bot":
+        if scope.bot == ctx.identity.name:
+            return None
+        return WriteRefused(
+            "PERMISSION_DENIED",
+            f"bot {scope.bot!r} is outside the bot's read reach",
+            {
+                "reason": "read_out_of_reach",
+                "bot": scope.bot,
+                "reach_hint": reach_hint(reach, ctx.identity.name),
+            },
+        )
+    if scope is not None and scope.kind == "task":
+        task_row = ctx.index.conn.execute(
+            "SELECT path, preset FROM docs WHERE slug = ? ORDER BY path LIMIT 1",
+            (scope.task,),
+        ).fetchone()
+        if task_row is not None and reach.can_read(
+            scope.task, path=task_row[0], preset=task_row[1]
+        ):
+            return None
+        return WriteRefused(
+            "PERMISSION_DENIED",
+            f"task {scope.task!r} is outside the bot's read reach",
+            {
+                "reason": "read_out_of_reach",
+                "task": scope.task,
+                "reach_hint": reach_hint(reach, ctx.identity.name),
+            },
+        )
     return WriteRefused(
         "PERMISSION_DENIED",
         f"{slug!r} is outside the bot's read reach",

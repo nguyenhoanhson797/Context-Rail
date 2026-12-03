@@ -729,6 +729,10 @@ def link(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
                 {"path": rel, "expected": expect, "actual": actual},
             )
         resolve_unique(index, dst)
+        if name == "owned_by" and not remove:
+            from context_rail.gateway.role_guard import check_assignment
+
+            check_assignment(ctx, doc.slug, dst)
         before = list(doc.relations.get(name, ()))
         if not remove:
             validate_relation_targets(

@@ -91,8 +91,8 @@ def truth_files(store: Path) -> dict[Path, bytes]:
     }
 
 
-def test_index_schema_fourteen_keeps_the_base_tables_and_fts():
-    assert INDEX_SCHEMA == 14
+def test_index_schema_fifteen_keeps_the_base_tables_and_fts():
+    assert INDEX_SCHEMA == 15
 
 
 def test_open_creates_the_typed_tables(store_factory):
@@ -105,9 +105,9 @@ def test_open_creates_the_typed_tables(store_factory):
             index.conn.execute(
                 "SELECT value FROM meta WHERE key = 'schema'"
             ).fetchone()[0]
-            == "14"
+            == "15"
         )
-        assert index.conn.execute("PRAGMA user_version").fetchone()[0] == 14
+        assert index.conn.execute("PRAGMA user_version").fetchone()[0] == 15
         assert not {"runs", "run_skills", "run_evaluations", "run_attempts"} & names
 
 

@@ -75,7 +75,7 @@ __all__ = [
     "pack_hash",
 ]
 
-INDEX_SCHEMA = 14
+INDEX_SCHEMA = 15
 #: Reported on the document row when a typed payload cannot be projected.
 INVALID_PAYLOAD = "invalid_payload"
 #: The Record kind that carries reports into triage.
@@ -320,7 +320,8 @@ _SCHEMA = (
         role TEXT,
         anchor TEXT,
         profile TEXT,
-        actor_by TEXT NOT NULL
+        actor_by TEXT NOT NULL,
+        workspace TEXT NOT NULL
     )
     """,
     "CREATE INDEX seats_seat_at ON seats(seat, at)",
@@ -516,6 +517,7 @@ _PROJECTION_COLUMNS = {
         "anchor",
         "profile",
         "actor_by",
+        "workspace",
     ),
     "candidates": (
         "path",
@@ -1468,6 +1470,7 @@ def _seat_rows(
         event.anchor,
         event.profile,
         event.by,
+        event.workspace,
     )
     return [("seats", row)]
 
