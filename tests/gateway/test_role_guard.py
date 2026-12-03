@@ -411,7 +411,7 @@ def test_a_profile_without_methods_inherits_the_roles_actions(
         granted = invoke(
             "seat grant",
             {
-                "seat": "worker-1",
+                "bot": "worker-1",
                 "role": "sprint-lead",
                 "anchor": role_store.orders,
                 "profile": "worker",

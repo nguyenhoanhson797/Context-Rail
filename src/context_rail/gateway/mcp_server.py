@@ -27,7 +27,7 @@ from context_rail.gateway.mcp_schema import input_schema, read_only_hint, tool_m
 from context_rail.gateway.role_guard import tools_for
 from context_rail.gateway.tools import TOOLS
 
-_SESSION_COMMAND = "rail seat open <seat> --print-env"
+_SESSION_COMMAND = "rail bot open <bot> --print-env"
 
 
 def build_server(
@@ -109,8 +109,8 @@ def build_server(
             if scoped and pinned_session is None and tool.permission != "read":
                 return fail(
                     "SESSION_REQUIRED",
-                    "this MCP server is not pinned to a seat session; "
-                    "open one with 'rail seat open'",
+                    "this MCP server is not pinned to a bot session; "
+                    "open one with 'rail bot open'",
                     {"reason": "session_required", "command": _SESSION_COMMAND},
                 )
             with caller_identity(pinned_actor, None, session=pinned_session):

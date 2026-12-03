@@ -1,6 +1,6 @@
 """Identity: who a call acts as.
 
-A store whose pack declares roles acts by seat, proven by a session token or
+A store whose pack declares roles acts by bot, proven by a session token or
 by a human channel. Any other store keeps the name-based actor it always had.
 This module is the one place that turns an actor name into rights; the rest of
 the gateway reads the resulting :class:`Identity`.
@@ -41,7 +41,7 @@ __all__ = [
 ]
 
 ANONYMOUS = "anonymous"
-_OPEN_COMMAND = "rail seat open <seat> --print-env"
+_OPEN_COMMAND = "rail bot open <bot> --print-env"
 ACTOR_HINT = "pass --actor <name> or set RAIL_ACTOR"
 _CTO = "cto"
 _LEAD_NAMES = (_CTO, HUMAN)
@@ -132,22 +132,22 @@ def resolve_identity(
     mode it is refused, and ``RAIL_ACTOR`` is never read. A terminal or the UI's
     per-run channel is the human only when no token is present. An ``attested``
     call carries a human's chat approval and acts only for the attested tools;
-    a real session or human channel still wins. ``lens`` names a live seat the
-    caller views the store as; a seat caller may only lens a seat whose anchor
+    a real session or human channel still wins. ``lens`` names a live bot the
+    caller views the store as; a bot caller may only lens a bot whose anchor
     lies in its read reach.
     """
     if context.role_mode and isinstance(actor, str) and actor.strip():
         if tty or human_channel:
             message = (
-                "this store acts by seat: drop --actor, because this terminal "
+                "this store acts by bot: drop --actor, because this terminal "
                 "or UI already acts as the human"
             )
         else:
             message = (
-                "this store acts by seat: --actor is not accepted; the project "
-                "owner binds it once with 'rail agent enable <seat> --role "
-                "<role> --anchor <anchor>', opens a session with 'rail seat open "
-                "<seat> --print-env', or runs this in a terminal or the local UI"
+                "this store acts by bot: --actor is not accepted; the project "
+                "owner binds it once with 'rail bot enable <bot> --role "
+                "<role> --anchor <anchor>', opens a session with 'rail bot open "
+                "<bot> --print-env', or runs this in a terminal or the local UI"
             )
         raise IdentityRefused(
             "PERMISSION_DENIED",
@@ -160,7 +160,7 @@ def resolve_identity(
         if lens is not None:
             raise IdentityRefused(
                 "VALIDATION_FAILED",
-                "this pack declares no roles; a seat lens needs a store with roles",
+                "this pack declares no roles; a bot lens needs a store with roles",
                 {"reason": "no_roles", "command": "rail pack use <pack>"},
             )
         return _legacy(context, actor, terminal=tty, human_channel=human_channel)
@@ -176,7 +176,7 @@ def resolve_identity(
 
 
 def _with_lens(context: Context, identity: Identity, name: str) -> Identity:
-    """``identity`` viewing the live seat ``name``, refused when it may not."""
+    """``identity`` viewing the live bot ``name``, refused when it may not."""
     if identity.kind == "seat" and name == identity.name:
         return identity
     live = query.live_seats(context.index)
@@ -184,13 +184,13 @@ def _with_lens(context: Context, identity: Identity, name: str) -> Identity:
     if target is None:
         raise IdentityRefused(
             "PERMISSION_DENIED",
-            f"no live seat is named {name!r}",
+            f"no live bot is named {name!r}",
             {"reason": "lens_unknown_seat", "seat": name, "candidates": sorted(live)},
         )
     if identity.kind == "seat" and not _can_read_anchor(context, identity, target.anchor):
         raise IdentityRefused(
             "PERMISSION_DENIED",
-            f"seat {name!r} is outside the caller's read reach",
+            f"bot {name!r} is outside the caller's read reach",
             {"reason": "lens_out_of_reach", "seat": name, "anchor": target.anchor},
         )
     return replace(identity, view_as=target)
@@ -240,14 +240,14 @@ def _seat(context: Context, token: str) -> Identity:
     live = query.live_seats(context.index)
     seat = live.get(found.seat)
     if seat is None:
-        raise _invalid(f"seat {found.seat!r} is not live")
+        raise _invalid(f"bot {found.seat!r} is not live")
     if _changed(found, seat) or _opened_before_grant(found, seat.granted_at):
-        raise _invalid(f"seat {found.seat!r} was granted again after this session opened")
+        raise _invalid(f"bot {found.seat!r} was granted again after this session opened")
     role = context.pack.operating.roles.get(seat.role)
     if role is None:
         raise IdentityRefused(
             "PERMISSION_DENIED",
-            f"seat {seat.seat!r} holds role {seat.role!r}, which the pack no longer declares",
+            f"bot {seat.seat!r} holds role {seat.role!r}, which the pack no longer declares",
             {"reason": "seat_role_unknown", "seat": seat.seat, "role": seat.role},
         )
     return Identity(

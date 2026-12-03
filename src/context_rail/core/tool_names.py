@@ -43,13 +43,13 @@ VISIBLE_ALIASES: dict[str, str] = {
     "change repath": "relocate",
     "check declare": "check",
     "check run": "verify",
-    "loop brief": "brief",
-    "loop result": "result",
-    "loop candidate": "candidate",
-    "loop review": "review",
-    "loop report": "report",
-    "loop triage": "triage",
-    "loop execution": "execution record",
+    "work brief": "brief",
+    "work result": "result",
+    "work candidate": "candidate",
+    "work review": "review",
+    "work report": "report",
+    "work triage": "triage",
+    "work execution": "execution record",
     "gate": "ci",
     "ops doctor": "doctor",
     "ops repair": "doctor repair",
@@ -87,6 +87,23 @@ COMPAT_ALIASES: dict[str, str] = {
     "ops gate": "ci",
     "ops sync driver": "sync driver",
     "ops adapters sync": "adapters sync",
+    # The seat surface and the old agent-verb group, kept for one release.
+    "seat list": "bot list",
+    "seat grant": "bot grant",
+    "seat revoke": "bot revoke",
+    "seat open": "bot open",
+    "seat close": "bot close",
+    "seat show": "bot show",
+    "agent enable": "bot enable",
+    "agent disable": "bot disable",
+    "agent show": "bot show",
+    "loop brief": "brief",
+    "loop result": "result",
+    "loop candidate": "candidate",
+    "loop review": "review",
+    "loop report": "report",
+    "loop triage": "triage",
+    "loop execution": "execution record",
 }
 
 ALIASES: dict[str, str] = {**VISIBLE_ALIASES, **COMPAT_ALIASES}
@@ -104,12 +121,14 @@ VISIBLE_PATHS: frozenset[str] = frozenset(VISIBLE_ALIASES) | {
     "explain",
     "why",
     "serve daemon",
-    "seat list",
-    "seat grant",
-    "seat revoke",
-    "seat open",
-    "seat close",
-    "seat show",
+    "bot list",
+    "bot grant",
+    "bot revoke",
+    "bot open",
+    "bot close",
+    "bot show",
+    "bot enable",
+    "bot disable",
 }
 
 #: Flat names accepted for continuity and where they move in the grouped surface.
@@ -129,13 +148,13 @@ LEGACY_TO_SURFACE: dict[str, str] = {
     "relocate": "change repath",
     "check": "check declare",
     "verify": "check run",
-    "brief": "loop brief",
-    "result": "loop result",
-    "candidate": "loop candidate",
-    "review": "loop review",
-    "report": "loop report",
-    "triage": "loop triage",
-    "execution record": "loop execution",
+    "brief": "work brief",
+    "result": "work result",
+    "candidate": "work candidate",
+    "review": "work review",
+    "report": "work report",
+    "triage": "work triage",
+    "execution record": "work execution",
     "ci": "gate",
     "doctor": "ops doctor",
     "reindex": "ops reindex",
@@ -168,12 +187,28 @@ LEGACY_TO_SURFACE: dict[str, str] = {
     "ops gate": "gate",
     "ops sync driver": "sync driver",
     "ops adapters sync": "ops adapters render",
+    "seat list": "bot list",
+    "seat grant": "bot grant",
+    "seat revoke": "bot revoke",
+    "seat open": "bot open",
+    "seat close": "bot close",
+    "seat show": "bot show",
+    "agent enable": "bot enable",
+    "agent disable": "bot disable",
+    "agent show": "bot show",
+    "loop brief": "work brief",
+    "loop result": "work result",
+    "loop candidate": "work candidate",
+    "loop review": "work review",
+    "loop report": "work report",
+    "loop triage": "work triage",
+    "loop execution": "work execution",
 }
 
 _LAUNCHER_REPLACEMENT = (
     "the rail no longer launches agents: run the work in your own tool, read the "
-    "context with `rail loop brief <item>`, then record the commit with "
-    "`rail loop candidate <item> --commit <sha>`"
+    "context with `rail work brief <item>`, then record the commit with "
+    "`rail work candidate <item> --commit <sha>`"
 )
 
 #: Launcher commands that were removed, each with the text that replaces it.
@@ -213,14 +248,14 @@ GROUP_SUMMARIES: dict[str, str] = {
     "read": "Inspect the map, the picture, items, activity and candidates.",
     "change": "Add, update, link, move, rename and repath documents.",
     "check": "List, declare or run Checks.",
-    "loop": "Record results, candidates and reports, and triage work.",
+    "work": "Record results, candidates and reports, and triage work.",
     "ops": "Maintain the store, packs, sync, adapters, code graph and measurements.",
     "pack": "Inspect, validate, create and switch packs.",
     "sync": "Integrate clone changes or install git drivers.",
     "adapters": "Render the managed agent files and skills.",
     "measure": "Compare versions, roll up recorded effort and check whether a fix recurred.",
     "serve": "Open an MCP or HTTP transport.",
-    "seat": "See which seats hold which roles, and manage them.",
+    "bot": "See which bots hold which roles, and manage them.",
 }
 
 #: Aliases whose surface wording differs from their canonical tool.

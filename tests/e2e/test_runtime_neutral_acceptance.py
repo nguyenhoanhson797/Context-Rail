@@ -346,7 +346,7 @@ def test_multi_manager_seats_keep_to_their_reach_through_the_record_loop(
     assert records_of(store, "candidate.recorded") == []
 
     with as_human():
-        revoked = invoke("seat revoke", {"seat": role_store.lead}, store=store, actor=None)
+        revoked = invoke("seat revoke", {"bot": role_store.lead}, store=store, actor=None)
     assert is_ok(revoked), revoked
     assert refusal(orders("show", {"slug": role_store.o1})) == (
         "PERMISSION_DENIED",

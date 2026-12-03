@@ -60,7 +60,7 @@ def seat_brief(
     documents = documents[:entries]
     lines = _lines(context, documents, role, extra_parts, seat, budget)
     active = [part for part in role.sees.parts if lines.get(part)]
-    header_line = f"# Seat {seat.seat} on {seat.anchor}"
+    header_line = f"# Bot {seat.seat} on {seat.anchor}"
     if with_role:
         guide = role_guide(context, seat.role)
         heads = [f"{header_line}\n\n{tier}" for tier in role_tiers(guide, budget // 3)]

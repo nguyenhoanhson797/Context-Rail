@@ -34,7 +34,7 @@ from context_rail.gateway.tools import (
 
 __all__ = ["main"]
 
-_SEAT_SLUG = re.compile(r"^[a-z][a-z0-9-]{0,39}$")
+_BOT_SLUG = re.compile(r"^[a-z][a-z0-9-]{0,39}$")
 SESSION_ENV_NAME = re.compile(r"^[A-Z_][A-Z0-9_]*$")
 _COMMAND_HEADS = frozenset(
     {tool.name.split()[0] for tool in TOOLS}
@@ -72,7 +72,7 @@ def _parser(tools: tuple[Tool, ...] = SURFACE_TOOLS) -> argparse.ArgumentParser:
         description="Context Rail: an agentic project workspace.",
         epilog=(
             "Daily: rail overview; rail read ...; rail change ...; "
-            "rail check declare|run; rail loop ...; rail gate.\n"
+            "rail check declare|run; rail work ...; rail gate.\n"
             "Setup and operations: rail init; rail ops ...; rail serve ...\n"
             "Every former flat command name remains accepted."
         ),
@@ -368,7 +368,7 @@ def _removed_replacement(name: str) -> str:
 def main(argv: list[str] | None = None) -> int:
     """Run one command and return the process exit code."""
     raw = list(sys.argv[1:] if argv is None else argv)
-    raw, lens = _split_seat_lens(raw)
+    raw, lens = _split_bot_lens(raw)
     args = _expand_legacy(raw)
     removed = _removed_command(args)
     if removed is not None:
@@ -436,16 +436,16 @@ def _text_output(declared: Tool | None, params: dict[str, Any]) -> bool:
     return any(param.name == "text" and param.type == "bool" for param in declared.params)
 
 
-def _split_seat_lens(argv: list[str]) -> tuple[list[str], str | None]:
-    """Read ``rail <seat> ...`` as a lens when the head is not a command."""
+def _split_bot_lens(argv: list[str]) -> tuple[list[str], str | None]:
+    """Read ``rail <bot> ...`` as a lens when the head is not a command."""
     index = _command_index(argv)
     if index is None:
         return argv, None
     token = argv[index]
-    if token in _COMMAND_HEADS or _SEAT_SLUG.fullmatch(token) is None:
+    if token in _COMMAND_HEADS or _BOT_SLUG.fullmatch(token) is None:
         return argv, None
     if index + 1 == len(argv):
-        return [*argv[:index], "seat", "show", token], None
+        return [*argv[:index], "bot", "show", token], None
     return [*argv[:index], *argv[index + 1 :]], token
 
 
@@ -553,7 +553,7 @@ def caller_session(env_name: str | None = None, store: str | Path | None = None)
 
 
 def _local_agent_session(store: str | Path | None) -> str | None:
-    """The credential ``agent enable`` wrote, or None when it is absent."""
+    """The credential ``bot enable`` wrote, or None when it is absent."""
     from context_rail.core.locate import (
         AGENT_TOKEN,
         StoreLocationError,

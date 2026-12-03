@@ -425,7 +425,7 @@ def test_contract_review_enforces_separation_and_model_rule(tmp_path: Path) -> N
             invoke(
                 "seat grant",
                 {
-                    "seat": "impl-1",
+                    "bot": "impl-1",
                     "role": "implementer",
                     "anchor": task,
                     "profile": "shared-prof",
@@ -438,7 +438,7 @@ def test_contract_review_enforces_separation_and_model_rule(tmp_path: Path) -> N
             invoke(
                 "seat grant",
                 {
-                    "seat": "rev-same-prof",
+                    "bot": "rev-same-prof",
                     "role": "reviewer",
                     "anchor": task,
                     "profile": "shared-prof",
@@ -450,7 +450,7 @@ def test_contract_review_enforces_separation_and_model_rule(tmp_path: Path) -> N
         assert is_ok(
             invoke(
                 "seat grant",
-                {"seat": "rev-1", "role": "reviewer", "anchor": task},
+                {"bot": "rev-1", "role": "reviewer", "anchor": task},
                 store=store,
                 actor=None,
             )

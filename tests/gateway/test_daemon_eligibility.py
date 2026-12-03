@@ -74,7 +74,7 @@ _STAY_DIRECT = (
     "mcp serve",
     "ui serve",
     "serve daemon",
-    "seat list",
+    "bot list",
     "doctor",
     "reindex",
     "measure versions",

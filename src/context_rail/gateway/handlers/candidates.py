@@ -245,7 +245,7 @@ def _refuse_reach(ctx: Context, seat: Any, role: Any, names: list[str]) -> None:
     more = len(violations) - _REACH_LISTED
     raise WriteRefused(
         "BUSINESS_RULE_VIOLATED",
-        "the commit changes files outside the seat's code write reach: "
+        "the commit changes files outside the bot's code write reach: "
         + listed
         + (f" and {more} more" if more > 0 else ""),
         {

@@ -54,7 +54,7 @@ def _etag(store: Path, slug: str) -> str:
 def _grant_seat(
     store: Path, seat: str, role: str, *, anchor: str, as_seat: str | None = None
 ) -> dict[str, Any]:
-    args = {"seat": seat, "role": role, "anchor": anchor}
+    args = {"bot": seat, "role": role, "anchor": anchor}
     if as_seat is None:
         with as_human():
             return invoke("seat grant", args, store=store, actor=None)

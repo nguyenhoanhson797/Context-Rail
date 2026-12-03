@@ -59,11 +59,11 @@ def next(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
         if identity.kind == ANONYMOUS:
             raise WriteRefused(
                 "PERMISSION_DENIED",
-                "this caller has no actor; pass --actor <name> or open a seat "
-                "session with `rail seat open <seat> --print-env`",
+                "this caller has no actor; pass --actor <name> or open a bot "
+                "session with `rail bot open <bot> --print-env`",
                 {
                     "reason": "actor_required",
-                    "command": "rail seat open <seat> --print-env",
+                    "command": "rail bot open <bot> --print-env",
                 },
             )
         if not args.get("item"):

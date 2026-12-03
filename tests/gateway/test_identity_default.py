@@ -130,4 +130,4 @@ def test_refusal_hints_name_print_env(role_store: SimpleNamespace) -> None:
     result = invoke("seat list", {}, store=role_store.store, actor="cto")
 
     assert refusal(result) == ("PERMISSION_DENIED", "actor_flag_refused")
-    assert result["error"]["details"]["command"] == "rail seat open <seat> --print-env"
+    assert result["error"]["details"]["command"] == "rail bot open <bot> --print-env"

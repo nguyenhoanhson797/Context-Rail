@@ -1,8 +1,8 @@
-"""The local agent credential: one seat a non-terminal caller uses automatically.
+"""The local bot credential: one bot a non-terminal caller uses automatically.
 
 A store that declares roles normally needs a session token. A single-agent local
 project should not have to carry that token in its environment or paste it into a
-conversation. ``agent enable`` is the one human step: it grants the seat if
+conversation. ``bot enable`` is the one human step: it grants the bot if
 needed, opens a session and stores it in the store's local directory. The CLI
 uses that credential for non-terminal callers when no ``RAIL_SESSION`` is set.
 """
@@ -18,7 +18,7 @@ from typing import Any
 from context_rail.core.locate import AGENT_TOKEN
 from context_rail.core.util import write_bytes_atomic
 from context_rail.gateway.gateway import Context
-from context_rail.gateway.handlers.seats import seat_grant
+from context_rail.gateway.handlers.bots import bot_grant
 from context_rail.store import query
 from context_rail.store.location import local_dir
 from context_rail.store.sessions import close_sessions, open_session, resolve_session
@@ -35,16 +35,16 @@ def agent_token_path(store: Path) -> Path:
 
 
 def enable(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
-    """Bind one live seat to this store and write its local credential."""
+    """Bind one live bot to this store and write its local credential."""
     if not ctx.role_mode:
         raise WriteRefused(
             "INVALID_STATE",
-            "this pack declares no roles; a local agent credential needs a pack with roles",
+            "this pack declares no roles; a local bot credential needs a pack with roles",
             {"reason": "no_roles", "command": "rail pack use <pack>"},
         )
     _human(ctx)
     live = query.live_seats(ctx.index)
-    seat = _seat_name(ctx, live, args.get("seat"))
+    seat = _seat_name(ctx, live, args.get("bot"))
     target = live.get(seat)
     if target is not None:
         role_name = target.role if args.get("role") is None else _text(args.get("role"), "role")
@@ -57,10 +57,10 @@ def enable(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
         profile_name = _text(profile_name, "profile")
 
     if target is None:
-        seat_grant(
+        bot_grant(
             ctx,
             {
-                "seat": seat,
+                "bot": seat,
                 "role": role_name,
                 "anchor": anchor,
                 "profile": profile_name,
@@ -71,13 +71,13 @@ def enable(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
     if target is None:
         raise WriteRefused(
             "INVALID_STATE",
-            f"seat {seat!r} was not granted",
+            f"bot {seat!r} was not granted",
             {"reason": "seat_not_live", "seat": seat},
         )
     if target.role != role_name or target.anchor != anchor:
         raise WriteRefused(
             "CONFLICT",
-            f"seat {seat!r} is live as {target.role!r} on {target.anchor!r}; "
+            f"bot {seat!r} is live as {target.role!r} on {target.anchor!r}; "
             f"revoke it before binding it as {role_name!r} on {anchor!r}",
             {
                 "reason": "seat_binding_mismatch",
@@ -115,7 +115,7 @@ def enable(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
 
 
 def disable(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
-    """Close the local credential and remove it; the seat grant stays live."""
+    """Close the local credential and remove it; the bot grant stays live."""
     _human(ctx)
     token = _read(ctx.store)
     if token is None:
@@ -130,7 +130,7 @@ def disable(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
 
 
 def show(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
-    """Whether a local credential exists and which live seat it names."""
+    """Whether a local credential exists and which live bot it names."""
     token = _read(ctx.store)
     if token is None:
         return {"enabled": False}
@@ -149,9 +149,9 @@ def show(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
 
 
 def _seat_name(ctx: Context, live: dict[str, Any], value: Any) -> str:
-    """The named seat, or the only one this store can mean."""
+    """The named bot, or the only one this store can mean."""
     if value is not None:
-        return _text(value, "seat")
+        return _text(value, "bot")
     if len(live) == 1:
         return next(iter(live))
     roles = sorted(ctx.pack.operating.roles)
@@ -160,7 +160,7 @@ def _seat_name(ctx: Context, live: dict[str, Any], value: Any) -> str:
     candidates = sorted(live) or roles
     raise WriteRefused(
         "VALIDATION_FAILED",
-        "seat is required; candidates: " + ", ".join(candidates),
+        "bot is required; candidates: " + ", ".join(candidates),
         {"reason": "seat_required", "seats": sorted(live), "roles": roles},
     )
 
@@ -183,7 +183,7 @@ def _human(ctx: Context) -> None:
     if ctx.identity.kind != "human":
         raise WriteRefused(
             "PERMISSION_DENIED",
-            "binding the local agent is human-only; run this in a terminal or the local UI",
+            "binding the local bot is human-only; run this in a terminal or the local UI",
             {"reason": "human_channel_required"},
         )
 

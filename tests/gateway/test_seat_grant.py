@@ -54,7 +54,7 @@ def grant(
     profile: str | None = None,
     as_seat: str | None = None,
 ) -> dict[str, Any]:
-    args: dict[str, Any] = {"seat": seat, "role": role, "anchor": anchor}
+    args: dict[str, Any] = {"bot": seat, "role": role, "anchor": anchor}
     if profile is not None:
         args["profile"] = profile
     if as_seat is None:
@@ -87,7 +87,7 @@ def test_the_human_bootstraps_the_first_lead_seat(role_store: SimpleNamespace) -
 
     anonymous = invoke(
         "seat grant",
-        {"seat": "lead-3", "role": "lead", "anchor": "project"},
+        {"bot": "lead-3", "role": "lead", "anchor": "project"},
         store=role_store.store,
     )
     assert refusal(anonymous) == ("SESSION_REQUIRED", "session_required")
@@ -160,13 +160,32 @@ def test_a_non_human_may_not_grant_a_human_role(role_store: SimpleNamespace) -> 
     assert is_ok(by_human), by_human
 
 
-@pytest.mark.parametrize("seat", ["next", "find", "seat", "human"])
+@pytest.mark.parametrize("seat", ["next", "find", "seat", "bot", "human"])
 def test_a_reserved_seat_name_is_refused(
     role_store: SimpleNamespace, seat: str
 ) -> None:
     granted = grant(role_store.store, seat, "lead")
 
     assert refusal(granted) == ("VALIDATION_FAILED", "seat_name_reserved")
+
+
+def test_refusal_text_names_bots(role_store: SimpleNamespace) -> None:
+    with as_human():
+        taken = grant(
+            role_store.store,
+            role_store.orders_seat,
+            "sprint-lead",
+            anchor=role_store.orders,
+        )
+        unknown = invoke("bot show", {"bot": "no-such-bot"}, store=role_store.store)
+        bad_name = grant(role_store.store, "Not A Slug", "sprint-lead")
+
+    assert refusal(taken) == ("CONFLICT", "seat_name_taken")
+    assert "bot" in taken["error"]["message"]
+    assert refusal(unknown) == ("NOT_FOUND", "seat_unknown")
+    assert "no live bot is named" in unknown["error"]["message"]
+    assert refusal(bad_name) == ("VALIDATION_FAILED", "seat_name_invalid")
+    assert "not a valid bot name" in bad_name["error"]["message"]
 
 
 def test_a_duplicate_live_seat_name_is_refused(role_store: SimpleNamespace) -> None:
@@ -237,7 +256,7 @@ def test_a_role_skill_note_must_exist(role_store: SimpleNamespace) -> None:
 def test_a_grant_in_a_legacy_store_needs_roles(approved_store: Path) -> None:
     granted = invoke(
         "seat grant",
-        {"seat": "lead-2", "role": "lead", "anchor": "project"},
+        {"bot": "lead-2", "role": "lead", "anchor": "project"},
         store=approved_store,
         actor="human",
     )

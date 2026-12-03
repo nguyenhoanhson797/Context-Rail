@@ -424,7 +424,7 @@ def read_refusal(ctx: Context, slug: str, *, path: str | None = None) -> WriteRe
         return None
     return WriteRefused(
         "PERMISSION_DENIED",
-        f"{slug!r} is outside the seat's read reach",
+        f"{slug!r} is outside the bot's read reach",
         {"reason": "out_of_reach", "reach_hint": reach_hint(reach, ctx.identity.name)},
     )
 

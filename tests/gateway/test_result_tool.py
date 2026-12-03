@@ -740,7 +740,7 @@ def test_role_validation_and_readable_but_unwritable_seat_refusal(tmp_path: Path
         p2 = invoke("add", {"preset": "phase", "title": "Phase 2"}, store=store, actor=None)["value"]["slug"]
         t1 = invoke("add", {"preset": "task", "title": "Task 1", "rel": [f"part_of={p1}"]}, store=store, actor=None)["value"]["slug"]
         t2 = invoke("add", {"preset": "task", "title": "Task 2", "rel": [f"part_of={p2}"]}, store=store, actor=None)["value"]["slug"]
-        assert is_ok(invoke("seat grant", {"seat": "obs-1", "role": "observer", "anchor": t1}, store=store, actor=None))
+        assert is_ok(invoke("seat grant", {"bot": "obs-1", "role": "observer", "anchor": t1}, store=store, actor=None))
 
     shown_t2 = as_seat(store, "obs-1", "show", {"slug": t2})
     assert is_ok(shown_t2), shown_t2
@@ -754,7 +754,7 @@ def test_role_validation_and_readable_but_unwritable_seat_refusal(tmp_path: Path
 
     with as_human():
         b1 = invoke("add", {"preset": "bug", "title": "Bug 1", "rel": [f"part_of={p1}"]}, store=store, actor=None)["value"]["slug"]
-        assert is_ok(invoke("seat grant", {"seat": "pl-1", "role": "phase-lead", "anchor": p1}, store=store, actor=None))
+        assert is_ok(invoke("seat grant", {"bot": "pl-1", "role": "phase-lead", "anchor": p1}, store=store, actor=None))
 
     preset_denied = as_seat(store, "pl-1", "result", {"item": b1, "body_file": str(body_path)})
     assert refusal(preset_denied) == ("PERMISSION_DENIED", "preset_not_in_can_result")
@@ -817,8 +817,8 @@ def test_seat_commit_binding_enforces_same_producer_seat(tmp_path: Path) -> None
     with as_human():
         p1 = invoke("add", {"preset": "phase", "title": "Phase 1"}, store=store, actor=None)["value"]["slug"]
         t1 = invoke("add", {"preset": "task", "title": "Task 1", "rel": [f"part_of={p1}"]}, store=store, actor=None)["value"]["slug"]
-        assert is_ok(invoke("seat grant", {"seat": "impl-1", "role": "implementer", "anchor": t1}, store=store, actor=None))
-        assert is_ok(invoke("seat grant", {"seat": "impl-2", "role": "implementer", "anchor": t1}, store=store, actor=None))
+        assert is_ok(invoke("seat grant", {"bot": "impl-1", "role": "implementer", "anchor": t1}, store=store, actor=None))
+        assert is_ok(invoke("seat grant", {"bot": "impl-2", "role": "implementer", "anchor": t1}, store=store, actor=None))
 
     (proj / "app.py").write_text("x = 2\n", encoding="utf-8", newline="\n")
     run_git(proj, "add", "app.py")

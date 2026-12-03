@@ -14,7 +14,7 @@ import pytest
 from mcp import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 
-from context_rail.cli import _command_index, _expand_legacy, _join_dash_values, _split_seat_lens
+from context_rail.cli import _command_index, _expand_legacy, _join_dash_values, _split_bot_lens
 from helpers import actors_for, open_test_session, run_cli, serving_daemon
 
 
@@ -111,7 +111,7 @@ def test_equals_form_parses_through_command_index_and_cli(
         "read",
         "status",
     ]
-    assert _split_seat_lens(["--session-env=RAIL_SESSION_X", "mgr-orders", "next"]) == (
+    assert _split_bot_lens(["--session-env=RAIL_SESSION_X", "mgr-orders", "next"]) == (
         ["--session-env=RAIL_SESSION_X", "next"],
         "mgr-orders",
     )

@@ -153,7 +153,7 @@ _CONFIRM_SLUG = {
     "check": "slug",
 }
 _COMPILED_SURFACE = frozenset(
-    {"types", "next", "model", "explain", "why", "map", "seat list", "brief"}
+    {"types", "next", "model", "explain", "why", "map", "bot list", "brief"}
 )
 #: Tools whose dry_run is a read-only preview, so it needs no actor.
 _PREVIEW_TOOLS = frozenset({"upgrade"})
@@ -273,7 +273,7 @@ class Context:
         if role is None:
             raise WriteRefused(
                 "PERMISSION_DENIED",
-                f"seat {seat.seat!r} holds role {seat.role!r}, which the pack no longer declares",
+                f"bot {seat.seat!r} holds role {seat.role!r}, which the pack no longer declares",
                 {"reason": "seat_role_unknown", "seat": seat.seat, "role": seat.role},
             )
         try:
@@ -503,7 +503,7 @@ def effective_decision(
     if tool.name == "init":
         return "cto-alone" if params.get("draft_file") else "human-only"
     if (
-        tool.name == "seat grant"
+        tool.name == "bot grant"
         and context is not None
         and context.role_mode
     ):
@@ -681,7 +681,7 @@ def _authorize(
         return fail(
             "PERMISSION_DENIED",
             "upgrading a store with roles needs the human on a terminal, "
-            "a charter delegation to this seat, or the human's chat approval "
+            "a charter delegation to this bot, or the human's chat approval "
             "passed as --approved-by and --user-approval",
             {"tool": tool.name, "reason": "human_channel_required"},
         )
@@ -1138,19 +1138,19 @@ def _actor_refusal(human: bool, require_terminal: bool) -> str:
     """The next step for an ``--actor`` call on a role-mode upgrade."""
     if human:
         return (
-            "this store acts by seat: an agent name is not accepted; drop "
+            "this store acts by bot: an agent name is not accepted; drop "
             "--actor and re-run, because this terminal or UI already acts as "
             "the human"
         )
     if require_terminal:
         return (
-            "this store acts by seat, so --actor is not accepted and an agent "
+            "this store acts by bot, so --actor is not accepted and an agent "
             "cannot upgrade it; the human runs `rail ops upgrade --confirm "
             '"UPGRADE store"` in a terminal or the local UI, or the charter '
             "delegates `ops upgrade` to the live lead"
         )
     return (
-        "this store acts by seat: --actor is not accepted; re-run the dry run "
+        "this store acts by bot: --actor is not accepted; re-run the dry run "
         "without it, because a dry run needs no identity"
     )
 

@@ -153,7 +153,7 @@ def test_an_unknown_session_is_refused_never_anonymous(
         result = invoke("seat list", {}, store=role_store.store)
 
     assert refusal(result) == ("PERMISSION_DENIED", "session_invalid")
-    assert "rail seat open" in result["error"]["details"]["command"]
+    assert "rail bot open" in result["error"]["details"]["command"]
 
 
 def test_an_expired_session_is_refused(role_store: SimpleNamespace) -> None:

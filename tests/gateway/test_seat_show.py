@@ -66,7 +66,7 @@ def test_card_for_an_unknown_seat_lists_live_candidates(
     role_store: SimpleNamespace,
 ) -> None:
     with as_human():
-        card = invoke("seat show", {"seat": "mgr-ghost"}, store=role_store.store, actor=None)
+        card = invoke("seat show", {"bot": "mgr-ghost"}, store=role_store.store, actor=None)
 
     assert refusal(card) == ("NOT_FOUND", "seat_unknown")
     assert set(card["error"]["details"]["candidates"]) == {
@@ -79,7 +79,7 @@ def test_card_for_an_unknown_seat_lists_live_candidates(
 def test_card_of_a_seat_outside_the_callers_reach_is_refused(
     role_store: SimpleNamespace,
 ) -> None:
-    card = as_seat(role_store.store, role_store.orders_seat, {"seat": role_store.billing_seat})
+    card = as_seat(role_store.store, role_store.orders_seat, {"bot": role_store.billing_seat})
 
     assert refusal(card) == ("PERMISSION_DENIED", "out_of_reach")
 
@@ -87,7 +87,7 @@ def test_card_of_a_seat_outside_the_callers_reach_is_refused(
 def test_terminal_can_view_any_seat_read_only(role_store: SimpleNamespace) -> None:
     with as_human():
         card = invoke(
-            "seat show", {"seat": role_store.billing_seat}, store=role_store.store, actor=None
+            "seat show", {"bot": role_store.billing_seat}, store=role_store.store, actor=None
         )
 
     assert is_ok(card), card
@@ -111,7 +111,7 @@ def test_a_missing_skill_note_is_a_problem(role_store: SimpleNamespace) -> None:
 
 def test_an_anonymous_caller_reaches_no_seat_card(role_store: SimpleNamespace) -> None:
     card = invoke(
-        "seat show", {"seat": role_store.orders_seat}, store=role_store.store
+        "seat show", {"bot": role_store.orders_seat}, store=role_store.store
     )
 
     assert refusal(card) == ("PERMISSION_DENIED", "out_of_reach")
@@ -136,14 +136,14 @@ def test_seat_show_queue_head_intersects_with_caller_reach(
     with as_human():
         granted = invoke(
             "seat grant",
-            {"seat": "viewer-o1", "role": "narrow-viewer", "anchor": role_store.o1},
+            {"bot": "viewer-o1", "role": "narrow-viewer", "anchor": role_store.o1},
             store=role_store.store,
             actor=None,
         )
     assert is_ok(granted), granted
 
     card = as_seat(
-        role_store.store, "viewer-o1", {"seat": role_store.orders_seat}
+        role_store.store, "viewer-o1", {"bot": role_store.orders_seat}
     )
     assert is_ok(card), card
     assert role_store.o2 not in card["value"].get("queue_head", [])

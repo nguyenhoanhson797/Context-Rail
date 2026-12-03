@@ -26,7 +26,7 @@ def validator_session(role_store: SimpleNamespace) -> str:
         task = added["value"]["slug"]
         granted = invoke(
             "seat grant",
-            {"seat": "validator-1", "role": "reviewer", "anchor": task},
+            {"bot": "validator-1", "role": "reviewer", "anchor": task},
             store=role_store.store,
             actor=None,
         )

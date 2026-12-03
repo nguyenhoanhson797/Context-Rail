@@ -46,7 +46,7 @@ def open_seat(
     print_env: bool = False,
     as_seat: str | None = None,
 ) -> dict[str, Any]:
-    args: dict[str, Any] = {"seat": seat, "print_env": print_env}
+    args: dict[str, Any] = {"bot": seat, "print_env": print_env}
     if ttl_hours is not None:
         args["ttl_hours"] = ttl_hours
     if as_seat is None:
@@ -60,7 +60,7 @@ def open_seat(
 def close_seat(
     store: Path, seat: str, *, all_sessions: bool = False, as_seat: str | None = None
 ) -> dict[str, Any]:
-    args: dict[str, Any] = {"all": True} if all_sessions else {"seat": seat}
+    args: dict[str, Any] = {"all": True} if all_sessions else {"bot": seat}
     if as_seat is None:
         with as_human():
             return invoke("seat close", args, store=store, actor=None)
@@ -106,7 +106,7 @@ def test_a_human_role_seat_can_only_be_opened_by_the_human(
     with as_human():
         granted = invoke(
             "seat grant",
-            {"seat": "human-2", "role": "human-lead", "anchor": "project"},
+            {"bot": "human-2", "role": "human-lead", "anchor": "project"},
             store=role_store.store,
             actor=None,
         )

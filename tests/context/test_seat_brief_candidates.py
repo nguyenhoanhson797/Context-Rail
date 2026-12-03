@@ -14,7 +14,7 @@ def _grant(store, anchor: str) -> None:
     with as_human():
         granted = invoke(
             "seat grant",
-            {"seat": "impl-1", "role": "implementer", "anchor": anchor},
+            {"bot": "impl-1", "role": "implementer", "anchor": anchor},
             store=store,
             actor=None,
         )

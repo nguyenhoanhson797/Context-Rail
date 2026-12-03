@@ -1,4 +1,4 @@
-"""The ``rail <seat>`` lens and the legacy no-roles answers."""
+"""The ``rail <bot>`` lens and the legacy no-roles answers."""
 
 from __future__ import annotations
 
@@ -6,22 +6,22 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
-from context_rail.cli import _split_seat_lens
+from context_rail.cli import _split_bot_lens
 from helpers import open_test_session, run_cli
 
 
-def test_split_seat_lens() -> None:
-    head, lens = _split_seat_lens(["--store", "x", "mgr-orders", "next"])
+def test_split_bot_lens() -> None:
+    head, lens = _split_bot_lens(["--store", "x", "mgr-orders", "next"])
     assert lens == "mgr-orders"
     assert head == ["--store", "x", "next"]
 
-    head, lens = _split_seat_lens(["mgr-orders"])
+    head, lens = _split_bot_lens(["mgr-orders"])
     assert lens is None
-    assert head == ["seat", "show", "mgr-orders"]
+    assert head == ["bot", "show", "mgr-orders"]
 
-    assert _split_seat_lens(["next"]) == (["next"], None)
-    assert _split_seat_lens(["status"]) == (["status"], None)
-    assert _split_seat_lens(["seat", "list"]) == (["seat", "list"], None)
+    assert _split_bot_lens(["next"]) == (["next"], None)
+    assert _split_bot_lens(["status"]) == (["status"], None)
+    assert _split_bot_lens(["seat", "list"]) == (["seat", "list"], None)
 
 
 def test_rail_seat_next_returns_only_that_seats_queue(
@@ -93,7 +93,16 @@ def test_unknown_head_in_a_legacy_store_is_refused_with_the_no_roles_hint(
     assert "declares no roles" in error["message"]
 
 
-def test_seat_commands_in_a_legacy_store_say_no_roles(approved_store: Path) -> None:
+def test_bot_commands_in_a_legacy_store_say_no_roles(approved_store: Path) -> None:
+    proc = run_cli(approved_store.parent, "bot", "list", store=approved_store)
+
+    assert proc.returncode == 1
+    error = json.loads(proc.stdout)["error"]
+    assert error["code"] == "VALIDATION_FAILED"
+    assert "declares no roles" in error["message"]
+
+
+def test_a_legacy_seat_command_still_answers(approved_store: Path) -> None:
     proc = run_cli(approved_store.parent, "seat", "list", store=approved_store)
 
     assert proc.returncode == 1

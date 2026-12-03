@@ -18,7 +18,7 @@ def seat_kinds(store: Path) -> list[str]:
     for path in (store / "records").rglob("*.json"):
         payload = json.loads(path.read_text(encoding="utf-8"))
         kind = payload.get("kind")
-        if isinstance(kind, str) and kind.startswith("seat."):
+        if isinstance(kind, str) and kind.startswith(("seat.", "bot.")):
             kinds.append(kind)
     return kinds
 

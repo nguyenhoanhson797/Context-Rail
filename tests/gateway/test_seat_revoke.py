@@ -15,10 +15,10 @@ from helpers import as_human, open_test_session
 def revoke(store: Path, seat: str, *, as_seat: str | None = None) -> dict[str, Any]:
     if as_seat is None:
         with as_human():
-            return invoke("seat revoke", {"seat": seat}, store=store, actor=None)
+            return invoke("seat revoke", {"bot": seat}, store=store, actor=None)
     token = open_test_session(store, as_seat)
     with caller_identity(None, None, session=token):
-        return invoke("seat revoke", {"seat": seat}, store=store)
+        return invoke("seat revoke", {"bot": seat}, store=store)
 
 
 def refusal(result: dict[str, Any]) -> tuple[str | None, Any]:
@@ -42,7 +42,7 @@ def test_revoke_by_the_human_and_by_a_granting_ancestor(
     with as_human():
         granted = invoke(
             "seat grant",
-            {"seat": "lead-2", "role": "lead", "anchor": "project"},
+            {"bot": "lead-2", "role": "lead", "anchor": "project"},
             store=role_store.store,
             actor=None,
         )

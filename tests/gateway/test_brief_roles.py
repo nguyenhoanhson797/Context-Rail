@@ -168,7 +168,7 @@ def test_a_reviewer_seat_without_a_candidate_is_refused_in_contractless_pack(
         assert is_ok(approve_picture(store, actor=None))
         phase = invoke("add", {"preset": "phase", "title": "P1"}, store=store, actor=None)["value"]["slug"]
         task = invoke("add", {"preset": "task", "title": "T1", "rel": [f"part_of={phase}"]}, store=store, actor=None)["value"]["slug"]
-        assert is_ok(invoke("seat grant", {"seat": "rev-1", "role": "reviewer", "anchor": task}, store=store, actor=None))
+        assert is_ok(invoke("seat grant", {"bot": "rev-1", "role": "reviewer", "anchor": task}, store=store, actor=None))
 
     result = as_seat(store, "rev-1", "brief", {"item": task})
 
@@ -239,8 +239,8 @@ def test_a_reviewer_seat_with_commitless_result_reads_result_brief_without_git(
         assert is_ok(approve_picture(store, actor=None))
         phase = invoke("add", {"preset": "phase", "title": "P1"}, store=store, actor=None)["value"]["slug"]
         task = invoke("add", {"preset": "task", "title": "T1", "rel": [f"part_of={phase}"]}, store=store, actor=None)["value"]["slug"]
-        assert is_ok(invoke("seat grant", {"seat": "impl-1", "role": "implementer", "anchor": task}, store=store, actor=None))
-        assert is_ok(invoke("seat grant", {"seat": "rev-1", "role": "reviewer", "anchor": task}, store=store, actor=None))
+        assert is_ok(invoke("seat grant", {"bot": "impl-1", "role": "implementer", "anchor": task}, store=store, actor=None))
+        assert is_ok(invoke("seat grant", {"bot": "rev-1", "role": "reviewer", "anchor": task}, store=store, actor=None))
 
     body_path = tmp_path / "res.md"
     body_path.write_text(result_body(DEFAULT_PRODUCER_SECTIONS), encoding="utf-8", newline="\n")

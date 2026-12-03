@@ -1,4 +1,7 @@
-"""Seat commands: which seats hold which roles, and granting a new one."""
+"""Bot commands: which bots hold which roles, and granting a new one.
+
+The seat vocabulary is engine-internal; every word a caller reads says bot.
+"""
 
 from __future__ import annotations
 
@@ -14,10 +17,10 @@ from context_rail.gateway.handlers.common import (
     read_refusal,
     skill_pins_for,
 )
-from context_rail.gateway.tools import reserved_seat_names
+from context_rail.gateway.tools import reserved_bot_names
 from context_rail.kernel.seats import fold
 from context_rail.model.roles import check_profile_narrows, is_name, Role
-from context_rail.model.seats import HUMAN, SEAT_GRANTED, SEAT_KINDS, SEAT_REVOKED
+from context_rail.model.seats import GRANT_KINDS, HUMAN, SEAT_GRANTED, SEAT_KINDS, SEAT_REVOKED
 from context_rail.store import query
 from context_rail.store.location import local_dir
 from context_rail.store.lock import store_lock
@@ -37,21 +40,21 @@ _DEFAULT_TTL_HOURS = 12
 _QUEUE_HEAD = 5
 
 __all__ = [
-    "seat_close",
-    "seat_grant",
-    "seat_list",
-    "seat_open",
-    "seat_revoke",
-    "seat_show",
+    "bot_close",
+    "bot_grant",
+    "bot_list",
+    "bot_open",
+    "bot_revoke",
+    "bot_show",
 ]
 
 
-def seat_list(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
-    """The live seats; ``all`` lists every grant and marks which one is live."""
+def bot_list(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
+    """The live bots; ``all`` lists every grant and marks which one is live."""
     if not ctx.role_mode:
         raise WriteRefused(
             "VALIDATION_FAILED",
-            "this pack declares no roles; seat commands need a pack with roles",
+            "this pack declares no roles; bot commands need a pack with roles",
             {"reason": "no_roles", "command": "rail pack use <pack>"},
         )
     events = query.seat_events(ctx.index)
@@ -59,7 +62,7 @@ def seat_list(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
     rows: list[dict[str, Any]] = []
     if args.get("all"):
         for event in events:
-            if event.kind != SEAT_GRANTED:
+            if event.kind not in GRANT_KINDS:
                 continue
             current = live.get(event.seat)
             is_live = current is not None and (
@@ -96,8 +99,8 @@ def seat_list(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
     return {"seats": rows, "role_mode": True}
 
 
-def seat_grant(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
-    """Grant a seat a role on an anchor the granter can write.
+def bot_grant(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
+    """Grant a bot a role on an anchor the granter can write.
 
     Re-checks the live names and the granter's liveness inside the store lock so
     two grants of one name cannot both win.
@@ -105,11 +108,11 @@ def seat_grant(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]
     if not ctx.role_mode:
         raise WriteRefused(
             "INVALID_STATE",
-            "this pack declares no roles; grant seats only in a store with roles",
+            "this pack declares no roles; grant bots only in a store with roles",
             {"reason": "no_roles", "command": "rail pack use <pack>"},
         )
     identity = ctx.identity
-    seat = _text(args.get("seat"), "seat")
+    seat = _text(args.get("bot"), "bot")
     role_name = _text(args.get("role"), "role")
     anchor = _text(args.get("anchor") or _PROJECT, "anchor")
     profile_name = _named(args.get("profile"))
@@ -173,13 +176,13 @@ def seat_grant(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]
         if seat in live:
             raise WriteRefused(
                 "CONFLICT",
-                f"seat {seat!r} is already live",
+                f"bot {seat!r} is already live",
                 {"reason": "seat_name_taken", "seat": seat},
             )
         if identity.kind == "seat" and identity.name not in live:
             raise WriteRefused(
                 "PERMISSION_DENIED",
-                f"seat {identity.name!r} is no longer live",
+                f"bot {identity.name!r} is no longer live",
                 {"reason": "granter_not_live", "seat": identity.name},
             )
         commit(
@@ -202,20 +205,20 @@ def seat_grant(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]
     }
 
 
-def seat_revoke(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
-    """Revoke a live seat; every seat it granted stops living in the fold.
+def bot_revoke(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
+    """Revoke a live bot; every bot it granted stops living in the fold.
 
     Only the human or an ancestor in the target's grant lineage may revoke, and
-    no seat may revoke itself. The check runs again inside the store lock.
+    no bot may revoke itself. The check runs again inside the store lock.
     """
     if not ctx.role_mode:
         raise WriteRefused(
             "INVALID_STATE",
-            "this pack declares no roles; revoke seats only in a store with roles",
+            "this pack declares no roles; revoke bots only in a store with roles",
             {"reason": "no_roles", "command": "rail pack use <pack>"},
         )
     identity = ctx.identity
-    seat = _text(args.get("seat"), "seat")
+    seat = _text(args.get("bot"), "bot")
     with store_lock(ctx.store):
         ctx.index.sync()
         live = query.live_seats(ctx.index)
@@ -223,7 +226,7 @@ def seat_revoke(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any
         if target is None:
             raise WriteRefused(
                 "NOT_FOUND",
-                f"no live seat {seat!r}",
+                f"no live bot {seat!r}",
                 {"reason": "seat_unknown", "seat": seat, "live": sorted(live)},
             )
         _check_revoker(identity, seat, live)
@@ -258,23 +261,23 @@ def _check_revoker(
     if identity.kind != "seat" or identity.name == seat:
         raise WriteRefused(
             "PERMISSION_DENIED",
-            f"seat {identity.name!r} may not revoke {seat!r}",
+            f"bot {identity.name!r} may not revoke {seat!r}",
             {"reason": "revoke_denied", "seat": seat},
         )
     if _is_ancestor(identity.name, seat, live):
         return
     raise WriteRefused(
         "PERMISSION_DENIED",
-        f"seat {identity.name!r} may not revoke {seat!r}",
+        f"bot {identity.name!r} may not revoke {seat!r}",
         {"reason": "revoke_denied", "seat": seat},
     )
 
 
-def seat_open(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
-    """Open a session for a live seat the caller may act through.
+def bot_open(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
+    """Open a session for a live bot the caller may act through.
 
     The token is present only with ``print_env``; a tool puts it in
-    ``RAIL_SESSION`` for the process that should act as the seat.
+    ``RAIL_SESSION`` for the process that should act as the bot.
     """
     if not ctx.role_mode:
         raise WriteRefused(
@@ -284,14 +287,14 @@ def seat_open(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
         )
     identity = ctx.identity
     drop_expired_sessions(ctx.store)
-    seat = _text(args.get("seat"), "seat")
+    seat = _text(args.get("bot"), "bot")
     hours = _ttl_hours(args.get("ttl_hours"))
     live = query.live_seats(ctx.index)
     target = live.get(seat)
     if target is None:
         raise WriteRefused(
             "NOT_FOUND",
-            f"no live seat {seat!r}",
+            f"no live bot {seat!r}",
             {"reason": "seat_unknown", "seat": seat, "live": sorted(live)},
         )
     _check_opener(ctx, identity, seat, target, live)
@@ -316,13 +319,13 @@ def seat_open(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
         value["token"] = token
         value["note"] = (
             "put this token in RAIL_SESSION for the process that should act as "
-            "the seat; never paste it into a conversation"
+            "the bot; never paste it into a conversation"
         )
     return value
 
 
-def seat_close(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
-    """Close a seat's sessions, or every known seat's sessions with ``all``."""
+def bot_close(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
+    """Close a bot's sessions, or every known bot's sessions with ``all``."""
     if not ctx.role_mode:
         raise WriteRefused(
             "INVALID_STATE",
@@ -338,25 +341,25 @@ def seat_close(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]
                 {"reason": "close_denied"},
             )
         return {"all": True, "closed": close_all_sessions(ctx.store)}
-    seat = _named(args.get("seat"))
+    seat = _named(args.get("bot"))
     if seat is None:
         raise WriteRefused(
             "VALIDATION_FAILED",
-            "seat close needs a seat or --all",
+            "bot close needs a bot or --all",
             {"reason": "seat_required"},
         )
     live = query.live_seats(ctx.index)
     if seat not in live:
         raise WriteRefused(
             "NOT_FOUND",
-            f"no live seat {seat!r}",
+            f"no live bot {seat!r}",
             {"reason": "seat_unknown", "seat": seat, "live": sorted(live)},
         )
     if identity.kind != "human" and identity.name != seat:
         if identity.kind != "seat" or not _is_ancestor(identity.name, seat, live):
             raise WriteRefused(
                 "PERMISSION_DENIED",
-                f"seat {identity.name!r} may not close {seat!r}",
+                f"bot {identity.name!r} may not close {seat!r}",
                 {"reason": "close_denied", "seat": seat},
             )
     return {"seat": seat, "closed": close_sessions(ctx.store, seat=seat)}
@@ -370,23 +373,23 @@ def _check_opener(
     if identity.kind != "seat":
         raise WriteRefused(
             "PERMISSION_DENIED",
-            "only the human or a live seat may open a session; the project "
+            "only the human or a live bot may open a session; the project "
             "owner opens it in a terminal or in the local UI with "
-            "`rail seat open <seat> --print-env`, or binds the store once with "
-            "`rail agent enable <seat> --role <role> --anchor <anchor>`",
+            "`rail bot open <bot> --print-env`, or binds the store once with "
+            "`rail bot enable <bot> --role <role> --anchor <anchor>`",
             {"reason": "open_denied"},
         )
     role = ctx.pack.operating.roles.get(target.role)
     if role is not None and role.human:
         raise WriteRefused(
             "PERMISSION_DENIED",
-            f"seat {seat!r} holds a human-only role",
+            f"bot {seat!r} holds a human-only role",
             {"reason": "human_role_requires_human", "seat": seat},
         )
     if identity.name == seat or not _is_ancestor(identity.name, seat, live):
         raise WriteRefused(
             "PERMISSION_DENIED",
-            f"seat {identity.name!r} may not open {seat!r}",
+            f"bot {identity.name!r} may not open {seat!r}",
             {"reason": "open_denied", "seat": seat},
         )
 
@@ -429,14 +432,14 @@ def _check_granter(identity: Any, role_name: str) -> None:
     if identity.kind != "seat" or identity.role is None:
         raise WriteRefused(
             "PERMISSION_DENIED",
-            "only the human or a live seat may grant a seat",
+            "only the human or a live bot may grant a bot",
             {"reason": "grant_denied"},
         )
     permitted = identity.role.can.methods.get("grant") or ()
     if role_name not in permitted:
         raise WriteRefused(
             "PERMISSION_DENIED",
-            f"seat {identity.name!r} may not grant role {role_name!r}",
+            f"bot {identity.name!r} may not grant role {role_name!r}",
             {"reason": "grant_denied", "role": role_name, "can_grant": list(permitted)},
         )
 
@@ -445,10 +448,10 @@ def _check_name(seat: str) -> None:
     if not is_name(seat):
         raise WriteRefused(
             "VALIDATION_FAILED",
-            f"{seat!r} is not a valid seat name; use a lowercase slug",
+            f"{seat!r} is not a valid bot name; use a lowercase slug",
             {"reason": "seat_name_invalid", "seat": seat},
         )
-    if seat in reserved_seat_names():
+    if seat in reserved_bot_names():
         raise WriteRefused(
             "VALIDATION_FAILED",
             f"{seat!r} collides with a command or reserved name",
@@ -526,37 +529,36 @@ def _named(value: Any) -> str | None:
     return value.strip() if isinstance(value, str) and value.strip() else None
 
 
-def seat_show(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
-    """One seat's role, reach, skills, budget, workspace, session and queue head.
+def bot_show(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
+    """One bot's role, reach, skills, budget, workspace, session and queue head.
 
-    A seat sees itself; a seat whose read reach covers another seat's anchor
-    sees that card; the human (terminal or channel) may view any live seat.
-    The card never writes.
+    A bot sees itself; a bot whose read reach covers another bot's anchor
+    sees that card; the human (terminal or channel) may view any live bot.
+    A caller with no bot identity and no named bot gets the local-credential
+    diagnostic instead. The card never writes.
     """
-    requested = _named(args.get("seat"))
+    requested = _named(args.get("bot"))
     if not ctx.role_mode:
         raise WriteRefused(
             "VALIDATION_FAILED",
-            f"unknown command {requested or 'seat'!r}; this pack declares no roles, "
-            "so seat lenses are unavailable",
+            f"unknown command {requested or 'bot'!r}; this pack declares no roles, "
+            "so bot lenses are unavailable",
             {"reason": "no_roles", "command": "rail pack use <pack>"},
         )
     identity = ctx.identity
     live = query.live_seats(ctx.index)
     if requested is None:
         if identity.seat is None:
-            raise WriteRefused(
-                "VALIDATION_FAILED",
-                "seat show needs a seat: this caller has none",
-                {"reason": "seat_required"},
-            )
+            from context_rail.gateway.handlers.agent import show as local_credential
+
+            return local_credential(ctx, args, actor)
         target = identity.seat
     else:
         target = live.get(requested)
         if target is None:
             raise WriteRefused(
                 "NOT_FOUND",
-                f"no live seat is named {requested!r}",
+                f"no live bot is named {requested!r}",
                 {
                     "reason": "seat_unknown",
                     "seat": requested,
@@ -568,7 +570,7 @@ def seat_show(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
     if role is None:
         raise WriteRefused(
             "PERMISSION_DENIED",
-            f"seat {target.seat!r} holds role {target.role!r}, which the pack no longer declares",
+            f"bot {target.seat!r} holds role {target.role!r}, which the pack no longer declares",
             {"reason": "seat_role_unknown", "seat": target.seat, "role": target.role},
         )
     try:
@@ -644,7 +646,7 @@ def _card_anchor_readable(ctx: Context, target: Any) -> bool:
 
 
 def _check_card_view(ctx: Context, identity: Any, target: Any) -> None:
-    """Refuse a card whose anchor the caller may not read, except for its own seat."""
+    """Refuse a card whose anchor the caller may not read, except for its own bot."""
     if identity.kind == "human":
         return
     if identity.name == target.seat:
@@ -653,7 +655,7 @@ def _check_card_view(ctx: Context, identity: Any, target: Any) -> None:
         return
     raise WriteRefused(
         "PERMISSION_DENIED",
-        f"seat {target.seat!r} is outside the caller's read reach",
+        f"bot {target.seat!r} is outside the caller's read reach",
         {"reason": "out_of_reach", "seat": target.seat, "anchor": target.anchor},
     )
 

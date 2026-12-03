@@ -187,14 +187,14 @@ def test_two_project_portfolio_from_plan_to_release(tmp_path: Path) -> None:
         assert is_ok(approve_picture(web_store, actor=None))
         granted_web_lead = invoke(
             "seat grant",
-            {"seat": "web-lead", "role": "lead", "anchor": "project"},
+            {"bot": "web-lead", "role": "lead", "anchor": "project"},
             store=web_store,
             actor=None,
         )
         assert is_ok(granted_web_lead), granted_web_lead
         opened_web_lead = invoke(
             "seat open",
-            {"seat": "web-lead", "print_env": True},
+            {"bot": "web-lead", "print_env": True},
             store=web_store,
             actor=None,
         )
@@ -261,14 +261,14 @@ def test_two_project_portfolio_from_plan_to_release(tmp_path: Path) -> None:
         assert is_ok(
             invoke(
                 "seat grant",
-                {"seat": "lead-1", "role": "portfolio-lead", "anchor": "project"},
+                {"bot": "lead-1", "role": "portfolio-lead", "anchor": "project"},
                 store=master_store,
                 actor=None,
             )
         )
         lead_open = invoke(
             "seat open",
-            {"seat": "lead-1", "print_env": True},
+            {"bot": "lead-1", "print_env": True},
             store=master_store,
             actor=None,
         )

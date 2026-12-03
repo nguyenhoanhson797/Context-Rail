@@ -344,8 +344,8 @@ def test_reviewer_brief_redacts_candidate_diff_outside_code_read_reach(
         assert is_ok(approve_picture(store, actor=None))
         phase = invoke("add", {"preset": "phase", "title": "P1"}, store=store, actor=None)["value"]["slug"]
         task = invoke("add", {"preset": "task", "title": "T1", "rel": [f"part_of={phase}"]}, store=store, actor=None)["value"]["slug"]
-        assert is_ok(invoke("seat grant", {"seat": "impl-1", "role": "implementer", "anchor": task}, store=store, actor=None))
-        assert is_ok(invoke("seat grant", {"seat": "rev-1", "role": "reviewer", "anchor": task}, store=store, actor=None))
+        assert is_ok(invoke("seat grant", {"bot": "impl-1", "role": "implementer", "anchor": task}, store=store, actor=None))
+        assert is_ok(invoke("seat grant", {"bot": "rev-1", "role": "reviewer", "anchor": task}, store=store, actor=None))
 
     (project / "src").mkdir(parents=True, exist_ok=True)
     (project / "src" / "secret.py").write_text("SECRET_KEY = 'old'\n", encoding="utf-8", newline="\n")

@@ -32,7 +32,7 @@ def implementer_seat(
         )
     assert is_ok(added), added
     task = added["value"]["slug"]
-    args: dict[str, Any] = {"seat": "impl-1", "role": "implementer", "anchor": task}
+    args: dict[str, Any] = {"bot": "impl-1", "role": "implementer", "anchor": task}
     if profile is not None:
         args["profile"] = profile
     with as_human():
@@ -227,7 +227,7 @@ def test_a_seat_brief_names_its_role(role_store: SimpleNamespace) -> None:
 
     assert is_ok(brief), brief
     text = brief["value"]["text"]
-    header = f"# Seat {role_store.orders_seat} on {role_store.orders}\n\n"
+    header = f"# Bot {role_store.orders_seat} on {role_store.orders}\n\n"
     assert text.startswith(header + "You are acting as: sprint-lead")
 
     tight = as_seat(

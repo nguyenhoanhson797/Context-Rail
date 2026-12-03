@@ -32,8 +32,8 @@ def test_removed_commands_name_their_replacements() -> None:
     assert {"cto tick", "loop tick"} <= set(REMOVED_COMMANDS)
     assert not {"review", "loop review"} & set(REMOVED_COMMANDS)
     for replacement in REMOVED_COMMANDS.values():
-        assert "rail loop brief" in replacement
-        assert "rail loop candidate" in replacement
+        assert "rail work brief" in replacement
+        assert "rail work candidate" in replacement
 
 
 @pytest.mark.parametrize("name", sorted(REMOVED_COMMANDS))
@@ -45,7 +45,7 @@ def test_removed_commands_answer_with_tombstone(
     assert refusal(result) == ("VALIDATION_FAILED", "command_removed")
     error = result["error"]
     assert error["details"]["replacement"] == REMOVED_COMMANDS[name]
-    assert "rail loop candidate" in error["message"]
+    assert "rail work candidate" in error["message"]
 
 
 @pytest.mark.parametrize("words", [name.split() for name in sorted(REMOVED_COMMANDS)])
@@ -58,7 +58,7 @@ def test_cli_removed_command_prints_tombstone(
     error = json.loads(proc.stdout)["error"]
     assert error["code"] == "VALIDATION_FAILED"
     assert error["details"]["reason"] == "command_removed"
-    assert "rail loop brief" in error["details"]["replacement"]
+    assert "rail work brief" in error["details"]["replacement"]
 
 
 @pytest.mark.parametrize("module", LAUNCHER_MODULES)
@@ -96,7 +96,7 @@ def test_mcp_answers_a_removed_command_with_its_replacement(
     assert outcome["rpc_error"] is None, outcome
     error = outcome["structured"]["error"]
     assert error["details"]["reason"] == "command_removed"
-    assert "rail loop brief" in error["details"]["replacement"]
+    assert "rail work brief" in error["details"]["replacement"]
 
 
 def test_two_syncs_cannot_overlap(two_clones: SimpleNamespace) -> None:

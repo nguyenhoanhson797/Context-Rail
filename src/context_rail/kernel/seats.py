@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from context_rail.model.seats import HUMAN, SEAT_GRANTED, SeatEvent
+from context_rail.model.seats import GRANT_KINDS, HUMAN, SeatEvent
 
 __all__ = ["LiveSeat", "fold"]
 
@@ -31,7 +31,7 @@ def fold(events: Sequence[SeatEvent]) -> dict[str, LiveSeat]:
     """
     live: dict[str, LiveSeat] = {}
     for event in sorted(events, key=lambda item: (item.at, item.record_id)):
-        if event.kind == SEAT_GRANTED:
+        if event.kind in GRANT_KINDS:
             if event.role is None or event.anchor is None or event.seat in live:
                 continue
             if event.by != HUMAN and event.by not in live:

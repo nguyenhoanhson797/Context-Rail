@@ -171,11 +171,11 @@ def _init_role_result_store(tmp_path: Path, *, different_model: bool = False) ->
         t_a = invoke("add", {"preset": "task", "title": "Task A", "rel": [f"part_of={p_a}"]}, store=store, actor=None)["value"]["slug"]
         t_b = invoke("add", {"preset": "task", "title": "Task B", "rel": [f"part_of={p_b}"]}, store=store, actor=None)["value"]["slug"]
         b_a = invoke("add", {"preset": "bug", "title": "Bug A", "rel": [f"part_of={p_a}"]}, store=store, actor=None)["value"]["slug"]
-        assert is_ok(invoke("seat grant", {"seat": "lead-1", "role": "lead", "anchor": "project"}, store=store, actor=None))
-        assert is_ok(invoke("seat grant", {"seat": "pl-a", "role": "phase-lead", "anchor": p_a}, store=store, actor=None))
-        assert is_ok(invoke("seat grant", {"seat": "pl-b", "role": "phase-lead", "anchor": p_b}, store=store, actor=None))
-        assert is_ok(invoke("seat grant", {"seat": "impl-a", "role": "implementer", "anchor": t_a}, store=store, actor=None))
-        assert is_ok(invoke("seat grant", {"seat": "rev-a", "role": "reviewer", "anchor": t_a}, store=store, actor=None))
+        assert is_ok(invoke("seat grant", {"bot": "lead-1", "role": "lead", "anchor": "project"}, store=store, actor=None))
+        assert is_ok(invoke("seat grant", {"bot": "pl-a", "role": "phase-lead", "anchor": p_a}, store=store, actor=None))
+        assert is_ok(invoke("seat grant", {"bot": "pl-b", "role": "phase-lead", "anchor": p_b}, store=store, actor=None))
+        assert is_ok(invoke("seat grant", {"bot": "impl-a", "role": "implementer", "anchor": t_a}, store=store, actor=None))
+        assert is_ok(invoke("seat grant", {"bot": "rev-a", "role": "reviewer", "anchor": t_a}, store=store, actor=None))
     return store, {"p_a": p_a, "p_b": p_b, "t_a": t_a, "t_b": t_b, "b_a": b_a}
 
 

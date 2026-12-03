@@ -90,7 +90,7 @@ def test_human_channel_with_the_phrase_succeeds(role_store: SimpleNamespace) -> 
 
 def test_granting_a_human_role_needs_the_human(role_store: SimpleNamespace) -> None:
     add_human_role(role_store.store)
-    args = {"seat": "human-2", "role": "human-lead", "anchor": "project"}
+    args = {"bot": "human-2", "role": "human-lead", "anchor": "project"}
 
     refused = as_seat(role_store.store, role_store.lead, "seat grant", args)
     with as_human():

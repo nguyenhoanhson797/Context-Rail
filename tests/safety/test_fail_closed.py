@@ -72,21 +72,19 @@ _REFUSED_TOOLS = (
     "mcp serve",
     "ui serve",
     "serve daemon",
-    "seat list",
-    "seat grant",
-    "seat revoke",
-    "seat open",
-    "seat close",
-    "seat show",
-    "agent enable",
-    "agent disable",
-    "agent show",
+    "bot list",
+    "bot grant",
+    "bot revoke",
+    "bot open",
+    "bot close",
+    "bot show",
+    "bot enable",
+    "bot disable",
 )
 _ARGS: dict[str, dict[str, Any]] = {
     "approve": {"target": "charter", "confirm": "APPROVE charter", "confirmer": "v"},
-    "agent enable": {"seat": "local-agent", "role": "lead", "anchor": "project"},
-    "agent disable": {},
-    "agent show": {},
+    "bot enable": {"bot": "local-agent", "role": "lead", "anchor": "project"},
+    "bot disable": {},
     "consent": {
         "item": "t0",
         "on_behalf_of": "v",
@@ -160,13 +158,14 @@ _ARGS: dict[str, dict[str, Any]] = {
     "mcp serve": {},
     "ui serve": {},
     "serve daemon": {},
-    "seat list": {},
-    "seat grant": {"seat": "s1", "role": "lead", "anchor": "project"},
-    "seat revoke": {"seat": "s1"},
-    "seat open": {"seat": "s1"},
-    "seat close": {"seat": "s1"},
-    "seat show": {"seat": "s1"},
+    "bot list": {},
+    "bot grant": {"bot": "s1", "role": "lead", "anchor": "project"},
+    "bot revoke": {"bot": "s1"},
+    "bot open": {"bot": "s1"},
+    "bot close": {"bot": "s1"},
+    "bot show": {"bot": "s1"},
 }
+
 _ZONK = f"""---
 primitive: item
 preset: task

@@ -24,6 +24,45 @@ def test_aliases_resolve_to_canonical_tools() -> None:
     assert canonical_tool("status") == "status"
 
 
+RENAMED_COMMANDS = (
+    ("seat list", "bot list"),
+    ("seat grant", "bot grant"),
+    ("seat revoke", "bot revoke"),
+    ("seat open", "bot open"),
+    ("seat close", "bot close"),
+    ("seat show", "bot show"),
+    ("agent enable", "bot enable"),
+    ("agent disable", "bot disable"),
+    ("agent show", "bot show"),
+    ("loop brief", "work brief"),
+    ("loop result", "work result"),
+    ("loop candidate", "work candidate"),
+    ("loop review", "work review"),
+    ("loop report", "work report"),
+    ("loop triage", "work triage"),
+    ("loop execution", "work execution"),
+)
+
+
+@pytest.mark.parametrize(("legacy", "current"), RENAMED_COMMANDS)
+def test_a_renamed_command_and_its_legacy_spelling_agree(
+    legacy: str, current: str
+) -> None:
+    from context_rail.cli import _expand_legacy
+
+    assert canonical_tool(legacy) == canonical_tool(current)
+    assert _expand_legacy(legacy.split()) == current.split()
+
+
+def test_the_loop_group_keeps_one_meaning() -> None:
+    """The old `loop` spellings map at `work`; `loop` names no surface group."""
+    from context_rail.core.tool_names import GROUP_SUMMARIES, VISIBLE_ALIASES
+
+    assert "loop" not in GROUP_SUMMARIES
+    assert not [alias for alias in VISIBLE_ALIASES if alias.startswith("loop ")]
+    assert "work" in GROUP_SUMMARIES
+
+
 def test_every_alias_points_at_a_real_tool() -> None:
     canonical = {tool.name for tool in TOOLS}
     assert set(ALIASES.values()) <= canonical
@@ -35,7 +74,7 @@ def test_surface_hides_the_flat_names_but_keeps_them_visible_to_the_parser() -> 
         "read status",
         "change repath",
         "check run",
-        "loop candidate",
+        "work candidate",
         "gate",
         "ops doctor",
         "ops pack list",
@@ -49,20 +88,22 @@ def test_surface_hides_the_flat_names_but_keeps_them_visible_to_the_parser() -> 
     assert "sync driver" not in visible
     assert "init" in visible and "approve" in visible
     assert "consent" in visible
+    assert "bot grant" in names and "bot grant" in visible
+    assert "seat grant" not in names and "loop brief" not in names
 
 
-def test_seat_list_is_a_visible_surface_leaf() -> None:
+def test_bot_list_is_a_visible_surface_leaf() -> None:
     from context_rail.core.tool_names import GROUP_SUMMARIES, VISIBLE_PATHS
     from context_rail.gateway.tools import VISIBLE_PATHS as TOOL_PATHS
 
     canonical = {tool.name: tool for tool in TOOLS}
     surface = {tool.name: tool for tool in SURFACE_TOOLS}
 
-    assert canonical["seat list"].permission == "read"
-    assert canonical["seat list"].daemon is False
-    assert "seat list" in VISIBLE_PATHS and "seat list" in TOOL_PATHS
-    assert surface["seat list"].hidden is False
-    assert "seat" in GROUP_SUMMARIES
+    assert canonical["bot list"].permission == "read"
+    assert canonical["bot list"].daemon is False
+    assert "bot list" in VISIBLE_PATHS and "bot list" in TOOL_PATHS
+    assert surface["bot list"].hidden is False
+    assert "bot" in GROUP_SUMMARIES and "seat" not in GROUP_SUMMARIES
 
 
 def test_legacy_commands_expand_to_the_grouped_surface() -> None:
@@ -72,7 +113,7 @@ def test_legacy_commands_expand_to_the_grouped_surface() -> None:
     assert _expand_legacy(["--store", "s", "candidate", "i"]) == [
         "--store",
         "s",
-        "loop",
+        "work",
         "candidate",
         "i",
     ]
@@ -170,10 +211,11 @@ def test_cli_help_shows_the_grouped_surface(tmp_path: Path) -> None:
         "read",
         "change",
         "check",
-        "loop",
+        "work",
         "gate",
         "ops",
         "serve",
+        "bot",
     ):
         assert f"\n    {name}" in text, name
     for hidden in (
@@ -243,6 +285,7 @@ def test_doctor_repair_is_a_write_tool() -> None:
 
 def test_loop_result_alias_and_schema_flags() -> None:
     assert canonical_tool("loop result") == "result"
+    assert canonical_tool("work result") == "result"
     tool = next(t for t in TOOLS if t.name == "result")
     assert tool.permission == "write"
     assert tool.daemon is False
@@ -254,7 +297,8 @@ def test_loop_result_alias_and_schema_flags() -> None:
     commit_param = next(p for p in tool.params if p.name == "commit")
     assert "prefix" in commit_param.help.lower() and "head" not in commit_param.help.lower()
     surface = {t.name: t for t in SURFACE_TOOLS}
-    assert "loop result" in surface and surface["loop result"].hidden is False
+    assert "work result" in surface and surface["work result"].hidden is False
+    assert "loop result" not in surface
 
 
 def test_loop_review_alias_and_optional_commit_flags() -> None:

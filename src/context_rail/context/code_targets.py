@@ -84,7 +84,7 @@ def code_view(context: Any, target: str, *, limit: int = CARD_CHARS) -> dict[str
     if reach is not None and not reach.can_read_code(path):
         raise WriteRefused(
             "PERMISSION_DENIED",
-            f"{path!r} is outside the seat's code read reach",
+            f"{path!r} is outside the bot's code read reach",
             {"reason": "out_of_reach", "target": wanted},
         )
     store = Path(context.store)

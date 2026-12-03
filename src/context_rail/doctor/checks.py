@@ -123,7 +123,7 @@ _APPROVE = (
     'after a pack change, also rail approve pack:<name> --confirm "APPROVE pack:<name>"'
 )
 _RELOCATE = "rail change repath"
-_TRIAGE = "rail loop triage"
+_TRIAGE = "rail work triage"
 _EFFORT_FIX = (
     "state at least one known numeric usage counter in the result body's leading "
     "block (for example usage: {tokens: 12}), or duration_s; an all-unknown map "
@@ -1346,8 +1346,8 @@ def _seat_issues(store: Path, pack: Pack, ix: Index) -> list[dict[str, Any]]:
                 _issue(
                     "seat_role_unknown",
                     path,
-                    f"seat {name!r} names role {seat.role!r}, which the pack no longer declares",
-                    fix=f"rail seat revoke {name} (or grant a role the pack declares)",
+                    f"bot {name!r} names role {seat.role!r}, which the pack no longer declares",
+                    fix=f"rail bot revoke {name} (or grant a role the pack declares)",
                     details={"seat": name, "role": seat.role},
                 )
             )
@@ -1361,8 +1361,8 @@ def _seat_issues(store: Path, pack: Pack, ix: Index) -> list[dict[str, Any]]:
                     _issue(
                         "seat_anchor_missing",
                         path,
-                        f"seat {name!r} is anchored to {seat.anchor!r}, which is not in the store",
-                        fix=f"restore {seat.anchor} or rail seat revoke {name}",
+                        f"bot {name!r} is anchored to {seat.anchor!r}, which is not in the store",
+                        fix=f"restore {seat.anchor} or rail bot revoke {name}",
                         details={"seat": name, "anchor": seat.anchor},
                     )
                 )
@@ -1388,8 +1388,8 @@ def _seat_issues(store: Path, pack: Pack, ix: Index) -> list[dict[str, Any]]:
                 _issue(
                     "session_stale",
                     str(path),
-                    f"the session for seat {session.seat!r} expired and remains",
-                    fix=f"rail seat close {session.seat}",
+                    f"the session for bot {session.seat!r} expired and remains",
+                    fix=f"rail bot close {session.seat}",
                     details={"seat": session.seat, "expires": session.expires},
                 )
             )
@@ -1398,10 +1398,12 @@ def _seat_issues(store: Path, pack: Pack, ix: Index) -> list[dict[str, Any]]:
 
 def _seat_path(ix: Index, seat: str) -> str:
     """The store-relative path of the newest grant record for ``seat``."""
+    from context_rail.model.seats import GRANT_KINDS
+
     row = ix.conn.execute(
-        "SELECT path FROM seats WHERE seat = ? AND kind = ? "
+        "SELECT path FROM seats WHERE seat = ? AND kind IN (?, ?) "
         "ORDER BY at DESC, record_id DESC LIMIT 1",
-        (seat, SEAT_GRANTED),
+        (seat, *GRANT_KINDS),
     ).fetchone()
     return row[0] if row is not None else f"records/{seat}.json"
 

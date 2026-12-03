@@ -21,8 +21,12 @@ from context_rail.model.fields import (
 from context_rail.model.roles import MAX_NAME_LENGTH, is_name
 
 __all__ = [
+    "BOT_GRANTED",
+    "BOT_REVOKED",
     "GRANT_KEYS",
     "HUMAN",
+    "LEGACY_SEAT_GRANTED",
+    "LEGACY_SEAT_REVOKED",
     "REVOKE_KEYS",
     "SEAT_GRANTED",
     "SEAT_KINDS",
@@ -33,14 +37,21 @@ __all__ = [
 ]
 
 SEAT_SCHEMA = 1
-SEAT_GRANTED = "seat.granted"
-SEAT_REVOKED = "seat.revoked"
-SEAT_KINDS = (SEAT_GRANTED, SEAT_REVOKED)
+#: New records say ``bot.*``; the reader also accepts the ``seat.*`` spellings
+#: an older store's records keep, and no record is rewritten.
+BOT_GRANTED = "bot.granted"
+BOT_REVOKED = "bot.revoked"
+LEGACY_SEAT_GRANTED = "seat.granted"
+LEGACY_SEAT_REVOKED = "seat.revoked"
+SEAT_GRANTED = BOT_GRANTED
+SEAT_REVOKED = BOT_REVOKED
+SEAT_KINDS = (BOT_GRANTED, BOT_REVOKED, LEGACY_SEAT_GRANTED, LEGACY_SEAT_REVOKED)
+GRANT_KINDS = (BOT_GRANTED, LEGACY_SEAT_GRANTED)
 GRANT_KEYS = ("schema", "seat", "role", "anchor", "profile", "granted_by")
 REVOKE_KEYS = ("schema", "seat", "revoked_by")
 #: The granter name of a verified human. It is never a seat name.
 HUMAN = "human"
-_WHAT = "seat record"
+_WHAT = "bot record"
 
 
 @dataclass(frozen=True)
@@ -65,7 +76,7 @@ def parse_seat_event(
         refuse(f"unknown seat kind {kind!r}")
     payload = mapping(data, _WHAT)
     schema_version(payload, SEAT_SCHEMA, _WHAT)
-    granted = kind == SEAT_GRANTED
+    granted = kind in GRANT_KINDS
     no_unknown(payload, GRANT_KEYS if granted else REVOKE_KEYS, _WHAT)
     require(
         payload,
@@ -106,7 +117,7 @@ def _seat_name(value: Any) -> str:
     name = string(value, f"{_WHAT}.seat")
     if name == HUMAN or not is_name(name):
         refuse(
-            f"{_WHAT}.seat {name!r} is not a valid seat name; "
+            f"{_WHAT}.seat {name!r} is not a valid bot name; "
             f"use a lowercase slug of at most {MAX_NAME_LENGTH} characters"
         )
     return name
@@ -115,5 +126,5 @@ def _seat_name(value: Any) -> str:
 def _by(value: Any, key: str) -> str:
     name = string(value, f"{_WHAT}.{key}")
     if name != HUMAN and not is_name(name):
-        refuse(f"{_WHAT}.{key} {name!r} must be {HUMAN!r} or a seat name")
+        refuse(f"{_WHAT}.{key} {name!r} must be {HUMAN!r} or a bot name")
     return name

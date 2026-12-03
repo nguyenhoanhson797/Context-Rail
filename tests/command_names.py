@@ -68,7 +68,7 @@ def _resolves(command: str) -> bool:
     tokens, saw_flag = _strip_global_options(raw.split())
     if not tokens:
         return saw_flag
-    if tokens[0] == "<seat>":
+    if tokens[0] in ("<seat>", "<bot>"):
         if len(tokens) == 1 or tokens[1:] in (["..."], ["<command>"]):
             return True
         return _resolves(" ".join(tokens[1:]))

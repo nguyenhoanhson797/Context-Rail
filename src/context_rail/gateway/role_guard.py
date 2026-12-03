@@ -1,9 +1,9 @@
-"""Role-mode authorization: a seat acts through its role and its reach.
+"""Role-mode authorization: a bot acts through its role and its reach.
 
-A store whose pack declares roles decides every write from the seat's role and
-what the seat can reach, never from a name. The read views scope themselves with
+A store whose pack declares roles decides every write from the bot's role and
+what the bot can reach, never from a name. The read views scope themselves with
 the same reach. The guard fails closed: a write tool with no rule is refused
-rather than allowed, so a new command cannot quietly become a seat capability.
+rather than allowed, so a new command cannot quietly become a bot capability.
 """
 
 from __future__ import annotations
@@ -47,14 +47,14 @@ OPS_HUMAN_ONLY = frozenset(
         "codegraph adopt",
         "pack create",
         "pack use",
-        "agent enable",
-        "agent disable",
+        "bot enable",
+        "bot disable",
     }
 )
 
-SESSION_COMMAND = "rail seat open <seat> --print-env"
-_SEAT_COMMANDS = frozenset(
-    {"seat list", "seat open", "seat close", "seat grant", "seat revoke"}
+SESSION_COMMAND = "rail bot open <bot> --print-env"
+_BOT_COMMANDS = frozenset(
+    {"bot list", "bot open", "bot close", "bot grant", "bot revoke"}
 )
 _WRITE_TABLE = frozenset(
     {
@@ -196,7 +196,7 @@ def _rewritten_slugs(index: Index, params: Mapping[str, Any]) -> tuple[str, ...]
 def tools_for(context: Context) -> frozenset[str]:
     """The tools this caller may use, from its identity and never its name.
 
-    A legacy store and the human keep the whole table. A seat gets every read
+    A legacy store and the human keep the whole table. A bot gets every read
     tool plus the write tools its role holds; an anonymous caller gets only the
     read tools.
     """
@@ -219,7 +219,7 @@ def tools_for(context: Context) -> frozenset[str]:
 def _human_operation(tool_name: str, *, seat: bool = False) -> str:
     """The human path for an operational tool, including delegation when it applies."""
     text = (
-        f"{tool_name!r} is a human operation, not a seat's; the human runs it "
+        f"{tool_name!r} is a human operation, not a bot's; the human runs it "
         "in a terminal or in the local UI"
         if seat
         else f"{tool_name!r} is a human operation; the project owner runs it "
@@ -253,7 +253,7 @@ def _delegated_tool_names(context: Context) -> frozenset[str]:
 def authorize_role(
     tool: Tool, params: dict[str, Any], context: Context
 ) -> dict[str, Any] | None:
-    """The refusal a seat call earns, or ``None`` when its role and reach allow it."""
+    """The refusal a bot call earns, or ``None`` when its role and reach allow it."""
     identity = context.identity
     if identity.kind == "anonymous":
         if tool.permission == "read":
@@ -266,22 +266,22 @@ def authorize_role(
             )
         return fail(
             "SESSION_REQUIRED",
-            f"{tool.name!r} needs a seat session; the project owner can bind "
-            "this store to a local agent once with 'rail agent enable <seat> "
+            f"{tool.name!r} needs a bot session; the project owner can bind "
+            "this store to a local bot once with 'rail bot enable <bot> "
             "--role <role> --anchor <anchor>', or open one session with "
-            "'rail seat open <seat> --print-env' and set RAIL_SESSION in the "
-            "environment that should act as the seat",
+            "'rail bot open <bot> --print-env' and set RAIL_SESSION in the "
+            "environment that should act as the bot",
             {
                 "reason": "session_required",
                 "tool": tool.name,
                 "command": SESSION_COMMAND,
-                "agent_command": "rail agent enable <seat> --role <role> --anchor <anchor>",
+                "agent_command": "rail bot enable <bot> --role <role> --anchor <anchor>",
             },
         )
     if identity.view_as is not None and tool.permission != "read":
         return fail(
             "PERMISSION_DENIED",
-            "a seat lens is read-only",
+            "a bot lens is read-only",
             {"reason": "lens_read_only", "seat": identity.view_as.seat},
         )
     if identity.kind == "human":
@@ -289,10 +289,10 @@ def authorize_role(
     if identity.kind != "seat" or identity.role is None or identity.seat is None:
         return fail(
             "PERMISSION_DENIED",
-            "this call needs a live seat",
+            "this call needs a live bot",
             {"reason": "method_not_in_role"},
         )
-    if tool.name in _SEAT_COMMANDS:
+    if tool.name in _BOT_COMMANDS:
         return None
     if tool.name in OPS_HUMAN_ONLY:
         return fail(
@@ -305,7 +305,7 @@ def authorize_role(
     if tool.name not in _WRITE_TABLE:
         return _refuse(
             "tool_not_for_seats",
-            f"{tool.name!r} has no seat rule; it is refused rather than guessed",
+            f"{tool.name!r} has no bot rule; it is refused rather than guessed",
             reach_hint(context.reach, identity.name),
         )
     role = identity.role
@@ -322,7 +322,7 @@ def authorize_role(
         )
     reach = context.reach
     if reach is None:
-        return _refuse("method_not_in_role", "the seat has no reach", None)
+        return _refuse("method_not_in_role", "the bot has no reach", None)
     targets = targets_for(tool.name, params, context.index)
     if tool.name == "relocate":
         if not reach.write_all:
@@ -356,14 +356,14 @@ def _check_link(
     if src is None or not _writes(context, reach, src):
         return _refuse(
             "write_out_of_reach",
-            f"{src or 'the source'!r} is outside the seat's write reach",
+            f"{src or 'the source'!r} is outside the bot's write reach",
             reach_hint(reach, context.identity.name),
         )
     if relation == "part_of":
         if dst is None or not _writes(context, reach, dst):
             return _refuse(
                 "write_out_of_reach",
-                f"the parent {dst or '?'!r} is outside the seat's write reach",
+                f"the parent {dst or '?'!r} is outside the bot's write reach",
                 reach_hint(reach, context.identity.name),
             )
         parents = _current_targets(context.index, src, "part_of")
@@ -372,7 +372,7 @@ def _check_link(
             if parent != dst and not _writes(context, reach, parent):
                 return _refuse(
                     "write_out_of_reach",
-                    f"the previous parent {parent!r} is outside the seat's write reach",
+                    f"the previous parent {parent!r} is outside the bot's write reach",
                     reach_hint(reach, context.identity.name),
                 )
         return None
@@ -385,7 +385,7 @@ def _check_link(
         if target is None or not _reads(context, reach, target):
             return _refuse(
                 "read_out_of_reach",
-                f"{target or 'the destination'!r} is outside the seat's read reach",
+                f"{target or 'the destination'!r} is outside the bot's read reach",
                 reach_hint(reach, context.identity.name),
             )
     return None
@@ -412,7 +412,7 @@ def _check_action(
     if not _writes(context, reach, slug):
         return _refuse(
             "write_out_of_reach",
-            f"{slug!r} is outside the seat's write reach",
+            f"{slug!r} is outside the bot's write reach",
             reach_hint(reach, context.identity.name),
         )
     return None
@@ -429,14 +429,14 @@ def _check_item(
     if not slugs:
         return _refuse(
             "write_out_of_reach",
-            "the item is outside the seat's write reach",
+            "the item is outside the bot's write reach",
             reach_hint(reach, context.identity.name),
         )
     for slug in slugs:
         if not _writes(context, reach, slug):
             return _refuse(
                 "write_out_of_reach",
-                f"{slug!r} is outside the seat's write reach",
+                f"{slug!r} is outside the bot's write reach",
                 reach_hint(reach, context.identity.name),
             )
     key = _ITEM_TOOLS[tool_name]
@@ -464,7 +464,7 @@ def _check_add(
             if not _writes(context, reach, parent):
                 return _refuse(
                     "add_outside_reach",
-                    f"the parent {parent!r} is outside the seat's write reach",
+                    f"the parent {parent!r} is outside the bot's write reach",
                     reach_hint(reach, context.identity.name),
                     parent=parent,
                 )
@@ -491,14 +491,14 @@ def _check_document(
     if slug is None or not _writes(context, reach, slug):
         return _refuse(
             "write_out_of_reach",
-            f"{slug or 'the document'!r} is outside the seat's write reach",
+            f"{slug or 'the document'!r} is outside the bot's write reach",
             reach_hint(reach, seat),
         )
     for extra in targets.writes[1:]:
         if not _writes(context, reach, extra):
             return _refuse(
                 "write_out_of_reach",
-                f"{extra!r} is also rewritten and is outside the seat's write reach",
+                f"{extra!r} is also rewritten and is outside the bot's write reach",
                 reach_hint(reach, seat),
             )
     if tool_name == "move":
@@ -593,9 +593,9 @@ def _text(value: Any) -> str | None:
 
 def reach_hint(reach: ReachSet, seat: str) -> str:
     if reach.write_all:
-        return f"seat {seat!r} may write the whole project"
+        return f"bot {seat!r} may write the whole project"
     written = ", ".join(sorted(reach.write_slugs)[:8]) or "nothing"
-    return f"seat {seat!r} may write: {written}"
+    return f"bot {seat!r} may write: {written}"
 
 
 def _refuse(

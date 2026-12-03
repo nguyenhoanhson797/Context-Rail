@@ -413,7 +413,7 @@ def _check_descendant_reach(ctx: Context, slug: str, source: str) -> None:
     if row is None or not reach.can_write(slug, path=source, preset=row[0]):
         raise WriteRefused(
             "PERMISSION_DENIED",
-            f"{slug!r} would move outside the seat's write reach",
+            f"{slug!r} would move outside the bot's write reach",
             {"reason": "move_outside_reach", "slug": slug, "path": source},
         )
 

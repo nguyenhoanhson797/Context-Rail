@@ -17,7 +17,7 @@ def _enable(role_store: SimpleNamespace, seat: str = "local-agent") -> dict:
     with as_human():
         return invoke(
             "agent enable",
-            {"seat": seat, "role": "lead", "anchor": "project"},
+            {"bot": seat, "role": "lead", "anchor": "project"},
             store=role_store.store,
             actor=None,
         )
@@ -57,7 +57,7 @@ def test_agent_enable_defaults_to_the_only_live_seat(
 ) -> None:
     with as_human():
         for seat in (role_store.orders_seat, role_store.billing_seat):
-            revoked = invoke("seat revoke", {"seat": seat}, store=role_store.store, actor=None)
+            revoked = invoke("seat revoke", {"bot": seat}, store=role_store.store, actor=None)
             assert is_ok(revoked), revoked
         enabled = invoke("agent enable", {}, store=role_store.store, actor=None)
 
@@ -79,7 +79,7 @@ def test_agent_enable_defaults_the_role_from_a_named_live_seat(
 ) -> None:
     with as_human():
         enabled = invoke(
-            "agent enable", {"seat": role_store.lead}, store=role_store.store, actor=None
+            "agent enable", {"bot": role_store.lead}, store=role_store.store, actor=None
         )
 
     assert is_ok(enabled), enabled
@@ -94,9 +94,29 @@ def test_agent_show_names_the_seat_without_revealing_the_token(
     shown = invoke("agent show", {}, store=role_store.store)
 
     assert shown["ok"] is True, shown
-    assert shown["value"]["enabled"] is True
+    # The legacy spelling lands on `bot show`; a bound credential resolves the
+    # caller to that bot, so the card answers instead of the credential probe.
     assert shown["value"]["seat"] == "local-agent"
+    assert shown["value"]["role"] == "lead"
     assert "token" not in shown["value"]
+
+
+def test_bot_show_without_an_identity_answers_the_local_credential(
+    role_store: SimpleNamespace,
+) -> None:
+    with as_human():
+        none_bound = invoke("bot show", {}, store=role_store.store, actor=None)
+        assert none_bound["ok"] is True, none_bound
+        assert none_bound["value"] == {"enabled": False}
+
+    _enable(role_store)
+    with as_human():
+        bound = invoke("bot show", {}, store=role_store.store, actor=None)
+
+    assert bound["ok"] is True, bound
+    assert bound["value"]["enabled"] is True
+    assert bound["value"]["seat"] == "local-agent"
+    assert bound["value"]["live"] is True
 
 
 def test_agent_disable_closes_the_credential_and_its_session(
@@ -122,7 +142,7 @@ def test_agent_enable_is_human_only(role_store: SimpleNamespace) -> None:
     with caller_identity(None, None, session=token):
         refused = invoke(
             "agent enable",
-            {"seat": "local-agent", "role": "lead", "anchor": "project"},
+            {"bot": "local-agent", "role": "lead", "anchor": "project"},
             store=role_store.store,
         )
 

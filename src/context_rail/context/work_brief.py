@@ -528,7 +528,7 @@ def _diff(ctx: Context, candidate: dict[str, Any]) -> str:
         denied = [path for path in files if not reach.can_read_code(path)]
         if denied:
             return (
-                "(diff hidden: changed files are outside this seat's code read reach; "
+                "(diff hidden: changed files are outside this bot's code read reach; "
                 f"commit {candidate['commit'][:12]})"
             )
     if "diff" not in data:

@@ -8,7 +8,11 @@ import pytest
 
 from context_rail.model.errors import ModelError
 from context_rail.model.seats import (
+    BOT_GRANTED,
+    BOT_REVOKED,
     GRANT_KEYS,
+    LEGACY_SEAT_GRANTED,
+    LEGACY_SEAT_REVOKED,
     REVOKE_KEYS,
     SEAT_GRANTED,
     SEAT_KINDS,
@@ -43,9 +47,31 @@ def _parse(kind: str, data: dict[str, Any]) -> SeatEvent:
 
 def test_the_vocabulary_is_fixed() -> None:
     assert SEAT_SCHEMA == 1
-    assert SEAT_KINDS == ("seat.granted", "seat.revoked")
+    assert SEAT_GRANTED == BOT_GRANTED == "bot.granted"
+    assert SEAT_REVOKED == BOT_REVOKED == "bot.revoked"
+    assert SEAT_KINDS == (
+        "bot.granted",
+        "bot.revoked",
+        "seat.granted",
+        "seat.revoked",
+    )
     assert GRANT_KEYS == ("schema", "seat", "role", "anchor", "profile", "granted_by")
     assert REVOKE_KEYS == ("schema", "seat", "revoked_by")
+
+
+def test_a_legacy_seat_record_parses_as_the_same_kind() -> None:
+    event = _parse(LEGACY_SEAT_GRANTED, _grant())
+    revoke = _parse(
+        LEGACY_SEAT_REVOKED, {"schema": 1, "seat": "manager-1", "revoked_by": "human"}
+    )
+
+    assert (event.seat, event.role, event.anchor, event.by) == (
+        "manager-1",
+        "feature-manager",
+        "orders",
+        "lead-1",
+    )
+    assert revoke.seat == "manager-1" and revoke.by == "human"
 
 
 def test_a_grant_parses() -> None:
@@ -101,16 +127,16 @@ def test_a_revoke_parses() -> None:
             SEAT_GRANTED, _grant(seat=_DROP), "missing seat", id="grant-no-seat"
         ),
         pytest.param(
-            SEAT_GRANTED, _grant(seat="Manager 1"), "seat name", id="seat-not-a-slug"
+            SEAT_GRANTED, _grant(seat="Manager 1"), "bot name", id="seat-not-a-slug"
         ),
         pytest.param(
-            SEAT_GRANTED, _grant(seat="1st"), "seat name", id="seat-starts-with-digit"
+            SEAT_GRANTED, _grant(seat="1st"), "bot name", id="seat-starts-with-digit"
         ),
         pytest.param(
-            SEAT_GRANTED, _grant(seat="m_1"), "seat name", id="seat-underscore"
+            SEAT_GRANTED, _grant(seat="m_1"), "bot name", id="seat-underscore"
         ),
         pytest.param(
-            SEAT_GRANTED, _grant(seat="a" * 41), "seat name", id="seat-too-long"
+            SEAT_GRANTED, _grant(seat="a" * 41), "bot name", id="seat-too-long"
         ),
         pytest.param(
             SEAT_GRANTED, _grant(role="Feature Manager"), "role", id="role-not-a-slug"
@@ -175,4 +201,4 @@ def test_the_human_name_may_not_be_a_seat() -> None:
     with pytest.raises(ModelError) as caught:
         _parse(SEAT_GRANTED, _grant(seat="human"))
 
-    assert "seat name" in caught.value.message
+    assert "bot name" in caught.value.message

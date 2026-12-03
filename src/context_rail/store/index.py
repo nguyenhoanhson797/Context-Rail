@@ -46,7 +46,14 @@ from context_rail.model.results import (
     parse_result_adoption,
     parse_review,
 )
-from context_rail.model.seats import SEAT_GRANTED, SEAT_KINDS, SEAT_REVOKED, parse_seat_event
+from context_rail.model.seats import (
+    LEGACY_SEAT_GRANTED,
+    LEGACY_SEAT_REVOKED,
+    SEAT_GRANTED,
+    SEAT_KINDS,
+    SEAT_REVOKED,
+    parse_seat_event,
+)
 from context_rail.store.doc import (
     BAD_ENCODING,
     PARSE_ERROR,
@@ -548,6 +555,8 @@ _PROJECTED_KINDS = frozenset(
         TRIAGE_KIND,
         SEAT_GRANTED,
         SEAT_REVOKED,
+        LEGACY_SEAT_GRANTED,
+        LEGACY_SEAT_REVOKED,
     }
 )
 _TRIAGE_KEYS = ("schema", "reports", "cluster", "weight", "action", "outputs")

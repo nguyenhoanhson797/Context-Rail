@@ -160,6 +160,70 @@ def test_an_edited_seat_record_replaces_its_row(tmp_path: Path) -> None:
         assert ix.conn.execute("SELECT count(*) FROM seats").fetchone()[0] == 1
 
 
+def test_an_old_store_seat_record_still_projects_and_folds(tmp_path: Path) -> None:
+    from context_rail.model.seats import LEGACY_SEAT_GRANTED, LEGACY_SEAT_REVOKED
+
+    store = init_store(tmp_path)
+    write_record(
+        store,
+        "g1",
+        LEGACY_SEAT_GRANTED,
+        {"schema": 1, "seat": "lead", "role": "lead", "anchor": "project", "granted_by": "human"},
+        at="2026-11-10T10:00:00Z",
+        actor="human",
+    )
+    write_record(
+        store,
+        "g2",
+        LEGACY_SEAT_GRANTED,
+        {"schema": 1, "seat": "impl-1", "role": "implementer", "anchor": "orders", "granted_by": "lead"},
+        at="2026-11-10T10:01:00Z",
+        actor="lead",
+    )
+    write_record(
+        store,
+        "r1",
+        LEGACY_SEAT_REVOKED,
+        {"schema": 1, "seat": "impl-1", "revoked_by": "lead"},
+        at="2026-11-10T11:00:00Z",
+        actor="lead",
+    )
+
+    with opened(store) as ix:
+        events = query.seat_events(ix)
+        live = query.live_seats(ix)
+
+    assert [event.kind for event in events] == [
+        LEGACY_SEAT_GRANTED,
+        LEGACY_SEAT_GRANTED,
+        LEGACY_SEAT_REVOKED,
+    ]
+    assert set(live) == {"lead"}
+    assert live["lead"].role == "lead"
+
+
+def test_new_records_say_bot_and_the_reader_accepts_both(tmp_path: Path) -> None:
+    from context_rail.model.seats import LEGACY_SEAT_GRANTED
+
+    store = init_store(tmp_path)
+    grant(store, "g1", "lead", "human", "2026-11-10T10:00:00Z", role="lead")
+    write_record(
+        store,
+        "g2",
+        LEGACY_SEAT_GRANTED,
+        {"schema": 1, "seat": "impl-1", "role": "implementer", "anchor": "orders", "granted_by": "lead"},
+        at="2026-11-10T10:01:00Z",
+        actor="lead",
+    )
+
+    with opened(store) as ix:
+        kinds = [event.kind for event in query.seat_events(ix)]
+
+    assert kinds == ["bot.granted", "seat.granted"]
+    with opened(store) as ix:
+        assert set(query.live_seats(ix)) == {"lead", "impl-1"}
+
+
 def test_no_seat_records_means_no_live_seats(tmp_path: Path) -> None:
     store = init_store(tmp_path)
 

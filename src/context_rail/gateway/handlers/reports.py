@@ -211,7 +211,7 @@ def _check_cluster_reach(ctx: Context, rows: Sequence[dict[str, Any]]) -> None:
         ):
             raise WriteRefused(
                 "PERMISSION_DENIED",
-                f"{target!r} is outside the seat's write reach",
+                f"{target!r} is outside the bot's write reach",
                 {"reason": "write_out_of_reach", "target": target},
             )
 

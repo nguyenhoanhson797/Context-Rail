@@ -12,7 +12,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from context_rail.context.reach import ReachError, resolve_reach
-from context_rail.model.seats import SEAT_GRANTED
+from context_rail.model.seats import GRANT_KINDS
 
 if TYPE_CHECKING:
     from context_rail.gateway.gateway import Context
@@ -86,8 +86,8 @@ def _prior_names(ctx: Context, item: str, kind: str) -> set[str]:
         found.update(
             granter
             for (granter,) in conn.execute(
-                "SELECT actor_by FROM seats WHERE kind = ? AND anchor = ?",
-                (SEAT_GRANTED, item),
+                "SELECT actor_by FROM seats WHERE kind IN (?, ?) AND anchor = ?",
+                (*GRANT_KINDS, item),
             )
         )
     return found

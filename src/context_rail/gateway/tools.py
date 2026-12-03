@@ -38,7 +38,7 @@ __all__ = [
     "canonical_tool",
     "daemon_eligible",
     "removed_message",
-    "reserved_seat_names",
+    "reserved_bot_names",
 ]
 
 
@@ -215,7 +215,7 @@ TOOLS: tuple[Tool, ...] = (
                 "str",
                 required=True,
                 positional=True,
-                help="the lead seat or actor the charter names",
+                help="the lead bot or actor the charter names",
             ),
             Param(
                 "action",
@@ -894,23 +894,23 @@ TOOLS: tuple[Tool, ...] = (
         decision="human-only",
     ),
     Tool(
-        name="seat list",
-        summary="List the seats the store has granted, with role, anchor and granter.",
+        name="bot list",
+        summary="List the bots the store has granted, with role, anchor and granter.",
         permission="read",
         params=(Param("all", "bool", help="include revoked and replaced grants"),),
-        handler="context_rail.gateway.handlers.seats:seat_list",
+        handler="context_rail.gateway.handlers.bots:bot_list",
     ),
     Tool(
-        name="seat grant",
-        summary="Grant a seat a role on an anchor, inside the granter's write reach.",
+        name="bot grant",
+        summary="Grant a bot a role on an anchor, inside the granter's write reach.",
         permission="write",
         params=(
             Param(
-                "seat",
+                "bot",
                 "str",
                 required=True,
                 positional=True,
-                help="the handle the seat is known by",
+                help="the handle the bot is known by",
             ),
             Param("role", "str", required=True, help="a role the pack declares"),
             Param(
@@ -921,35 +921,35 @@ TOOLS: tuple[Tool, ...] = (
             Param("profile", "str", help="an Actor profile in the store"),
             Param("key", "str", help="idempotency key"),
         ),
-        handler="context_rail.gateway.handlers.seats:seat_grant",
+        handler="context_rail.gateway.handlers.bots:bot_grant",
     ),
     Tool(
-        name="seat revoke",
-        summary="Revoke a live seat and every seat it granted.",
+        name="bot revoke",
+        summary="Revoke a live bot and every bot it granted.",
         permission="write",
         params=(
             Param(
-                "seat",
+                "bot",
                 "str",
                 required=True,
                 positional=True,
-                help="the handle of the live seat",
+                help="the handle of the live bot",
             ),
             Param("key", "str", help="idempotency key"),
         ),
-        handler="context_rail.gateway.handlers.seats:seat_revoke",
+        handler="context_rail.gateway.handlers.bots:bot_revoke",
     ),
     Tool(
-        name="seat open",
-        summary="Open a session for a live seat; --print-env prints its one-time token for RAIL_SESSION.",
+        name="bot open",
+        summary="Open a session for a live bot; --print-env prints its one-time token for RAIL_SESSION.",
         permission="write",
         params=(
             Param(
-                "seat",
+                "bot",
                 "str",
                 required=True,
                 positional=True,
-                help="the handle of the live seat",
+                help="the handle of the live bot",
             ),
             Param("ttl_hours", "int", default=12, help="session lifetime in hours"),
             Param(
@@ -958,77 +958,70 @@ TOOLS: tuple[Tool, ...] = (
                 help="include the one-time token in the result",
             ),
         ),
-        handler="context_rail.gateway.handlers.seats:seat_open",
+        handler="context_rail.gateway.handlers.bots:bot_open",
     ),
     Tool(
-        name="seat close",
-        summary="Close a seat's sessions, or every session with --all.",
+        name="bot close",
+        summary="Close a bot's sessions, or every session with --all.",
         permission="write",
         params=(
-            Param("seat", "str", positional=True, help="the handle of the live seat"),
-            Param("all", "bool", help="close every known seat's sessions"),
+            Param("bot", "str", positional=True, help="the handle of the live bot"),
+            Param("all", "bool", help="close every known bot's sessions"),
         ),
-        handler="context_rail.gateway.handlers.seats:seat_close",
+        handler="context_rail.gateway.handlers.bots:bot_close",
     ),
     Tool(
-        name="seat show",
-        summary="One seat's role, reach, skills, budget, workspace and queue head.",
+        name="bot show",
+        summary="One bot's role, reach, skills, budget, workspace and queue head.",
         permission="read",
         params=(
             Param(
-                "seat",
+                "bot",
                 "str",
                 positional=True,
-                help="the handle of a live seat; defaults to the caller's own",
+                help="the handle of a live bot; defaults to the caller's own",
             ),
         ),
-        handler="context_rail.gateway.handlers.seats:seat_show",
+        handler="context_rail.gateway.handlers.bots:bot_show",
     ),
     Tool(
-        name="agent enable",
-        summary="Bind this store to one local agent seat and its credential.",
+        name="bot enable",
+        summary="Bind this store to one local bot and its credential.",
         permission="write",
         params=(
             Param(
-                "seat",
+                "bot",
                 "str",
                 positional=True,
-                help="the handle of the seat; defaults from the only live seat or role",
+                help="the handle of the bot; defaults from the only live bot or role",
             ),
-            Param("role", "str", help="a role the pack declares; defaults from the seat or the only role"),
+            Param("role", "str", help="a role the pack declares; defaults from the bot or the only role"),
             Param(
                 "anchor",
                 "str",
-                help="an item slug, or 'project' (default: the seat's anchor, else project)",
+                help="an item slug, or 'project' (default: the bot's anchor, else project)",
             ),
             Param("profile", "str", help="an Actor profile in the store"),
         ),
         handler="context_rail.gateway.handlers.agent:enable",
     ),
     Tool(
-        name="agent disable",
-        summary="Close and remove the local agent credential.",
+        name="bot disable",
+        summary="Close and remove the local bot credential.",
         permission="write",
         params=(),
         handler="context_rail.gateway.handlers.agent:disable",
     ),
-    Tool(
-        name="agent show",
-        summary="Show the local agent credential's seat, role, anchor and expiry.",
-        permission="read",
-        params=(),
-        handler="context_rail.gateway.handlers.agent:show",
-    ),
 )
 
 
-def reserved_seat_names() -> frozenset[str]:
-    """Every word a seat name may not start with: a command, alias or fixed name."""
+def reserved_bot_names() -> frozenset[str]:
+    """Every word a bot name may not start with: a command, alias or fixed name."""
     names = {tool.name.split()[0] for tool in TOOLS}
     names.update(alias.split()[0] for alias in ALIASES)
     names.update(legacy.split()[0] for legacy in LEGACY_TO_SURFACE)
     names.update(removed.split()[0] for removed in REMOVED_COMMANDS)
-    return frozenset(names | {"human", "project", "help", "seat"})
+    return frozenset(names | {"human", "project", "help", "seat", "bot"})
 
 
 _PARAM_TYPES = ("str", "int", "bool")
@@ -1041,7 +1034,7 @@ for _tool in TOOLS:
 del _tool, _param
 
 _TOOLS_BY_NAME = {tool.name: tool for tool in TOOLS}
-_SURFACE_LEAVES = {"init", "approve", "consent", "types", "check list", "next", "model", "explain", "why", "do", "serve daemon", "seat list", "seat grant", "seat revoke", "seat open", "seat close", "seat show", "agent enable", "agent disable", "agent show"}
+_SURFACE_LEAVES = {"init", "approve", "consent", "types", "check list", "next", "model", "explain", "why", "do", "serve daemon", "bot list", "bot grant", "bot revoke", "bot open", "bot close", "bot show", "bot enable", "bot disable"}
 
 
 def _alias_tool(alias: str, canonical: str, *, hidden: bool) -> Tool:

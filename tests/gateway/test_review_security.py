@@ -33,7 +33,7 @@ def grant_worker(store: Path, anchor: str) -> None:
     with as_human():
         granted = invoke(
             "seat grant",
-            {"seat": "worker-1", "role": "implementer", "anchor": anchor},
+            {"bot": "worker-1", "role": "implementer", "anchor": anchor},
             store=store,
             actor=None,
         )
@@ -78,7 +78,7 @@ def test_a_daemon_request_cannot_claim_a_terminal(role_store: SimpleNamespace) -
             descriptor["port"],
             {
                 "tool": "seat revoke",
-                "params": {"seat": role_store.billing_seat},
+                "params": {"bot": role_store.billing_seat},
                 "tty": True,
                 "token": descriptor["token"],
             },
@@ -121,7 +121,7 @@ def test_revoke_closes_the_seat_session_and_a_regrant_does_not_revive_it(
 
     with as_human():
         revoked = invoke(
-            "seat revoke", {"seat": "worker-1"}, store=role_store.store, actor=None
+            "seat revoke", {"bot": "worker-1"}, store=role_store.store, actor=None
         )
     assert is_ok(revoked), revoked
     assert revoked["value"]["closed"] == 1
@@ -240,7 +240,7 @@ def test_a_non_positive_ttl_is_refused(role_store: SimpleNamespace) -> None:
     with as_human():
         opened = invoke(
             "seat open",
-            {"seat": role_store.orders_seat, "ttl_hours": 0},
+            {"bot": role_store.orders_seat, "ttl_hours": 0},
             store=role_store.store,
             actor=None,
         )

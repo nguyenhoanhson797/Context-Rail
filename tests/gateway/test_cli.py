@@ -54,10 +54,11 @@ def test_cli_help_is_text_and_lists_the_grouped_surface(tmp_path):
         "read",
         "change",
         "check",
-        "loop",
+        "work",
         "gate",
         "ops",
         "serve",
+        "bot",
     ):
         assert f"\n    {name}" in proc.stdout, name
 

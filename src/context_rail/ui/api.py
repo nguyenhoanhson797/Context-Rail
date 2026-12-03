@@ -268,7 +268,7 @@ def _open(store: Path) -> Context:
     """Open a read context on the ambient identity, never on a named actor.
 
     A role store refuses a named actor, so the UI reads as whoever the channel
-    holds: the human terminal, or the seat whose session opened the page.
+    holds: the human terminal, or the bot whose session opened the page.
     """
     from context_rail.gateway.execution import (
         HAS_TTY,

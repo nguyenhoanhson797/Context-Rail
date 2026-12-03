@@ -60,7 +60,7 @@ def test_implementer_next_defaults_to_its_task_card(
     with as_human():
         granted = invoke(
             "seat grant",
-            {"seat": "impl-1", "role": "implementer", "anchor": task},
+            {"bot": "impl-1", "role": "implementer", "anchor": task},
             store=role_store.store,
             actor=None,
         )

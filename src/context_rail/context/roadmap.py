@@ -711,7 +711,7 @@ def _refuse_center(ctx: Context, slug: str) -> None:
         )
     raise OperatingError(
         "PERMISSION_DENIED",
-        f"{slug!r} is outside the seat's read reach",
+        f"{slug!r} is outside the bot's read reach",
         {"item": slug, "reason": "out_of_reach"},
     )
 
