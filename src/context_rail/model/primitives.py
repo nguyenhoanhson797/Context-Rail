@@ -38,10 +38,10 @@ WINDOWS_RESERVED_NAMES = frozenset(
     + [f"LPT{i}" for i in range(1, 10)]
 )
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 #: Manifest schemas the engine loads; ``SCHEMA_VERSION`` is the one it writes.
-SUPPORTED_SCHEMAS = (3, 4)
+SUPPORTED_SCHEMAS = (3, 4, 5)
 
 #: Frontmatter keys the document parser owns; a preset may not require them.
 DOC_RESERVED_KEYS = (

@@ -535,6 +535,8 @@ def _template_for(
         template = manifest.task_placement.get(preset)
         if template is not None:
             return template
+    if primitive == "loop" and manifest.loop_placement is not None:
+        return manifest.loop_placement
     if primitive == "record" and kind:
         template = manifest.preset_placement.get(f"kind:{kind}")
         if template is not None:

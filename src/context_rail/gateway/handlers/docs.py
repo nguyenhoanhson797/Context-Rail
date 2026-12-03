@@ -151,7 +151,7 @@ def add(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
             "preset": preset.name,
             "title": title,
         }
-        if preset.primitive == "item":
+        if preset.primitive in ("item", "loop"):
             front["status"] = ctx.pack.workflow_for(preset.name).initial
         front["tags"] = list(dict.fromkeys([*preset.tags, *tags]))
         front["created"] = stamp

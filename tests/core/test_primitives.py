@@ -37,4 +37,4 @@ def test_category_names_are_pinned():
 
 
 def test_schema_version_is_three():
-    assert SCHEMA_VERSION == 4
+    assert SCHEMA_VERSION == 5

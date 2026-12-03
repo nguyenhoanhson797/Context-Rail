@@ -49,7 +49,16 @@ __all__ = [
     "render_path",
 ]
 
-MANIFEST_KEYS = ("schema", "pack", "placement", "presets", "code_graph", "bot", "task")
+MANIFEST_KEYS = (
+    "schema",
+    "pack",
+    "placement",
+    "presets",
+    "code_graph",
+    "bot",
+    "task",
+    "loop",
+)
 
 #: The token names a placement pattern may use. The parser is the source of
 #: truth; this tuple stays for callers that only need the simple names.
@@ -91,6 +100,7 @@ class Manifest:
     code_graph: str | None = None
     bot_placement: dict[str, str] = field(default_factory=dict)
     task_placement: dict[str, str] = field(default_factory=dict)
+    loop_placement: str | None = None
 
 
 DEFAULT_MANIFEST: dict[str, Any] = {
@@ -115,6 +125,7 @@ DEFAULT_MANIFEST: dict[str, Any] = {
         "cto": "workspace/cto/profile.md",
         "profile": "workspace/profiles/{slug}/profile.md",
     },
+    "loop": "loops/{preset}/{slug}.md",
 }
 
 
@@ -213,6 +224,8 @@ def render_path(
     if primitive not in PRIMITIVES:
         _refuse(f"unknown primitive {primitive!r}")
     template = m.preset_placement.get(preset)
+    if template is None and primitive == "loop":
+        template = m.loop_placement
     if template is None:
         template = m.placement.get(primitive)
     if template is None:
@@ -303,6 +316,9 @@ def _manifest(data: dict[str, Any]) -> Manifest:
             _refuse(f"a schema {schema} manifest may not declare {key}")
     bot_placement = _scoped_map(data.get("bot"), "bot")
     task_placement = _scoped_map(data.get("task"), "task")
+    if "loop" in data and schema < 5:
+        _refuse(f"a schema {schema} manifest may not declare loop")
+    loop_placement = _loop_placement(data.get("loop"))
 
     manifest = Manifest(
         schema=schema,
@@ -312,6 +328,7 @@ def _manifest(data: dict[str, Any]) -> Manifest:
         code_graph=code_graph,
         bot_placement=dict(bot_placement),
         task_placement=dict(task_placement),
+        loop_placement=loop_placement,
     )
     return manifest
 
@@ -375,6 +392,8 @@ def _check_against_pack(manifest: Manifest, store: Path) -> None:
 
     for primitive, template in manifest.placement.items():
         _check_primitive_template(manifest, primitive, template, pack)
+    if manifest.loop_placement is not None:
+        _check_primitive_template(manifest, "loop", manifest.loop_placement, pack)
 
 
 def _check_preset_template(
@@ -464,6 +483,29 @@ _SCOPED_TOKENS = {
     "task": frozenset({"about", "slug"}),
 }
 _SCOPED_KEYS = ("bot", "task")
+
+
+def _loop_placement(value: Any) -> str | None:
+    """Validate the one ``loop:`` template: ``loops/{preset}/{slug}.md``."""
+    if value is None:
+        return None
+    used = _check_template(value, "loop", primitive=True)
+    if value.split("/", 1)[0] != "loops":
+        _refuse("loop must place loop documents under loops/")
+    kinds = {token.kind for token in used}
+    unknown = sorted(kinds - {"preset", "slug"})
+    if unknown:
+        _refuse(
+            "loop may only use {preset} and {slug} tokens, not "
+            + ", ".join("{" + name + "}" for name in unknown)
+        )
+    missing = sorted({"preset", "slug"} - kinds)
+    if missing:
+        _refuse(
+            "loop must contain "
+            + " and ".join("{" + name + "}" for name in missing)
+        )
+    return value
 
 
 def _scoped_map(value: Any, key: str) -> dict[str, str]:

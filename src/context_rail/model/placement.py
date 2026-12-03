@@ -282,6 +282,9 @@ def manifest_needs_graph(manifest: object) -> bool:
     templates.extend(presets.values())
     templates.extend(getattr(manifest, "bot_placement", {}).values())
     templates.extend(getattr(manifest, "task_placement", {}).values())
+    loop_placement = getattr(manifest, "loop_placement", None)
+    if loop_placement:
+        templates.append(loop_placement)
     for template in templates:
         if any(is_structural(token) for token in tokens_used(template)):
             return True

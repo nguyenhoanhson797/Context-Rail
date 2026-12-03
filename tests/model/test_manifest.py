@@ -19,7 +19,7 @@ from context_rail.model.manifest import (
 )
 
 PINNED_MANIFEST = {
-    "schema": 4,
+    "schema": 5,
     "pack": "basic",
     "placement": {
         "item": "items/{preset}/{slug}.md",
@@ -40,6 +40,7 @@ PINNED_MANIFEST = {
         "cto": "workspace/cto/profile.md",
         "profile": "workspace/profiles/{slug}/profile.md",
     },
+    "loop": "loops/{preset}/{slug}.md",
 }
 
 
@@ -123,19 +124,19 @@ def test_render_default_paths(tmp_path: Path) -> None:
 def test_loaded_manifest_exposes_schema_pack_and_placement(tmp_path: Path) -> None:
     _write_manifest(tmp_path, DEFAULT_MANIFEST)
     m = load_manifest(tmp_path)
-    assert m.schema == 4
+    assert m.schema == 5
     assert m.pack == "basic"
     assert m.placement == PINNED_MANIFEST["placement"]
     assert m.preset_placement == PINNED_MANIFEST["presets"]
 
 
 def test_unknown_schema_fails_closed(tmp_path: Path) -> None:
-    _write_manifest(tmp_path, "schema: 5\npack: small\nplacement: {}\n")
+    _write_manifest(tmp_path, "schema: 6\npack: small\nplacement: {}\n")
     assert _load_error(tmp_path).code == "SCHEMA_UNSUPPORTED"
 
 
 def test_schema_is_checked_before_mandatory_fields(tmp_path: Path) -> None:
-    _write_manifest(tmp_path, "schema: 5\n")
+    _write_manifest(tmp_path, "schema: 6\n")
     assert _load_error(tmp_path).code == "SCHEMA_UNSUPPORTED"
 
 
@@ -377,6 +378,8 @@ def _bot_pack(store: Path) -> Path:
 def _scoped_payload(**overrides: Any) -> dict:
     payload = copy.deepcopy(DEFAULT_MANIFEST)
     payload.update(overrides)
+    if payload.get("schema", 5) < 5:
+        payload.pop("loop", None)
     return payload
 
 
@@ -393,7 +396,7 @@ def test_either_scoped_key_on_a_schema_three_manifest_is_refused(
 
 def test_schema_four_loads_the_scoped_maps(tmp_path: Path) -> None:
     _bot_pack(tmp_path)
-    _write_manifest(tmp_path, _scoped_payload(bot=BOT_MAP, task=TASK_MAP))
+    _write_manifest(tmp_path, _scoped_payload(schema=4, bot=BOT_MAP, task=TASK_MAP))
     m = load_manifest(tmp_path)
     assert m.schema == 4
     assert m.bot_placement == BOT_MAP
@@ -474,3 +477,40 @@ def test_an_unsafe_scoped_preset_name_is_refused(tmp_path: Path) -> None:
     error = _load_error(tmp_path)
     assert error.code == "VALIDATION_FAILED"
     assert "is not a safe preset name" in error.message
+
+
+# ── schema 5: the loop placement ─────────────────────────────────────────────
+
+
+def test_a_schema_four_manifest_may_not_declare_loop(tmp_path: Path) -> None:
+    payload = _scoped_payload(schema=4)
+    payload["loop"] = "loops/{preset}/{slug}.md"
+    _write_manifest(tmp_path, payload)
+    error = _load_error(tmp_path)
+    assert error.code == "VALIDATION_FAILED"
+    assert "may not declare loop" in error.message
+
+
+def test_schema_five_loads_the_loop_placement(tmp_path: Path) -> None:
+    _write_manifest(tmp_path, _scoped_payload())
+    m = load_manifest(tmp_path)
+    assert m.schema == 5
+    assert m.loop_placement == "loops/{preset}/{slug}.md"
+
+
+@pytest.mark.parametrize(
+    ("template", "needle"),
+    [
+        ("runs/{preset}/{slug}.md", "under loops/"),
+        ("loops/{slug}.md", "{preset}"),
+        ("loops/{preset}/{about.slug}.md", "{slug}"),
+        ("loops/{preset}.md", "{slug}"),
+    ],
+)
+def test_a_bad_loop_placement_is_refused(
+    tmp_path: Path, template: str, needle: str
+) -> None:
+    _write_manifest(tmp_path, _scoped_payload(loop=template))
+    error = _load_error(tmp_path)
+    assert error.code == "VALIDATION_FAILED"
+    assert needle in error.message
