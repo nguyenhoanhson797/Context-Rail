@@ -1,6 +1,6 @@
 """Fixed primitive, relation and category vocabulary, plus the manifest schema."""
 
-PRIMITIVES = ("item", "note", "record", "check", "actor", "policy")
+PRIMITIVES = ("item", "note", "record", "check", "actor", "policy", "loop")
 
 #: The four bot-document presets, fixed engine vocabulary like the
 #: primitives: a pack may template and map them, never rename them or
@@ -21,6 +21,7 @@ RELATIONS = (
     "supersedes",
     "resolves",
     "owned_by",
+    "runs_in",
 )
 
 CATEGORIES = ("not_started", "active", "blocked", "done", "dropped")

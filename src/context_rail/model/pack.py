@@ -101,8 +101,8 @@ WORKFLOW_KEYS = ("initial", "transitions", "execution", "quality", "results")
 QUALITY_KEYS = ("gate", "checks")
 LAYOUT_FILE = "layout.yaml"
 LAYOUT_KEYS = ("placement", "presets")
-PACK_VERSION = 2
-SUPPORTED_PACK_VERSIONS = (1, 2)
+PACK_VERSION = 3
+SUPPORTED_PACK_VERSIONS = (1, 2, 3)
 DEFAULT_TEMPLATE = "templates/{primitive}.md"
 DEFAULT_MEASUREMENT_MIN_RUNS = 10
 _PACK_NAME = re.compile(r"^[a-z][a-z0-9-]{0,39}$")
@@ -329,7 +329,7 @@ def _resolve_extends(pack: Pack, store: Path, *, seen: tuple[str, ...]) -> Pack:
             _refuse(f"pack {pack.name!r} preset {preset.name!r} names unknown workflow {preset.workflow!r}")
     base_chain = base._template_packs or (base.name,)
     template_packs = tuple(dict.fromkeys((pack.name, *base_chain)))
-    return replace(
+    merged = replace(
         pack,
         statuses=merged_statuses,
         workflows=merged_workflows,
@@ -340,6 +340,8 @@ def _resolve_extends(pack: Pack, store: Path, *, seen: tuple[str, ...]) -> Pack:
         results=merged_results,
         _template_packs=template_packs,
     )
+    _check_loop_version(merged.presets, merged.version)
+    return merged
 
 
 def _merge_results(
@@ -554,7 +556,8 @@ def _parse_pack(text: str, requested_name: str) -> Pack:
         version=version,
         extends=extends,
     )
-    presets = _presets(data["presets"], workflows)
+    presets = _presets(data["presets"], workflows, version=version)
+    _check_loop_version(presets, version)
     policy = _policy(data["policy"])
     actions = parse_actions(data.get("actions", {}), statuses, presets, workflows)
 
@@ -637,10 +640,13 @@ def _transitions(raw: Any, statuses: dict[str, str]) -> dict[str, tuple[str, ...
     return result
 
 
-def _presets(raw: Any, workflows: dict[str, Workflow]) -> dict[str, Preset]:
+def _presets(
+    raw: Any, workflows: dict[str, Workflow], *, version: int
+) -> dict[str, Preset]:
     presets = _mapping(raw, "presets")
     return {
-        name: _preset(name, entry, workflows) for name, entry in presets.items()
+        name: _preset(name, entry, workflows, version=version)
+        for name, entry in presets.items()
     }
 
 
@@ -757,8 +763,19 @@ def _execution(raw: Any, statuses: dict[str, str]) -> dict[str, dict[str, bool]]
     return result
 
 
+def _check_loop_version(presets: dict[str, Preset], version: int) -> None:
+    """A pack version before 3 may not declare loops."""
+    if version >= 3:
+        return
+    loops = sorted(name for name, preset in presets.items() if preset.primitive == "loop")
+    if loops:
+        _refuse(
+            "loop presets need pack version 3: " + ", ".join(loops)
+        )
+
+
 def _preset(
-    name: str, raw: Any, workflows: dict[str, Workflow]
+    name: str, raw: Any, workflows: dict[str, Workflow], *, version: int
 ) -> Preset:
     entry = _mapping(raw, f"preset {name!r}")
     unknown = sorted(set(entry) - set(PRESET_KEYS))
@@ -769,6 +786,10 @@ def _preset(
     primitive = entry["primitive"]
     if not isinstance(primitive, str) or primitive not in PRIMITIVES:
         _refuse(f"preset {name!r} has unknown primitive {primitive!r}")
+    if primitive == "loop" and version < 3:
+        _refuse(
+            f"preset {name!r} is a loop preset; loop presets need pack version 3"
+        )
     fixed = BOT_PRESETS.get(name)
     if fixed is not None and primitive != fixed:
         _refuse(

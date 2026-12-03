@@ -14,6 +14,8 @@ from context_rail.kernel.relations import endpoint_problem, reachable
         ("depends_on", "item", "item"),
         ("verifies", "check", "item"),
         ("owned_by", "item", "actor"),
+        ("owned_by", "loop", "actor"),
+        ("runs_in", "item", "loop"),
     ],
 )
 def test_valid_typed_edges(relation: str, source: str, target: str) -> None:
@@ -30,10 +32,23 @@ def test_valid_typed_edges(relation: str, source: str, target: str) -> None:
         ("verifies", "check", "note"),
         ("owned_by", "item", "item"),
         ("owned_by", "note", "actor"),
+        ("owned_by", "loop", "item"),
+        ("runs_in", "loop", "loop"),
+        ("runs_in", "item", "item"),
+        ("runs_in", "note", "loop"),
+        ("runs_in", "loop", "actor"),
     ],
 )
 def test_wrong_endpoints_are_refused(relation: str, source: str, target: str) -> None:
     assert endpoint_problem(relation, source, target)
+
+
+def test_runs_in_refuses_a_container_source() -> None:
+    problem = endpoint_problem(
+        "runs_in", "item", "loop", source_container=True
+    )
+
+    assert problem is not None and "container" in problem
 
 
 @pytest.mark.parametrize("relation", ["about", "because_of", "supersedes", "resolves"])

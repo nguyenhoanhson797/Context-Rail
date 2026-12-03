@@ -264,8 +264,9 @@ def _manifest(data: dict[str, Any]) -> Manifest:
         _refuse("pack must be a non-empty string")
 
     placement = _mapping(data["placement"], "placement")
-    if set(placement) != set(PRIMITIVES):
-        _refuse("placement must declare exactly: " + ", ".join(PRIMITIVES))
+    required = tuple(name for name in PRIMITIVES if name != "loop")
+    if set(placement) != set(required):
+        _refuse("placement must declare exactly: " + ", ".join(required))
     for primitive, template in placement.items():
         _check_template(template, f"placement.{primitive}", primitive=True)
         _check_static_root(template, primitive, f"placement.{primitive}")

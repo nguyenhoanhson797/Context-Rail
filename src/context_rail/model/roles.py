@@ -123,7 +123,7 @@ WRITE_TERMS = ("project", "anchor", "preset", "path")
 
 #: Primitives a ``can`` key may name; every other key names item presets only.
 _WRITABLE = {
-    "add": ("item", "note", "record"),
+    "add": ("item", "note", "record", "loop"),
     "update": ("item", "note"),
     "rename": ("item", "note"),
 }
@@ -204,6 +204,7 @@ def parse_roles(raw: Any, pack: Pack) -> dict[str, Role]:
     roles = {name: _role(name, data[name], pack, names) for name in names}
     _check_bot_presets(pack, roles)
     _check_master(roles)
+    _check_loop_rules(pack, roles)
     return roles
 
 
@@ -272,6 +273,52 @@ def _check_master(roles: dict[str, Role]) -> None:
             "a pack with a read or write workspace role needs one project-anchored "
             "role holding grant (the master)"
         )
+
+
+def _check_loop_rules(pack: Pack, roles: dict[str, Role]) -> None:
+    """Only the master adds or moves loops, and task assigners can link runs_in."""
+    loops = {
+        name for name, preset in pack.presets.items() if preset.primitive == "loop"
+    }
+    if not loops:
+        return
+    master = master_role(roles)
+    for name, role in roles.items():
+        held = [
+            f"can.{key}"
+            for key in ("add", "move")
+            if _loop_holdings(role, key, loops)
+        ]
+        if held and (master is None or name != master.name):
+            refuse(
+                f"role {name!r} holds {', '.join(held)} for a loop preset; "
+                "only the master may add or move loops"
+            )
+    for name, role in roles.items():
+        if not _assigns_tasks(pack, role):
+            continue
+        if "runs_in" not in role.can.methods.get("link", ()):
+            refuse(
+                f"role {name!r} assigns tasks but does not declare runs_in in can.link"
+            )
+
+
+def _loop_holdings(role: Role, key: str, loops: set[str]) -> tuple[str, ...]:
+    declared = role.can.methods.get(key, ())
+    return tuple(sorted(set(declared) & loops))
+
+
+def _assigns_tasks(pack: Pack, role: Role) -> bool:
+    """Whether the role may add or move an executable item preset."""
+    names: set[str] = set(role.can.methods.get("add", ()))
+    names.update(role.can.methods.get("move", {}))
+    for name in names:
+        preset = pack.presets.get(name)
+        if preset is None or preset.primitive != "item":
+            continue
+        if preset.container is not True:
+            return True
+    return False
 
 
 def is_name(value: str) -> bool:
@@ -540,8 +587,8 @@ def _move(raw: Any, pack: Pack, where: str) -> dict[str, tuple[str, ...]]:
     for name, statuses in body.items():
         spot = f"{where}.{name}"
         preset = _preset(pack, name, spot)
-        if preset.primitive != "item":
-            refuse(f"{spot} preset {name!r} is not an item preset")
+        if preset.primitive not in ("item", "loop"):
+            refuse(f"{spot} preset {name!r} is not an item or loop preset")
         wanted = string_list(statuses, spot, allow_empty=True)
         workflow = pack.workflow_for(name)
         reachable = workflow_statuses(workflow)

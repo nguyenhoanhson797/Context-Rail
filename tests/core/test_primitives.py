@@ -7,7 +7,15 @@ from context_rail.model.primitives import (
 
 
 def test_primitive_names_are_pinned():
-    assert PRIMITIVES == ("item", "note", "record", "check", "actor", "policy")
+    assert PRIMITIVES == (
+        "item",
+        "note",
+        "record",
+        "check",
+        "actor",
+        "policy",
+        "loop",
+    )
 
 
 def test_relation_names_are_pinned():
@@ -20,6 +28,7 @@ def test_relation_names_are_pinned():
         "supersedes",
         "resolves",
         "owned_by",
+        "runs_in",
     )
 
 

@@ -16,7 +16,8 @@ TYPED_RELATIONS: dict[str, tuple[frozenset[str], frozenset[str]]] = {
     "part_of": (frozenset({"item"}), frozenset({"item"})),
     "depends_on": (frozenset({"item"}), frozenset({"item"})),
     "verifies": (frozenset({"check"}), frozenset({"item"})),
-    "owned_by": (frozenset({"item"}), frozenset({"actor"})),
+    "owned_by": (frozenset({"item", "loop"}), frozenset({"actor"})),
+    "runs_in": (frozenset({"item"}), frozenset({"loop"})),
 }
 
 #: Relations that stay permissive until a later tightening.
@@ -32,6 +33,7 @@ def endpoint_problem(
     *,
     source_slug: str | None = None,
     target_slug: str | None = None,
+    source_container: bool = False,
 ) -> str | None:
     """Why ``relation`` cannot join these two primitives, or ``None``."""
     if relation in PERMISSIVE_RELATIONS:
@@ -55,6 +57,8 @@ def endpoint_problem(
             + " or ".join(sorted(targets))
             + f", not a {target_primitive!r}"
         )
+    if relation == "runs_in" and source_container:
+        return f"{relation!r} must start at a task, not a container"
     if source_slug is not None and source_slug == target_slug:
         return f"{relation!r} may not point at its own document"
     return None

@@ -115,8 +115,8 @@ def _load(tmp_path: Path, *mutations: tuple[str, object]) -> Any:
 
 
 def test_the_pack_schema_accepts_v1_and_v2() -> None:
-    assert PACK_VERSION == 2
-    assert SUPPORTED_PACK_VERSIONS == (1, 2)
+    assert PACK_VERSION == 3
+    assert SUPPORTED_PACK_VERSIONS == (1, 2, 3)
 
 
 def test_a_v2_pack_with_operating_loads(tmp_path: Path) -> None:
