@@ -176,9 +176,11 @@ def load_manifest_unchecked(store: Path) -> Manifest:
 def load_manifest_for_upgrade(store: Path) -> Manifest:
     """Read ``rail.yaml`` for upgrade, adopting the scoped maps the owner added.
 
-    A schema 3 manifest may not declare ``bot`` or ``task``. An owner who has
-    added either has adopted the schema 4 boundary, so upgrade reads it as 4 to
-    rewrite the declared schema; a schema 3 manifest without them is unchanged.
+    A schema 3 manifest may not declare ``bot``, ``task`` or ``loop``. An owner
+    who has added either scoped map has adopted the schema 4 boundary; one who
+    has also added ``loop`` has adopted schema 5. Upgrade reads the declared
+    file as the boundary it is becoming, and leaves an unadopted schema 3
+    manifest alone.
     """
     path = Path(store) / "rail.yaml"
     if not path.is_file():
@@ -186,9 +188,10 @@ def load_manifest_for_upgrade(store: Path) -> Manifest:
     data = load_yaml(_read_text(path))
     if not isinstance(data, dict):
         _refuse("rail.yaml must be a mapping")
-    if data.get("schema") != 3 or not ({"bot", "task"} & set(data)):
+    target = _upgrade_schema(data)
+    if target is None:
         return _parse_manifest(path)
-    promoted = {**data, "schema": SCHEMA_VERSION}
+    promoted = {**data, "schema": target}
     manifest = _manifest(_mapping(promoted, "rail.yaml"))
     try:
         load_pack(manifest.pack, Path(store))
@@ -196,6 +199,17 @@ def load_manifest_for_upgrade(store: Path) -> Manifest:
         return manifest
     _check_against_pack(manifest, Path(store))
     return manifest
+
+
+def _upgrade_schema(data: dict[str, Any]) -> int | None:
+    """The schema an upgrade adopts from the declared maps, or None to leave it."""
+    schema = data.get("schema")
+    scoped = bool({"bot", "task"} & set(data))
+    if schema == 3 and (scoped or "loop" in data):
+        return 5 if "loop" in data else 4
+    if schema == 4 and "loop" in data:
+        return 5
+    return None
 
 
 def manifest_from_mapping(data: Any, store: Path | None = None) -> Manifest:

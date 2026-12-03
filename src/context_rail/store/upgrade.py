@@ -20,7 +20,6 @@ from context_rail.core.util import load_yaml
 from context_rail.model.cto import REMOVED_PROFILE_KEYS
 from context_rail.model.manifest import Manifest
 from context_rail.model.pack import RENAMED_EXECUTION_KEYS, REMOVED_EXECUTION_KEYS
-from context_rail.model.primitives import SCHEMA_VERSION
 
 __all__ = [
     "UpgradeChange",
@@ -204,19 +203,29 @@ def _plan_manifest(store: Path) -> UpgradeChange | None:
         data = load_yaml(text)
     except (UnicodeDecodeError, yaml.YAMLError):
         return None
-    if not isinstance(data, dict) or data.get("schema") != 3:
+    if not isinstance(data, dict):
         return None
-    if "bot" not in data and "task" not in data:
+    schema = data.get("schema")
+    scoped = bool({"bot", "task"} & set(data))
+    if schema == 3 and (scoped or "loop" in data):
+        target = 5 if "loop" in data else 4
+    elif schema == 4 and "loop" in data:
+        target = 5
+    else:
         return None
     updated = _copy(data)
-    updated["schema"] = SCHEMA_VERSION
+    updated["schema"] = target
     newline = "\r\n" if "\r\n" in text else "\n"
     dumped = yaml.safe_dump(updated, sort_keys=False, allow_unicode=True, width=1000)
     return UpgradeChange(
         "rail.yaml",
         before,
         dumped.replace("\n", newline).encode("utf-8"),
-        (f"promoted the adopted bot/task placements to schema {SCHEMA_VERSION}",),
+        (
+            "promoted the adopted "
+            + ("loop placement" if target == 5 else "bot/task placements")
+            + f" to schema {target}",
+        ),
     )
 
 

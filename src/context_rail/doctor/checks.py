@@ -118,6 +118,11 @@ SEVERITIES: dict[str, str] = {
     "bot_artifact_unexpected": "warning",
     "session_seat_revoked": "warning",
     "marker_tracked": "warning",
+    "loop_recipe_unknown": "error",
+    "loop_gate_unknown": "error",
+    "loop_step_preset_unknown": "warning",
+    "loop_member_missing": "error",
+    "task_two_loops": "error",
 }
 
 SEVERITIES.update(stage2.SEVERITY)
@@ -225,6 +230,7 @@ def run_doctor(store: Path, manifest: Manifest, pack: Pack, ix: Index) -> dict[s
     issues.extend(
         _operating_issues(store, manifest, pack, rows, relations, children, ix)
     )
+    issues.extend(_loop_issues(pack, rows, fields, policy, ix))
     issues.extend(_profile_issues(context, rows))
     issues.extend(_seat_issues(store, pack, ix))
     issues.extend(_bot_workspace_issues(store, pack, ix))
@@ -352,6 +358,95 @@ def _quality_legacy_issues(
                 row.path,
                 "the done gate still comes from the scope-slug rule; give the "
                 f"{workflow.name!r} workflow a quality rule for {row.status!r}",
+            )
+        )
+    return issues
+
+
+def _loop_issues(
+    pack: Pack,
+    rows: list[_Row],
+    fields: dict[str, dict[str, Any]],
+    policy: Any,
+    ix: Index,
+) -> list[dict[str, Any]]:
+    """Live loops whose recipe, gates, evidence presets or members no longer hold."""
+    loops = {
+        row.slug: row
+        for row in rows
+        if row.primitive == "loop" and row.category == "active"
+    }
+    if not loops:
+        return []
+    known = {row.slug for row in rows}
+    by_slug = {row.slug: row for row in rows}
+    issues: list[dict[str, Any]] = []
+    recipes = getattr(getattr(pack, "operating", None), "recipes", {}) or {}
+    for slug, row in sorted(loops.items()):
+        data = fields.get(row.path, {})
+        name = data.get("recipe")
+        recipe = recipes.get(name) if isinstance(name, str) else None
+        if recipe is None:
+            issues.append(
+                _issue(
+                    "loop_recipe_unknown",
+                    row.path,
+                    f"live loop {slug!r} names recipe {name!r}, which the pack "
+                    "does not declare",
+                    fix=_APPROVE,
+                )
+            )
+            continue
+        for index, step in enumerate(recipe.steps, 1):
+            if step.gate and (policy is None or step.gate not in policy.gates):
+                issues.append(
+                    _issue(
+                        "loop_gate_unknown",
+                        row.path,
+                        f"live loop {slug!r} step {index} names gate {step.gate!r}, "
+                        "which the charter does not declare",
+                        fix=_APPROVE,
+                    )
+                )
+            if step.preset and step.preset not in pack.presets:
+                issues.append(
+                    _issue(
+                        "loop_step_preset_unknown",
+                        row.path,
+                        f"live loop {slug!r} step {index} records preset "
+                        f"{step.preset!r}, which the pack does not declare",
+                        fix=_APPROVE,
+                    )
+                )
+    live: dict[str, list[str]] = {}
+    for src, dst in ix.conn.execute(
+        "SELECT src, dst FROM relations WHERE rel = 'runs_in' ORDER BY src, dst"
+    ):
+        if dst not in loops:
+            continue
+        if src not in known:
+            issues.append(
+                _issue(
+                    "loop_member_missing",
+                    loops[dst].path,
+                    f"live loop {dst!r} lists task {src!r}, which the store no "
+                    "longer holds",
+                    details={"loop": dst, "task": src},
+                )
+            )
+            continue
+        live.setdefault(src, []).append(dst)
+    for task, names in sorted(live.items()):
+        if len(names) < 2:
+            continue
+        path = by_slug[task].path
+        issues.append(
+            _issue(
+                "task_two_loops",
+                path,
+                f"task {task!r} runs in {len(names)} live loops: "
+                + ", ".join(names),
+                details={"task": task, "loops": names},
             )
         )
     return issues

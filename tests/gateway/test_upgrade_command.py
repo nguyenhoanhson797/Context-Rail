@@ -313,6 +313,7 @@ def _schema_three(store: Path, *, scoped: bool) -> dict:
     path = store / "rail.yaml"
     document = yaml.safe_load(path.read_text(encoding="utf-8"))
     document["schema"] = 3
+    document.pop("loop", None)
     if not scoped:
         document.pop("bot")
         document.pop("task")
@@ -355,3 +356,54 @@ def test_upgrade_leaves_a_schema_three_store_without_the_scoped_maps(
     after = yaml.safe_load((store / "rail.yaml").read_text(encoding="utf-8"))
     assert after["schema"] == 3
     assert "bot" not in after and "task" not in after
+
+
+def test_upgrade_promotes_a_schema_four_store_that_declares_loop(
+    role_store: SimpleNamespace,
+) -> None:
+    store = role_store.store
+    _schema_three(store, scoped=True)
+    path = store / "rail.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document["schema"] = 4
+    document["loop"] = "loops/{preset}/{slug}.md"
+    path.write_text(
+        yaml.safe_dump(document, sort_keys=False), encoding="utf-8", newline="\n"
+    )
+
+    with as_human():
+        upgraded = invoke("upgrade", {"confirm": PHRASE}, store=store, actor=None)
+    assert is_ok(upgraded), upgraded
+
+    assert "rail.yaml" in upgraded["value"]["changed"]
+    after = yaml.safe_load(path.read_text(encoding="utf-8"))
+    assert after["schema"] == 5
+    assert after["loop"] == "loops/{preset}/{slug}.md"
+
+    with as_human():
+        again = invoke("upgrade", {"confirm": PHRASE}, store=store, actor=None)
+    assert is_ok(again), again
+    assert "rail.yaml" not in again["value"]["changed"]
+
+
+def test_upgrade_leaves_a_schema_four_store_without_loop(
+    role_store: SimpleNamespace,
+) -> None:
+    store = role_store.store
+    _schema_three(store, scoped=True)
+    path = store / "rail.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document["schema"] = 4
+    path.write_text(
+        yaml.safe_dump(document, sort_keys=False), encoding="utf-8", newline="\n"
+    )
+
+    with as_human():
+        upgraded = invoke("upgrade", {"confirm": PHRASE}, store=store, actor=None)
+    assert is_ok(upgraded), upgraded
+
+    assert "rail.yaml" not in upgraded["value"]["changed"]
+    after = yaml.safe_load(path.read_text(encoding="utf-8"))
+    assert after["schema"] == 4
+    assert "loop" not in after
+

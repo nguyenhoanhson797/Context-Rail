@@ -421,6 +421,18 @@ def test_the_doctor_emits_no_other_stage1b_prefix_code() -> None:
             "role_skill_missing",
             "session_stale",
             "profile_skill_missing",
+            "master_missing",
+            "hosted_workspace_stale",
+            "bot_artifact_unexpected",
+            "session_seat_revoked",
+            "marker_tracked",
+        }
+        | {
+            "loop_recipe_unknown",
+            "loop_gate_unknown",
+            "loop_step_preset_unknown",
+            "loop_member_missing",
+            "task_two_loops",
         }
     )
 
