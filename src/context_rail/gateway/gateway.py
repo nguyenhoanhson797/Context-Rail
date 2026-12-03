@@ -141,7 +141,7 @@ def try_daemon_invoke(
 #: Writes that touch only Git's scratch files, run by Git itself with no caller to name.
 _SCRATCH_WRITES = frozenset({"sync driver"})
 #: Tools that execute something; none of them may run before the picture is approved.
-EXECUTION_TOOLS = ("verify", "candidate", "review")
+EXECUTION_TOOLS = ("verify", "candidate", "review", "loop start", "loop advance", "loop done")
 #: The categories a move may not reach before approval.
 LOCKED_CATEGORIES = ("active", "done")
 #: Generic writes whose decision depends on which documents they would change.

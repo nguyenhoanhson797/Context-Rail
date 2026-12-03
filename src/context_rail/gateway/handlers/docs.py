@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from context_rail.context import loops as loop_context
 from context_rail.core.util import now_iso, slugify
 from context_rail.gateway.confirmation import confirmation_phrase, validate_confirmation
 from context_rail.gateway.handlers.common import (
@@ -84,6 +85,8 @@ def add(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
                 {"key": generated},
             )
     fields = prepare_document_fields(preset, fields)
+    if preset.primitive == "loop":
+        loop_context.check_recipe_field(ctx, fields)
     tags = parse_tags(args["tag"])
     key = args["key"]
     store = ctx.store
@@ -420,9 +423,21 @@ def _check_descendant_reach(ctx: Context, slug: str, source: str) -> None:
         )
 
 
-def update(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
-    """Change fields, tags or body; never status, identity or a record."""
+def update(
+    ctx: Context,
+    args: dict[str, Any],
+    actor: str,
+    *,
+    engine_fields: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Change fields, tags or body; never status, identity or a record.
+
+    ``engine_fields`` lets a lifecycle handler change one engine-owned field in
+    the same guarded write; callers on the generic surface cannot reach it.
+    """
     values = parse_set_values(args["set"])
+    if engine_fields:
+        values.update(engine_fields)
     edits = args["tag"]
     if "tags" in values and edits:
         raise WriteRefused(
@@ -444,6 +459,8 @@ def update(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
         preset = ctx.pack.presets.get(doc.preset or "")
         merged = {**doc.fields, **values}
         if preset is not None:
+            if preset.primitive == "loop" and "recipe" in values:
+                loop_context.check_recipe_change(ctx, doc, values)
             merged = prepare_document_fields(preset, merged)
         else:
             validate_field_values(values)
@@ -624,8 +641,14 @@ def _refuse_skill_identity_change(values: dict[str, Any], doc: Doc) -> None:
         )
 
 
-def move(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
-    """Move an item to another status, after the etag and before the lifecycle."""
+def move(
+    ctx: Context,
+    args: dict[str, Any],
+    actor: str,
+    *,
+    engine_fields: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Move an item or loop to another status, after the etag and before the lifecycle."""
     target = args["status"]
     resolution = args["resolution"]
     expect = args["expect"]
@@ -642,9 +665,9 @@ def move(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
         data, doc = read_doc(store, rel)
         if doc.primitive == "record":
             raise WriteRefused("INVALID_STATE", "records are immutable", {"path": rel})
-        if doc.primitive != "item":
+        if doc.primitive not in ("item", "loop"):
             raise WriteRefused(
-                "VALIDATION_FAILED", f"{rel!r} is not an item", {"path": rel}
+                "VALIDATION_FAILED", f"{rel!r} is not an item or a loop", {"path": rel}
             )
         actual = etag(data)
         if actual != expect:
@@ -661,14 +684,31 @@ def move(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
             raise WriteRefused(
                 "VALIDATION_FAILED", "a resolution must be non-empty text", {"path": rel}
             )
-        _require_gate(ctx, doc, target, actor)
+        if doc.primitive == "loop":
+            loop_context.check_loop_move(
+                ctx, doc, target, starting=bool(engine_fields)
+            )
+        else:
+            _require_gate(ctx, doc, target, actor)
         front = doc_frontmatter(doc)
         front["status"] = target
         if resolution is not None:
             front["resolution"] = resolution
+        if engine_fields:
+            front.update(engine_fields)
         front["updated"] = now_iso()
         from_category = category_of(ctx.pack, doc.status or "")
         to_category = category_of(ctx.pack, target)
+        data_record: dict[str, Any] = {
+            "from": doc.status,
+            "to": target,
+            "from_category": from_category,
+            "to_category": to_category,
+            "resolution": resolution,
+            "workflow": workflow.name,
+        }
+        if engine_fields:
+            data_record["fields"] = dict(engine_fields)
         result = commit(
             store,
             ctx.manifest,
@@ -676,14 +716,7 @@ def move(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
             {
                 "kind": "status.changed",
                 "about": [doc.slug],
-                "data": {
-                    "from": doc.status,
-                    "to": target,
-                    "from_category": from_category,
-                    "to_category": to_category,
-                    "resolution": resolution,
-                    "workflow": workflow.name,
-                },
+                "data": data_record,
             },
             actor=actor,
             key=key,
@@ -733,6 +766,13 @@ def link(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
                 {"path": rel, "expected": expect, "actual": actual},
             )
         resolve_unique(index, dst)
+        if name == "runs_in":
+            target = index.conn.execute(
+                "SELECT primitive FROM docs WHERE slug = ? ORDER BY path LIMIT 1",
+                (dst,),
+            ).fetchone()
+            if target is not None and target[0] == "loop":
+                loop_context.check_membership(ctx, doc.slug, dst, remove=remove)
         if name == "owned_by" and not remove:
             from context_rail.gateway.role_guard import check_assignment
 

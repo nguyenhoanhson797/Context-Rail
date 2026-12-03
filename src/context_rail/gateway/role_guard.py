@@ -397,6 +397,15 @@ def tools_for(context: Context) -> frozenset[str]:
             scoped |= {"task note", "task handoff"}
         if master is not None and master.name == identity.role.name:
             scoped |= {"task brief", "task assign", "task handoff"}
+            scoped |= {
+                "loop new",
+                "loop start",
+                "loop advance",
+                "loop done",
+                "loop drop",
+                "loop add",
+                "loop remove",
+            }
         tools |= scoped
         if identity.lead:
             tools |= {"approve"}
@@ -497,6 +506,8 @@ def authorize_role(
         return _check_bot_tool_write(context, role, reach, tool.name, params)
     if tool.name.startswith("task "):
         return _check_task_tool(context, role, reach, tool.name, params)
+    if tool.name.startswith("loop "):
+        return _check_loop_tool(context, role, reach, tool.name, params)
     if tool.name not in _WRITE_TABLE:
         return _refuse(
             "tool_not_for_seats",
@@ -655,6 +666,95 @@ def _check_task_tool(
                 f"role {role.name!r} may not {key} {preset!r}",
                 reach_hint(reach, context.identity.name),
             )
+    return None
+
+
+def _check_loop_tool(
+    context: Context,
+    role: Any,
+    reach: ReachSet | None,
+    tool_name: str,
+    params: Mapping[str, Any],
+) -> dict[str, Any] | None:
+    """Authorize one loop lifecycle call as the master's generic write."""
+    master = master_role(context.pack.operating.roles)
+    if master is None or role.name != master.name:
+        return _refuse(
+            "master_required",
+            "only the master or the human may run the loop lifecycle",
+            None,
+            tool=tool_name,
+        )
+    if context.identity.task is not None:
+        return _refuse(
+            "task_session_read_only",
+            "a task-bound session may only act at the loop's current step",
+            None,
+            tool=tool_name,
+        )
+    if reach is None:
+        return _refuse("method_not_in_role", "the bot has no reach", None)
+    if tool_name == "loop new":
+        targets = targets_for(
+            "add", {"preset": _text(params.get("preset")), "rel": ()}, context
+        )
+        return _check_add(context, role, reach, targets)
+    if tool_name in ("loop add", "loop remove"):
+        return _check_link(
+            context,
+            role,
+            reach,
+            {
+                "src": _text(params.get("task")),
+                "rel": "runs_in",
+                "dst": _text(params.get("loop")),
+            },
+        )
+    slug = _text(params.get("loop"))
+    rows = context.index.conn.execute(
+        "SELECT path, preset, status FROM docs WHERE slug = ? AND primitive = 'loop' "
+        "AND broken = 0 ORDER BY path",
+        (slug,),
+    ).fetchall()
+    if len(rows) != 1:
+        return None
+    path, preset, status = rows[0]
+    if not reach.can_write(slug or "", path=path, preset=preset):
+        return _refuse(
+            "write_out_of_reach",
+            f"{slug!r} is outside the bot's write reach",
+            reach_hint(reach, context.identity.name),
+        )
+    moves = role.can.methods.get("move")
+    permitted = moves.get(preset) if isinstance(moves, dict) else None
+    if tool_name == "loop advance":
+        if not permitted:
+            return _refuse(
+                "status_not_in_can_move",
+                f"role {role.name!r} may not move {preset!r}",
+                reach_hint(reach, context.identity.name),
+            )
+        return None
+    wanted = {
+        "loop start": "active",
+        "loop done": "done",
+        "loop drop": "dropped",
+    }[tool_name]
+    workflow = context.pack.workflow_for(preset)
+    target = next(
+        (
+            candidate
+            for candidate in workflow.transitions.get(status or "", ())
+            if category_of(context.pack, candidate) == wanted
+        ),
+        None,
+    )
+    if target is None or not _allows(permitted, target):
+        return _refuse(
+            "status_not_in_can_move",
+            f"role {role.name!r} may not move {preset!r} to {target or wanted!r}",
+            reach_hint(reach, context.identity.name),
+        )
     return None
 
 

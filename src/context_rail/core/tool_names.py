@@ -130,6 +130,14 @@ VISIBLE_PATHS: frozenset[str] = frozenset(VISIBLE_ALIASES) | {
     "bot show",
     "bot enable",
     "bot disable",
+    "loop new",
+    "loop start",
+    "loop advance",
+    "loop done",
+    "loop drop",
+    "loop add",
+    "loop remove",
+    "loop show",
 }
 
 #: Flat names accepted for continuity and where they move in the grouped surface.
@@ -208,7 +216,6 @@ LEGACY_TO_SURFACE: dict[str, str] = {
 
 #: Old group heads kept for one release; each names the group that replaced it.
 LEGACY_GROUPS: dict[str, str] = {
-    "loop": "work",
     "seat": "bot",
     "agent": "bot",
 }
@@ -264,6 +271,7 @@ GROUP_SUMMARIES: dict[str, str] = {
     "measure": "Compare versions, roll up recorded effort and check whether a fix recurred.",
     "serve": "Open an MCP or HTTP transport.",
     "bot": "See which bots hold which roles, and manage them.",
+    "loop": "Create, start, advance, close or drop a loop, and change its tasks.",
 }
 for _old, _group in LEGACY_GROUPS.items():
     if _group not in GROUP_SUMMARIES:

@@ -1,0 +1,548 @@
+"""Loop state, membership and the evidence one recipe step requires.
+
+The compiled recipe is the only ladder: a loop stores which recipe it follows
+and which step is current, and every read derives the rest from records. A
+handler never parses recipe text and never branches on a recipe name.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+from context_rail.kernel.lifecycle import category_of
+from context_rail.model.operating import Recipe, RecipeStep
+from context_rail.model.primitives import FINISHED_CATEGORIES
+from context_rail.store import query
+from context_rail.store.results import select_result
+from context_rail.store.write import WriteRefused
+
+if TYPE_CHECKING:
+    from context_rail.gateway.gateway import Context
+
+__all__ = [
+    "LoopRow",
+    "advance_problem",
+    "check_loop_move",
+    "check_membership",
+    "check_recipe_change",
+    "check_recipe_field",
+    "completion_problems",
+    "current_step",
+    "loop_row",
+    "members",
+    "recipe_for",
+    "show",
+    "step_state",
+    "transition_target",
+]
+
+_TASK_STEP_KINDS = frozenset({"work", "review", "gate"})
+_CHECK_SELECTION_KIND = "check.selection"
+
+
+@dataclass(frozen=True)
+class LoopRow:
+    """One loop document, with the recipe and step it carries."""
+
+    slug: str
+    path: str
+    title: str | None
+    status: str | None
+    category: str | None
+    preset: str
+    recipe: str | None
+    step: int
+
+
+def loop_row(ctx: Context, slug: str) -> LoopRow:
+    """The one loop document named ``slug``, refused when it is missing or shared."""
+    rows = ctx.index.conn.execute(
+        "SELECT path, title, status, category, preset FROM docs "
+        "WHERE slug = ? AND primitive = 'loop' AND broken = 0 ORDER BY path",
+        (slug,),
+    ).fetchall()
+    if not rows:
+        raise WriteRefused(
+            "NOT_FOUND",
+            f"no loop is named {slug!r}",
+            {"reason": "loop_unknown", "loop": slug},
+        )
+    if len(rows) > 1:
+        raise WriteRefused(
+            "CONFLICT",
+            f"the slug {slug!r} matches more than one loop",
+            {"reason": "loop_ambiguous", "loop": slug},
+        )
+    path, title, status, category, preset = rows[0]
+    fields = {
+        key: json.loads(value)
+        for key, value in ctx.index.conn.execute(
+            "SELECT key, value_json FROM fields WHERE path = ? AND key IN ('recipe', 'step')",
+            (path,),
+        ).fetchall()
+    }
+    step = fields.get("step")
+    if step is None:
+        step = 0
+    elif isinstance(step, bool) or not isinstance(step, int) or step < 0:
+        raise WriteRefused(
+            "INVALID_STATE",
+            f"loop {slug!r} carries an invalid step {step!r}",
+            {"reason": "loop_step_invalid", "loop": slug},
+        )
+    recipe = fields.get("recipe")
+    return LoopRow(
+        slug=slug,
+        path=path,
+        title=title,
+        status=status,
+        category=category,
+        preset=preset,
+        recipe=recipe if isinstance(recipe, str) and recipe else None,
+        step=step,
+    )
+
+
+def recipe_for(ctx: Context, name: str | None) -> Recipe | None:
+    """The compiled recipe ``name``, or None when the pack no longer declares it."""
+    operating = getattr(ctx.model, "operating", None)
+    recipes = getattr(operating, "recipes", None) or {}
+    return recipes.get(name) if isinstance(name, str) else None
+
+
+def require_recipe(ctx: Context, name: Any) -> Recipe:
+    """The recipe a loop must name, refused when absent or unknown."""
+    if not isinstance(name, str) or not name.strip():
+        raise WriteRefused(
+            "VALIDATION_FAILED",
+            "a loop needs a recipe from the pack catalog",
+            {"reason": "loop_recipe_required"},
+        )
+    recipe = recipe_for(ctx, name)
+    if recipe is None:
+        raise WriteRefused(
+            "VALIDATION_FAILED",
+            f"no recipe is named {name!r} in this pack",
+            {"reason": "loop_recipe_unknown", "recipe": name},
+        )
+    return recipe
+
+
+def check_recipe_field(ctx: Context, fields: dict[str, Any]) -> None:
+    """Validate the recipe a generic ``add`` or ``loop new`` supplies."""
+    require_recipe(ctx, fields.get("recipe"))
+
+
+def check_recipe_change(ctx: Context, doc: Any, values: dict[str, Any]) -> None:
+    """A loop may change its recipe only while it has not started."""
+    if "recipe" not in values:
+        return
+    category = category_of(ctx.pack, doc.status or "")
+    if category != "not_started":
+        raise WriteRefused(
+            "INVALID_STATE",
+            "a loop's recipe cannot change after it has started",
+            {"reason": "loop_recipe_locked", "path": doc.path},
+        )
+    require_recipe(ctx, values.get("recipe"))
+
+
+def members(ctx: Context, loop: str) -> list[dict[str, Any]]:
+    """Every task that runs in ``loop``, in slug order."""
+    rows = ctx.index.conn.execute(
+        "SELECT d.slug, d.path, d.status, d.category, d.preset FROM docs d "
+        "JOIN relations r ON r.src_path = d.path AND r.rel = 'runs_in' "
+        "WHERE r.dst = ? AND d.primitive = 'item' AND d.broken = 0 "
+        "ORDER BY d.slug",
+        (loop,),
+    ).fetchall()
+    return [
+        {
+            "slug": slug,
+            "path": path,
+            "status": status,
+            "category": category,
+            "preset": preset,
+        }
+        for slug, path, status, category, preset in rows
+    ]
+
+
+def check_membership(
+    ctx: Context, task: str, loop: str, *, remove: bool
+) -> None:
+    """Membership is draft-only and a task runs in one unfinished loop."""
+    row = loop_row(ctx, loop)
+    if row.category != "not_started":
+        raise WriteRefused(
+            "INVALID_STATE",
+            f"loop {loop!r} has started; its membership is frozen",
+            {"reason": "loop_membership_frozen", "loop": loop},
+        )
+    if remove:
+        return
+    running = ctx.index.conn.execute(
+        "SELECT l.slug, l.category FROM relations r "
+        "JOIN docs l ON l.slug = r.dst AND l.primitive = 'loop' AND l.broken = 0 "
+        "WHERE r.src = ? AND r.rel = 'runs_in' ORDER BY l.slug",
+        (task,),
+    ).fetchall()
+    others = [
+        slug for slug, category in running if slug != loop and category not in FINISHED_CATEGORIES
+    ]
+    if others:
+        raise WriteRefused(
+            "CONFLICT",
+            f"task {task!r} already runs in loop {others[0]!r}; a task runs in one "
+            "loop at a time",
+            {
+                "reason": "task_in_another_loop",
+                "task": task,
+                "loops": [*others, loop],
+            },
+        )
+
+
+def transition_target(
+    ctx: Context, row: LoopRow, category: str
+) -> str | None:
+    """The status this loop's workflow reaches for ``category``, if one exists."""
+    workflow = ctx.pack.workflow_for(row.preset)
+    return next(
+        (
+            status
+            for status in workflow.transitions.get(row.status or "", ())
+            if category_of(ctx.pack, status) == category
+        ),
+        None,
+    )
+
+
+def check_loop_move(
+    ctx: Context, doc: Any, target: str, *, starting: bool = False
+) -> None:
+    """The loop lifecycle rules a generic move must still respect."""
+    if doc.primitive != "loop":
+        return
+    row = loop_row(ctx, doc.slug)
+    current = category_of(ctx.pack, row.status or "")
+    following = category_of(ctx.pack, target)
+    if following == "active" and current == "not_started" and not starting:
+        raise WriteRefused(
+            "INVALID_STATE",
+            f"start loop {row.slug!r} with 'rail loop start'",
+            {"reason": "loop_start_required", "loop": row.slug},
+        )
+    if following == "dropped" and current == "active":
+        raise WriteRefused(
+            "INVALID_STATE",
+            f"block loop {row.slug!r} before dropping it",
+            {"reason": "loop_block_required", "loop": row.slug},
+        )
+    if following == "done":
+        problems = completion_problems(ctx, row)
+        if problems:
+            raise WriteRefused(
+                "BUSINESS_RULE_VIOLATED",
+                f"loop {row.slug!r} still has unmet steps",
+                {
+                    "reason": "loop_steps_unmet",
+                    "loop": row.slug,
+                    "missing": problems,
+                    "command": f"rail loop show {row.slug}",
+                },
+            )
+
+
+def current_step(ctx: Context, row: LoopRow) -> RecipeStep | None:
+    """The step the loop is on, or None when it is not live between steps."""
+    recipe = recipe_for(ctx, row.recipe)
+    if recipe is None or row.step < 1 or row.step > len(recipe.steps):
+        return None
+    return recipe.steps[row.step - 1]
+
+
+def step_state(
+    ctx: Context, row: LoopRow, recipe: Recipe, index: int, people: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """Every task's evidence for step ``index`` (1-based), and whether all met."""
+    step = recipe.steps[index - 1]
+    tasks: list[dict[str, Any]] = []
+    if step.kind in _TASK_STEP_KINDS:
+        for person in people:
+            met, missing = _task_evidence(ctx, row, step, person)
+            tasks.append({"slug": person["slug"], "met": met, "missing": missing})
+        missing = [item for task in tasks for item in task["missing"]]
+        return {
+            "index": index,
+            "kind": step.kind,
+            "met": all(task["met"] for task in tasks) and bool(tasks),
+            "missing": missing,
+            "tasks": tasks,
+        }
+    met, missing = _shared_evidence(ctx, row, step)
+    return {
+        "index": index,
+        "kind": step.kind,
+        "met": met,
+        "missing": [] if met else missing,
+        "tasks": [],
+    }
+
+
+def completion_problems(ctx: Context, row: LoopRow) -> list[dict[str, Any]]:
+    """Every recipe step that is still unmet, each with its missing evidence."""
+    recipe = require_recipe(ctx, row.recipe)
+    people = members(ctx, row.slug)
+    problems: list[dict[str, Any]] = []
+    for index in range(1, len(recipe.steps) + 1):
+        state = step_state(ctx, row, recipe, index, people)
+        if state["met"]:
+            continue
+        problems.append(
+            {
+                "step": index,
+                "kind": state["kind"],
+                "missing": state["missing"],
+                "tasks": state["tasks"],
+            }
+        )
+    return problems
+
+
+def advance_problem(
+    ctx: Context, row: LoopRow, recipe: Recipe
+) -> dict[str, Any] | None:
+    """The state of the current step when it blocks an advance, else None."""
+    if row.step < 1:
+        return {
+            "reason": "loop_not_started",
+            "message": f"loop {row.slug!r} has not started",
+        }
+    if row.step > len(recipe.steps):
+        return {
+            "reason": "loop_steps_complete",
+            "message": f"every step of loop {row.slug!r} is complete; run 'rail loop done'",
+        }
+    state = step_state(ctx, row, recipe, row.step, members(ctx, row.slug))
+    return None if state["met"] else state
+
+
+def show(ctx: Context, slug: str, *, limit: int = 20) -> dict[str, Any]:
+    """The bounded loop read: state, current step and each task's evidence."""
+    row = loop_row(ctx, slug)
+    recipe = recipe_for(ctx, row.recipe)
+    people = members(ctx, slug)
+    shown: list[dict[str, Any]] = []
+    omitted = 0
+    for person in people:
+        if ctx.reach is not None and not ctx.reach.can_read(
+            person["slug"], path=person["path"], preset=person["preset"]
+        ):
+            omitted += 1
+            continue
+        shown.append(person)
+    shown = shown[:limit]
+    omitted += max(len(people) - limit, 0)
+    state = _state(row.category)
+    step: dict[str, Any] | None = None
+    complete = False
+    if recipe is not None:
+        if 1 <= row.step <= len(recipe.steps):
+            declared = recipe.steps[row.step - 1]
+            evidence = step_state(ctx, row, recipe, row.step, shown)
+            step = {
+                "index": row.step,
+                "total": len(recipe.steps),
+                "kind": declared.kind,
+                "preset": declared.preset,
+                "select": declared.select,
+                "name": declared.name,
+                "gate": declared.gate,
+                "met": evidence["met"],
+                "missing": evidence["missing"],
+                "tasks": evidence["tasks"],
+            }
+        elif row.step > len(recipe.steps):
+            complete = True
+    owner = ctx.index.conn.execute(
+        "SELECT dst FROM relations WHERE src = ? AND rel = 'owned_by' ORDER BY rowid LIMIT 1",
+        (slug,),
+    ).fetchone()
+    tasks = []
+    per_task = step["tasks"] if step is not None and step["tasks"] else []
+    by_task = {task["slug"]: task for task in per_task}
+    for person in shown:
+        evidence = by_task.get(person["slug"])
+        tasks.append(
+            {
+                "slug": person["slug"],
+                "status": person["status"],
+                "state": _state(person["category"]),
+                "evidence": None if evidence is None else evidence["met"],
+                "missing": [] if evidence is None else evidence["missing"],
+            }
+        )
+    return {
+        "slug": row.slug,
+        "title": row.title or row.slug,
+        "status": row.status,
+        "state": state,
+        "blocked": state == "blocked",
+        "recipe": row.recipe,
+        "recipe_known": recipe is not None,
+        "steps": None if recipe is None else len(recipe.steps),
+        "step": step,
+        "complete": complete,
+        "assignee": None if owner is None else owner[0],
+        "tasks": tasks,
+        "omitted_outside_reach": omitted,
+        "next": _next_command(row, state, step, complete),
+    }
+
+
+def _state(category: str | None) -> str:
+    if category == "active":
+        return "live"
+    if category == "not_started":
+        return "draft"
+    return category or "unknown"
+
+
+def _next_command(
+    row: LoopRow, state: str, step: dict[str, Any] | None, complete: bool
+) -> str:
+    if state == "draft":
+        return f"rail loop start {row.slug}"
+    if state == "blocked":
+        return "rail change move " + row.slug + " <active status> --expect <etag>"
+    if state == "live":
+        if complete:
+            return f"rail loop done {row.slug}"
+        if step is not None and step["met"]:
+            return f"rail loop advance {row.slug}"
+        return f"rail loop show {row.slug}"
+    return f"rail read show {row.slug}"
+
+
+def _task_evidence(
+    ctx: Context, row: LoopRow, step: RecipeStep, person: dict[str, Any]
+) -> tuple[bool, list[str]]:
+    task = person["slug"]
+    if step.kind == "work":
+        return _work_evidence(ctx, task)
+    if step.kind == "review":
+        return _review_evidence(ctx, task)
+    if step.kind == "gate":
+        return _gate_evidence(ctx, step, task)
+    return False, [f"unknown step kind {step.kind!r}"]
+
+
+def _work_evidence(ctx: Context, task: str) -> tuple[bool, list[str]]:
+    missing: list[str] = []
+    brief = ctx.index.conn.execute(
+        "SELECT 1 FROM docs d JOIN relations r ON r.src_path = d.path AND r.rel = 'about' "
+        "WHERE r.dst = ? AND d.preset = 'bot-brief' AND d.primitive = 'note' "
+        "AND d.broken = 0 LIMIT 1",
+        (task,),
+    ).fetchone()
+    if brief is None:
+        missing.append(f"{task}: no task brief")
+    candidate = query.latest_candidate(ctx.index, task)
+    if candidate is None:
+        missing.append(f"{task}: no candidate")
+    selection = select_result(ctx, task)
+    if selection.record is None or not selection.current or not selection.completed:
+        missing.append(f"{task}: no current completed result")
+    return not missing, missing
+
+
+def _review_evidence(ctx: Context, task: str) -> tuple[bool, list[str]]:
+    selection = select_result(ctx, task)
+    if selection.record is None or not selection.current or not selection.completed:
+        return False, [f"{task}: no current result to review"]
+    review = query.review_for_result(ctx.index, task, selection.record["record_id"])
+    if review is None:
+        return False, [f"{task}: no review of its current result"]
+    if review.get("verdict") != "approve":
+        return False, [f"{task}: its current review is not an approval"]
+    return True, []
+
+
+def _gate_evidence(
+    ctx: Context, step: RecipeStep, task: str
+) -> tuple[bool, list[str]]:
+    from context_rail.gateway.handlers.proofs import completion_facts
+    from context_rail.kernel import gates
+
+    if ctx.policy is None:
+        return False, [f"{task}: no charter declares gate {step.gate!r}"]
+    facts = completion_facts(ctx, task, task, assessment=False)
+    decision = gates.evaluate_gate(
+        ctx.policy,
+        step.gate or "",
+        task,
+        facts.checks,
+        facts.review,
+        ctx.identity.human,
+        facts.candidate,
+        result_required=facts.result_required,
+        result=facts.result,
+    )
+    if decision.allowed and not facts.missing:
+        return True, []
+    reasons = list(decision.reasons)
+    if facts.missing:
+        reasons.append("required check(s) are not declared: " + ", ".join(facts.missing))
+    return False, [f"{task}: gate {step.gate!r} not satisfied: " + "; ".join(reasons)]
+
+
+def _shared_evidence(
+    ctx: Context, row: LoopRow, step: RecipeStep
+) -> tuple[bool, list[str]]:
+    if step.kind == "plan":
+        found = ctx.index.conn.execute(
+            "SELECT 1 FROM docs d JOIN relations r ON r.src_path = d.path AND r.rel = 'about' "
+            "WHERE r.dst = ? AND d.preset = ? AND d.primitive = 'note' "
+            "AND d.broken = 0 LIMIT 1",
+            (row.slug, step.preset),
+        ).fetchone()
+        if found is None:
+            return False, [f"no plan note of preset {step.preset!r} about the loop"]
+        return True, []
+    if step.kind == "test_plan":
+        return _selection_evidence(ctx, row, step)
+    if step.kind == "human":
+        return False, [f"no consent names step {step.name!r}"]
+    return False, [f"unknown step kind {step.kind!r}"]
+
+
+def _selection_evidence(
+    ctx: Context, row: LoopRow, step: RecipeStep
+) -> tuple[bool, list[str]]:
+    rows = ctx.index.conn.execute(
+        "SELECT fd.value_json FROM docs d "
+        "JOIN relations r ON r.src_path = d.path AND r.rel = 'about' "
+        "JOIN fields fk ON fk.path = d.path AND fk.key = 'kind' "
+        "JOIN fields fd ON fd.path = d.path AND fd.key = 'data' "
+        "WHERE r.dst = ? AND d.primitive = 'record' AND d.broken = 0 "
+        "AND fk.value_json = ? ORDER BY d.updated DESC, d.path DESC",
+        (row.slug, json.dumps(_CHECK_SELECTION_KIND)),
+    ).fetchall()
+    if not rows:
+        return False, ["no check selection record about the loop"]
+    if step.select == "named":
+        for (value,) in rows:
+            try:
+                data = json.loads(value)
+            except (TypeError, ValueError):
+                continue
+            if not isinstance(data, dict):
+                continue
+            chosen = data.get("checks")
+            if isinstance(chosen, list) and set(step.checks) <= set(chosen):
+                return True, []
+        return False, ["no check selection record names the step's checks"]
+    return True, []

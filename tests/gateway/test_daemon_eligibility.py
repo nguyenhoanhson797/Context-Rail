@@ -32,6 +32,9 @@ _FLAGGED = frozenset(
         "update",
         "move",
         "link",
+        "task",
+        "today",
+        "loop show",
     }
 )
 _PATH_NAMES = frozenset(
@@ -107,6 +110,9 @@ _PARITY_ARGS: dict[str, dict[str, Any]] = {
         "expect": _STALE,
         "reason": "planning",
     },
+    "task": {},
+    "today": {},
+    "loop show": {"loop": "nope"},
 }
 
 

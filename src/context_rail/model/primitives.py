@@ -56,7 +56,18 @@ DOC_RESERVED_KEYS = (
 )
 #: Frontmatter keys the engine owns; ``--set`` may not replace them.
 MANAGED_KEYS = frozenset(
-    {"slug", "path", "id", "digest", "created", "updated", "primitive", "preset", "status"}
+    {
+        "slug",
+        "path",
+        "id",
+        "digest",
+        "created",
+        "updated",
+        "primitive",
+        "preset",
+        "status",
+        "step",
+    }
 )
 #: Keys a record request may never set: commit stamps identity and the digest.
 RECORD_STAMPED_KEYS = frozenset(

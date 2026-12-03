@@ -905,6 +905,93 @@ TOOLS: tuple[Tool, ...] = (
         handler="context_rail.gateway.handlers.tasks:task_handoff",
     ),
     Tool(
+        name="loop new",
+        summary="Create a draft loop from a loop preset and a recipe.",
+        permission="write",
+        params=(
+            Param("preset", "str", required=True, positional=True, help="loop preset name"),
+            Param("title", "str", positional=True, help="loop title (default: the preset name)"),
+            Param("recipe", "str", required=True, help="recipe name from the pack catalog"),
+            Param("set", "str", repeat=True, help="frontmatter field as KEY=VALUE"),
+            Param("tag", "str", repeat=True, help="tag to add"),
+            Param("key", "str", help="idempotency key"),
+        ),
+        handler="context_rail.gateway.handlers.loops:loop_new",
+    ),
+    Tool(
+        name="loop start",
+        summary="Move a non-empty draft loop live and make its first step current.",
+        permission="write",
+        params=(
+            Param("loop", "str", required=True, positional=True, help="loop slug"),
+            Param("key", "str", help="idempotency key"),
+        ),
+        handler="context_rail.gateway.handlers.loops:loop_start",
+    ),
+    Tool(
+        name="loop advance",
+        summary="Advance the loop when every task carries the current step's evidence.",
+        permission="write",
+        params=(
+            Param("loop", "str", required=True, positional=True, help="loop slug"),
+            Param("key", "str", help="idempotency key"),
+        ),
+        handler="context_rail.gateway.handlers.loops:loop_advance",
+    ),
+    Tool(
+        name="loop done",
+        summary="Close a live loop once every recipe step is met.",
+        permission="write",
+        params=(
+            Param("loop", "str", required=True, positional=True, help="loop slug"),
+            Param("key", "str", help="idempotency key"),
+        ),
+        handler="context_rail.gateway.handlers.loops:loop_done",
+    ),
+    Tool(
+        name="loop drop",
+        summary="Drop a draft or blocked loop and free its tasks.",
+        permission="write",
+        params=(
+            Param("loop", "str", required=True, positional=True, help="loop slug"),
+            Param("key", "str", help="idempotency key"),
+        ),
+        handler="context_rail.gateway.handlers.loops:loop_drop",
+    ),
+    Tool(
+        name="loop add",
+        summary="Add a task to a draft loop with the runs_in relation.",
+        permission="write",
+        params=(
+            Param("loop", "str", required=True, positional=True, help="loop slug"),
+            Param("task", "str", required=True, positional=True, help="task slug"),
+            Param("key", "str", help="idempotency key"),
+        ),
+        handler="context_rail.gateway.handlers.loops:loop_add",
+    ),
+    Tool(
+        name="loop remove",
+        summary="Remove a task from a draft loop.",
+        permission="write",
+        params=(
+            Param("loop", "str", required=True, positional=True, help="loop slug"),
+            Param("task", "str", required=True, positional=True, help="task slug"),
+            Param("key", "str", help="idempotency key"),
+        ),
+        handler="context_rail.gateway.handlers.loops:loop_remove",
+    ),
+    Tool(
+        name="loop show",
+        summary="A loop's state, current step and each task's evidence state.",
+        permission="read",
+        params=(
+            Param("loop", "str", required=True, positional=True, help="loop slug"),
+            Param("limit", "int", default=20, help="tasks to list (1-100)"),
+        ),
+        handler="context_rail.gateway.handlers.loops:loop_show",
+        daemon=True,
+    ),
+    Tool(
         name="model",
         summary="The compiled operating model, its focus and its digests.",
         permission="read",
@@ -1249,7 +1336,7 @@ for _tool in TOOLS:
 del _tool, _param
 
 _TOOLS_BY_NAME = {tool.name: tool for tool in TOOLS}
-_SURFACE_LEAVES = {"init", "approve", "consent", "types", "check list", "next", "today", "task", "task start", "task submit", "task review", "task block", "task note", "task brief", "task assign", "task handoff", "model", "explain", "why", "do", "serve daemon", "bot list", "bot grant", "bot revoke", "bot open", "bot render", "bot close", "bot show", "bot whoami", "bot journal add", "bot journal show", "bot handoff", "bot enable", "bot disable"}
+_SURFACE_LEAVES = {"init", "approve", "consent", "types", "check list", "next", "today", "task", "task start", "task submit", "task review", "task block", "task note", "task brief", "task assign", "task handoff", "loop new", "loop start", "loop advance", "loop done", "loop drop", "loop add", "loop remove", "loop show", "model", "explain", "why", "do", "serve daemon", "bot list", "bot grant", "bot revoke", "bot open", "bot render", "bot close", "bot show", "bot whoami", "bot journal add", "bot journal show", "bot handoff", "bot enable", "bot disable"}
 
 
 def _alias_tool(alias: str, canonical: str, *, hidden: bool) -> Tool:

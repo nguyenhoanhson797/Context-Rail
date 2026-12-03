@@ -55,12 +55,15 @@ def test_a_renamed_command_and_its_legacy_spelling_agree(
 
 
 def test_the_loop_group_keeps_one_meaning() -> None:
-    """The old `loop` spellings map at `work`; `loop` names no surface group."""
+    """The new `loop` group is the lifecycle; old `loop` verbs still name work."""
     from context_rail.core.tool_names import GROUP_SUMMARIES, VISIBLE_ALIASES
 
-    assert "loop" not in GROUP_SUMMARIES
+    assert "loop" in GROUP_SUMMARIES
     assert not [alias for alias in VISIBLE_ALIASES if alias.startswith("loop ")]
     assert "work" in GROUP_SUMMARIES
+    assert canonical_tool("loop brief") == "brief"
+    assert canonical_tool("loop result") == "result"
+    assert canonical_tool("loop new") == "loop new"
 
 
 def test_the_old_group_heads_reach_their_groups() -> None:
@@ -68,11 +71,18 @@ def test_the_old_group_heads_reach_their_groups() -> None:
     from context_rail.cli import _expand_legacy
     from context_rail.core.tool_names import LEGACY_GROUPS
 
-    assert LEGACY_GROUPS == {"loop": "work", "seat": "bot", "agent": "bot"}
+    assert LEGACY_GROUPS == {"seat": "bot", "agent": "bot"}
     for old, current in LEGACY_GROUPS.items():
         assert _expand_legacy([old]) == [current]
         assert _expand_legacy([old, "--help"]) == [current, "--help"]
     assert _expand_legacy(["loop", "result", "i"]) == ["work", "result", "i"]
+    assert _expand_legacy(["loop", "new", "batch", "--recipe", "simple"]) == [
+        "loop",
+        "new",
+        "batch",
+        "--recipe",
+        "simple",
+    ]
 
 
 def test_every_alias_points_at_a_real_tool() -> None:
@@ -228,6 +238,7 @@ def test_cli_help_shows_the_grouped_surface(tmp_path: Path) -> None:
         "ops",
         "serve",
         "bot",
+        "loop",
     ):
         assert f"\n    {name}" in text, name
     for hidden in (

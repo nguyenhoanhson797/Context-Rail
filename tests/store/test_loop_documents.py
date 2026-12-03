@@ -48,7 +48,7 @@ def _loop_pack(name: str = "loopy") -> dict[str, Any]:
         "template": "templates/item.md",
     }
     document["operating"] = {
-        "version": 1,
+        "version": 3,
         "unit": "task",
         "hierarchy": [{"preset": "phase"}],
         "queue": {"presets": ["task"]},
@@ -57,6 +57,7 @@ def _loop_pack(name: str = "loopy") -> dict[str, Any]:
             "of": ["task"],
             "complete": {"category": "done"},
         },
+        "recipes": {"simple": [{"kind": "work"}]},
     }
     return document
 
@@ -79,7 +80,7 @@ def _add(store: Path, preset: str, title: str, **extra: Any) -> dict[str, Any]:
 def test_a_loop_document_is_placed_like_an_item(tmp_path: Path) -> None:
     store = _store(tmp_path)
 
-    added = _add(store, "batch", "Sprint one")
+    added = _add(store, "batch", "Sprint one", set=["recipe=simple"])
 
     assert added["path"] == "loops/batch/sprint-one.md"
     assert added["etag"] and added["record"]
@@ -95,7 +96,7 @@ def test_a_loop_document_is_placed_like_an_item(tmp_path: Path) -> None:
 
 def test_reindex_keeps_a_loop_document_in_the_index(tmp_path: Path) -> None:
     store = _store(tmp_path)
-    _add(store, "batch", "Sprint one")
+    _add(store, "batch", "Sprint one", set=["recipe=simple"])
 
     result = invoke("reindex", {"full": True}, store=store, actor="cto")
 
@@ -109,7 +110,7 @@ def test_no_item_query_counts_a_loop(tmp_path: Path) -> None:
     store = _store(tmp_path)
     phase = _add(store, "phase", "Phase one")
     _add(store, "task", "Task one", rel=[f"part_of={phase['slug']}"])
-    _add(store, "batch", "Sprint one")
+    _add(store, "batch", "Sprint one", set=["recipe=simple"])
 
     status = invoke("status", {}, store=store, actor="cto")
     assert is_ok(status), status
