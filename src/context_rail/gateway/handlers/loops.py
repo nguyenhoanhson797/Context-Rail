@@ -12,8 +12,10 @@ from context_rail.context import loops
 from context_rail.gateway.gateway import Context
 from context_rail.gateway.handlers import docs as docs_handler
 from context_rail.gateway.handlers.common import read_doc
+from context_rail.model.operating import Recipe
 from context_rail.store.doc import etag
 from context_rail.store.write import WriteRefused, replay
+from context_rail.store.write import commit as commit_records
 
 __all__ = [
     "loop_add",
@@ -112,6 +114,7 @@ def loop_start(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]
             f"loop {slug!r} has no active status to start in",
             {"reason": "loop_no_active_move", "loop": slug},
         )
+    _record_test_plan(ctx, row, recipe, 1, actor)
     data, _doc = read_doc(ctx.store, row.path)
     moved = docs_handler.move(
         ctx,
@@ -149,6 +152,10 @@ def loop_advance(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, An
             {"reason": "loop_not_live", "loop": slug, "state": row.category},
         )
     recipe = loops.require_recipe(ctx, row.recipe)
+    if 1 <= row.step <= len(recipe.steps):
+        current = recipe.steps[row.step - 1]
+        if current.kind == "test_plan":
+            _record_test_plan(ctx, row, recipe, row.step, actor)
     problem = loops.advance_problem(ctx, row, recipe)
     if problem is not None:
         raise WriteRefused(
@@ -169,6 +176,9 @@ def loop_advance(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, An
             f"every step of loop {slug!r} is complete; run 'rail loop done'",
             {"reason": "loop_steps_complete", "loop": slug},
         )
+    following = row.step + 1
+    if following <= len(recipe.steps) and recipe.steps[following - 1].kind == "test_plan":
+        _record_test_plan(ctx, row, recipe, following, actor)
     data, _doc = read_doc(ctx.store, row.path)
     updated = docs_handler.update(
         ctx,
@@ -298,6 +308,33 @@ def loop_show(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
             "VALIDATION_FAILED", "limit must be a positive whole number", {"param": "limit"}
         )
     return loops.show(ctx, slug, limit=min(limit, 100))
+
+
+def _record_test_plan(
+    ctx: Context, row: loops.LoopRow, recipe: Recipe, index: int, actor: str
+) -> None:
+    """Pin the test plan a ``test_plan`` step selects, once per step."""
+    if index < 1 or index > len(recipe.steps):
+        return
+    step = recipe.steps[index - 1]
+    if step.kind != "test_plan":
+        return
+    if loops.selection_for(ctx, row.slug, index) is not None:
+        return
+    data = loops.selection_payload(ctx, row, step, index)
+    commit_records(
+        ctx.store,
+        ctx.manifest,
+        [],
+        {
+            "preset": "event",
+            "kind": loops.CHECK_SELECTION_KIND,
+            "about": [row.slug],
+            "data": data,
+        },
+        actor=actor,
+        index=ctx.index,
+    )
 
 
 def _membership(

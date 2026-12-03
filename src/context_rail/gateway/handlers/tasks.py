@@ -6,6 +6,7 @@ import json
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from context_rail.context import loops as loop_context
 from context_rail.context import operating, recipes, surface
 from context_rail.core.util import now_iso
 from context_rail.gateway.gateway import Context
@@ -373,6 +374,7 @@ def task_submit(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any
         saved = replay(ctx.store, key)
         if saved is not None:
             return _replayed_submit(ctx, slug, saved)
+        loop_context.check_submit_brief(ctx, slug)
         candidate_commit = None
         extra: list[dict[str, Any]] = []
         commit = args.get("commit")

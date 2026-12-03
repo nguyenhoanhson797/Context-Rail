@@ -41,7 +41,10 @@ _CONSENT_KEYS = (
     "signer",
     "signer_kind",
     "channel",
+    "loop",
+    "step",
 )
+_CONSENT_REQUIRED = tuple(key for key in _CONSENT_KEYS if key not in ("loop", "step"))
 _ETAG_RE = re.compile(r"^[0-9a-f]{16}$")
 _DIGEST_RE = re.compile(r"^[0-9a-f]{64}$")
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
@@ -53,7 +56,7 @@ def parse_consent(value: Any) -> dict[str, Any]:
     """Validate one consent record's data, refusing every unknown field."""
     data = mapping(value, "consent")
     no_unknown(data, _CONSENT_KEYS, "consent")
-    require(data, _CONSENT_KEYS, "consent")
+    require(data, _CONSENT_REQUIRED, "consent")
     schema = schema_version(data, CONSENT_SCHEMA, "consent")
     item = string(data["item"], "consent.item")
     if not _SLUG_RE.fullmatch(item):
@@ -78,6 +81,16 @@ def parse_consent(value: Any) -> dict[str, Any]:
     channel = string(data["channel"], "consent.channel")
     if channel not in _CHANNELS:
         refuse("consent.channel must be 'terminal', 'ui', 'agent' or 'unknown'")
+    binding: dict[str, str] = {}
+    loop = data.get("loop")
+    step = data.get("step")
+    if loop is not None or step is not None:
+        if loop is None or step is None:
+            refuse("consent.loop and consent.step must be recorded together")
+        loop = string(loop, "consent.loop")
+        if not _SLUG_RE.fullmatch(loop):
+            refuse(f"consent.loop {loop!r} is not a slug")
+        binding = {"loop": loop, "step": string(step, "consent.step")}
     return {
         "schema": schema,
         "item": item,
@@ -88,4 +101,5 @@ def parse_consent(value: Any) -> dict[str, Any]:
         "signer": signer,
         "signer_kind": signer_kind,
         "channel": channel,
+        **binding,
     }

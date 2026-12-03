@@ -8,6 +8,7 @@ handler never parses recipe text and never branches on a recipe name.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
     from context_rail.gateway.gateway import Context
 
 __all__ = [
+    "CHECK_SELECTION_KIND",
     "LoopRow",
     "advance_problem",
     "check_create_start",
@@ -30,6 +32,7 @@ __all__ = [
     "check_recipe_change",
     "check_recipe_field",
     "check_step_evidence",
+    "check_submit_brief",
     "check_task_done",
     "check_task_start",
     "completion_problems",
@@ -37,13 +40,15 @@ __all__ = [
     "loop_row",
     "members",
     "recipe_for",
+    "selection_for",
+    "selection_payload",
     "show",
     "step_state",
     "transition_target",
 ]
 
 _TASK_STEP_KINDS = frozenset({"work", "review", "gate"})
-_CHECK_SELECTION_KIND = "check.selection"
+CHECK_SELECTION_KIND = "check.selection"
 
 
 @dataclass(frozen=True)
@@ -409,6 +414,38 @@ def check_step_evidence(ctx: Context, task: str, kind: str) -> None:
         )
 
 
+def check_submit_brief(ctx: Context, task: str) -> None:
+    """A work step records no evidence until the master or human writes the brief."""
+    if ctx.pack.version < 3:
+        return
+    preset = _item_preset(ctx, task)
+    if not _gates(ctx, preset):
+        return
+    live = [row for row in _task_loops(ctx, task) if row.category == "active"]
+    if len(live) != 1:
+        return
+    step = current_step(ctx, live[0])
+    if step is None or step.kind != "work":
+        return
+    found = ctx.index.conn.execute(
+        "SELECT 1 FROM docs d JOIN relations r ON r.src_path = d.path AND r.rel = 'about' "
+        "WHERE r.dst = ? AND d.preset = 'bot-brief' AND d.primitive = 'note' "
+        "AND d.broken = 0 LIMIT 1",
+        (task,),
+    ).fetchone()
+    if found is None:
+        raise WriteRefused(
+            "VALIDATION_FAILED",
+            f"task {task!r} has no brief; the master or human writes it first",
+            {
+                "reason": "brief_required",
+                "task": task,
+                "loop": live[0].slug,
+                "command": f"rail task brief {task}",
+            },
+        )
+
+
 def _gates(ctx: Context, preset: str | None) -> bool:
     """The start and step gates cover every executable leaf of a version 3 pack."""
     if ctx.pack.version < 3:
@@ -644,6 +681,184 @@ def _next_command(
     return f"rail read show {row.slug}"
 
 
+def selection_for(ctx: Context, loop: str, index: int) -> dict[str, Any] | None:
+    """The check selection record pinned for one loop step, if one exists."""
+    rows = ctx.index.conn.execute(
+        "SELECT fd.value_json FROM docs d "
+        "JOIN relations r ON r.src_path = d.path AND r.rel = 'about' "
+        "JOIN fields fk ON fk.path = d.path AND fk.key = 'kind' "
+        "JOIN fields fd ON fd.path = d.path AND fd.key = 'data' "
+        "WHERE r.dst = ? AND d.primitive = 'record' AND d.broken = 0 "
+        "AND fk.value_json = ? ORDER BY d.updated DESC, d.path DESC",
+        (loop, json.dumps(CHECK_SELECTION_KIND)),
+    ).fetchall()
+    for (value,) in rows:
+        try:
+            data = json.loads(value)
+        except (TypeError, ValueError):
+            continue
+        if isinstance(data, dict) and data.get("step") == index:
+            return data
+    return None
+
+
+def selection_payload(
+    ctx: Context, row: LoopRow, step: RecipeStep, index: int
+) -> dict[str, Any]:
+    """The checks one ``test_plan`` step selects, from its fixed rule."""
+    from context_rail.model.codegraph import effective_code_graph
+
+    if step.select == "named":
+        missing = [slug for slug in step.checks if not _check_exists(ctx, slug)]
+        if missing:
+            raise WriteRefused(
+                "VALIDATION_FAILED",
+                "the test plan names check(s) this pack does not declare: "
+                + ", ".join(missing),
+                {"reason": "check_unknown", "loop": row.slug, "checks": missing},
+            )
+        return {
+            "loop": row.slug,
+            "step": index,
+            "select": step.select,
+            "checks": list(step.checks),
+            "paths": [],
+        }
+    if step.select == "all":
+        checks = [
+            slug
+            for (slug,) in ctx.index.conn.execute(
+                "SELECT DISTINCT c.slug FROM checks c JOIN docs d ON d.path = c.path "
+                "WHERE d.broken = 0 ORDER BY c.slug"
+            )
+        ]
+        return {
+            "loop": row.slug,
+            "step": index,
+            "select": step.select,
+            "checks": checks,
+            "paths": [],
+        }
+    if step.select == "code_touch":
+        if effective_code_graph(
+            ctx.manifest.code_graph, ctx.pack.policy.get("code_graph")
+        ) == "none":
+            raise WriteRefused(
+                "INVALID_STATE",
+                "a code_touch test plan needs the code graph; enable it first",
+                {
+                    "reason": "code_graph_disabled",
+                    "loop": row.slug,
+                    "command": "rail ops codegraph setup",
+                },
+            )
+        paths = _touched_paths(ctx, row.slug)
+        return {
+            "loop": row.slug,
+            "step": index,
+            "select": step.select,
+            "checks": _checks_for_paths(ctx, paths),
+            "paths": paths,
+        }
+    raise WriteRefused(
+        "VALIDATION_FAILED",
+        f"unknown test plan selection {step.select!r}",
+        {"reason": "selection_unknown", "loop": row.slug, "select": step.select},
+    )
+
+
+def _touched_paths(ctx: Context, loop: str) -> list[str]:
+    """Every file the loop's tasks touched, from their recorded candidates."""
+    rows = ctx.index.conn.execute(
+        "SELECT DISTINCT ct.path FROM code_touch ct "
+        "JOIN relations r ON r.src = ct.item AND r.rel = 'runs_in' "
+        "JOIN docs d ON d.slug = ct.item AND d.primitive = 'item' AND d.broken = 0 "
+        "WHERE r.dst = ? ORDER BY ct.path",
+        (loop,),
+    ).fetchall()
+    paths = [path for (path,) in rows]
+    return _graph_affected(ctx, paths)
+
+
+def _graph_affected(ctx: Context, paths: list[str]) -> list[str]:
+    """Add test files the code graph says reach the touched paths."""
+    from context_rail.model.codegraph import resolve, tests_reaching
+    from context_rail.store.codegraph import freshness, open_graph
+
+    commit = freshness(ctx.store).get("graph")
+    if commit is None or not paths:
+        return paths
+    graph = open_graph(ctx.store, str(commit))
+    if graph is None:
+        return paths
+    extra: set[str] = set()
+    with graph:
+        ids: list[str] = []
+        for path in paths:
+            ids.extend(resolve(graph, path))
+        for node_id in tests_reaching(graph, ids, limit=200):
+            node = graph.node(node_id)
+            if node is not None:
+                extra.add(node.file)
+    return sorted(set(paths) | extra)
+
+
+def _checks_for_paths(ctx: Context, paths: list[str]) -> list[str]:
+    """Checks whose declared input globs cover at least one affected path."""
+    from context_rail.model.fields import glob_regex
+
+    selected: list[str] = []
+    rows = ctx.index.conn.execute(
+        "SELECT DISTINCT c.slug, c.inputs_json FROM checks c "
+        "JOIN docs d ON d.path = c.path WHERE d.broken = 0 ORDER BY c.slug"
+    ).fetchall()
+    for slug, value in rows:
+        try:
+            inputs = json.loads(value)
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(inputs, list):
+            continue
+        for pattern in inputs:
+            if not isinstance(pattern, str) or not pattern:
+                continue
+            try:
+                matcher = glob_regex(pattern.replace("\\", "/"))
+            except re.error:
+                continue
+            if any(matcher.match(path) for path in paths):
+                selected.append(slug)
+                break
+    return selected
+
+
+def _check_exists(ctx: Context, slug: str) -> bool:
+    row = ctx.index.conn.execute(
+        "SELECT 1 FROM docs WHERE slug = ? AND preset = 'check' AND broken = 0 LIMIT 1",
+        (slug,),
+    ).fetchone()
+    return row is not None
+
+
+def _consent_for_step(ctx: Context, loop: str, step: str) -> bool:
+    rows = ctx.index.conn.execute(
+        "SELECT data_json FROM consents WHERE item = ? ORDER BY at DESC, record_id DESC",
+        (loop,),
+    ).fetchall()
+    for (value,) in rows:
+        try:
+            data = json.loads(value)
+        except (TypeError, ValueError):
+            continue
+        if (
+            isinstance(data, dict)
+            and data.get("loop") == loop
+            and data.get("step") == step
+        ):
+            return True
+    return False
+
+
 def _task_evidence(
     ctx: Context, row: LoopRow, step: RecipeStep, person: dict[str, Any]
 ) -> tuple[bool, list[str]]:
@@ -732,34 +947,25 @@ def _shared_evidence(
     if step.kind == "test_plan":
         return _selection_evidence(ctx, row, step)
     if step.kind == "human":
-        return False, [f"no consent names step {step.name!r}"]
+        if _consent_for_step(ctx, row.slug, step.name or ""):
+            return True, []
+        return False, [f"no consent names loop {row.slug!r} step {step.name!r}"]
     return False, [f"unknown step kind {step.kind!r}"]
 
 
 def _selection_evidence(
     ctx: Context, row: LoopRow, step: RecipeStep
 ) -> tuple[bool, list[str]]:
-    rows = ctx.index.conn.execute(
-        "SELECT fd.value_json FROM docs d "
-        "JOIN relations r ON r.src_path = d.path AND r.rel = 'about' "
-        "JOIN fields fk ON fk.path = d.path AND fk.key = 'kind' "
-        "JOIN fields fd ON fd.path = d.path AND fd.key = 'data' "
-        "WHERE r.dst = ? AND d.primitive = 'record' AND d.broken = 0 "
-        "AND fk.value_json = ? ORDER BY d.updated DESC, d.path DESC",
-        (row.slug, json.dumps(_CHECK_SELECTION_KIND)),
-    ).fetchall()
-    if not rows:
-        return False, ["no check selection record about the loop"]
+    data = selection_for(ctx, row.slug, row.step)
+    if data is None:
+        return False, [f"no check selection record for step {row.step}"]
+    if data.get("select") != step.select:
+        return False, [
+            f"the step {row.step} selection was made with {data.get('select')!r}, "
+            f"not {step.select!r}"
+        ]
     if step.select == "named":
-        for (value,) in rows:
-            try:
-                data = json.loads(value)
-            except (TypeError, ValueError):
-                continue
-            if not isinstance(data, dict):
-                continue
-            chosen = data.get("checks")
-            if isinstance(chosen, list) and set(step.checks) <= set(chosen):
-                return True, []
-        return False, ["no check selection record names the step's checks"]
+        chosen = data.get("checks")
+        if not isinstance(chosen, list) or not set(step.checks) <= set(chosen):
+            return False, ["the check selection does not name the step's checks"]
     return True, []

@@ -66,6 +66,7 @@ def consent(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
             "a consent needs the item etag the human saw",
             {"argument": "expect"},
         )
+    step_name = (args.get("step") or "").strip()
 
     store = ctx.store
     with store_lock(store):
@@ -83,11 +84,26 @@ def consent(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
         if row is None:
             raise WriteRefused("NOT_FOUND", f"no item {item!r}", {"item": item})
         slug, primitive = row
-        if primitive != "item":
+        binding: dict[str, str] = {}
+        if primitive == "loop":
+            if not step_name:
+                raise WriteRefused(
+                    "VALIDATION_FAILED",
+                    "a loop consent needs the human step it approves",
+                    {"reason": "step_required", "argument": "step", "loop": slug},
+                )
+            binding = _loop_step_binding(ctx, slug, step_name)
+        elif primitive != "item":
             raise WriteRefused(
                 "VALIDATION_FAILED",
                 f"{item!r} is a {primitive}, not an item",
                 {"item": item, "primitive": primitive},
+            )
+        elif step_name:
+            raise WriteRefused(
+                "VALIDATION_FAILED",
+                "a step binding is only valid when the consent names a loop",
+                {"reason": "step_on_item", "argument": "step", "item": slug},
             )
         raw = (Path(store) / path).read_bytes()
         etag = etag_of(raw)
@@ -109,6 +125,7 @@ def consent(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
             "signer": actor,
             "signer_kind": signer_kind,
             "channel": signing_channel(),
+            **binding,
         }
         result = commit(
             store,
@@ -128,6 +145,40 @@ def consent(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
     return _summary(data, result.get("record"))
 
 
+def _loop_step_binding(ctx: Context, loop: str, step: str) -> dict[str, str]:
+    """Validate that ``step`` is the loop's current human step, and bind it."""
+    from context_rail.context import loops
+
+    row = loops.loop_row(ctx, loop)
+    if row.category != "active":
+        raise WriteRefused(
+            "INVALID_STATE",
+            f"loop {loop!r} is not live; a human step's consent is recorded while it runs",
+            {"reason": "loop_not_live", "loop": loop},
+        )
+    recipe = loops.require_recipe(ctx, row.recipe)
+    if row.step < 1 or row.step > len(recipe.steps):
+        raise WriteRefused(
+            "INVALID_STATE",
+            f"loop {loop!r} is not on a step that can be consented",
+            {"reason": "loop_step_invalid", "loop": loop},
+        )
+    declared = recipe.steps[row.step - 1]
+    if declared.kind != "human" or declared.name != step:
+        raise WriteRefused(
+            "INVALID_STATE",
+            f"loop {loop!r} is on step {row.step} ({declared.kind}); "
+            f"it is not human step {step!r}",
+            {
+                "reason": "step_not_current",
+                "loop": loop,
+                "step": {"index": row.step, "kind": declared.kind, "name": declared.name},
+                "requested": step,
+            },
+        )
+    return {"loop": loop, "step": step}
+
+
 def _summary(data: dict[str, Any], record: Any = None) -> dict[str, Any]:
     return {
         "consent": record or data.get("id"),
@@ -139,4 +190,6 @@ def _summary(data: dict[str, Any], record: Any = None) -> dict[str, Any]:
         "signer_kind": data.get("signer_kind"),
         "channel": data.get("channel"),
         "text": data.get("text"),
+        "loop": data.get("loop"),
+        "step": data.get("step"),
     }

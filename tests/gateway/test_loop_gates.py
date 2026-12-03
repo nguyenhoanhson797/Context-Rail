@@ -8,19 +8,21 @@ from typing import Any
 import pytest
 from helpers import (
     as_human,
-    git_change_commit,
     init_loop_store,
     init_pack_store,
+    loop_begin,
+    loop_body,
+    loop_brief,
     loop_new,
     loop_ok,
     loop_pack_document,
     loop_plan_note,
+    loop_repository,
     loop_review,
     loop_submit,
     loop_task,
     records_of,
     refusal,
-    result_body,
     run_git,
 )
 
@@ -32,33 +34,11 @@ from context_rail.store.write import WriteRefused
 
 
 def _begin(store: Path, recipe: str = "simple") -> tuple[str, str]:
-    loop = loop_new(store, recipe=recipe)
-    task = loop_task(store)
-    loop_ok(store, "loop add", {"loop": loop, "task": task}, actor="cto")
-    loop_ok(store, "loop start", {"loop": loop}, actor="cto")
-    return loop, task
+    return loop_begin(store, recipe)
 
 
 def _start_task(store: Path, task: str) -> dict[str, Any]:
     return loop_ok(store, "task start", {"item": task}, actor="cto")
-
-
-def _repository(store: Path) -> tuple[Path, str]:
-    root = store.parent
-    run_git(root, "init", "-b", "main")
-    run_git(root, "add", "-A")
-    run_git(root, "commit", "-m", "picture")
-    return root, git_change_commit(root)
-
-
-def _body(store: Path, task: str) -> Path:
-    body = store.parent / f"{task}-result.md"
-    body.write_text(
-        result_body(("Summary", "Findings", "Decisions", "Evidence", "Next steps")),
-        encoding="utf-8",
-        newline="\n",
-    )
-    return body
 
 
 def test_starting_a_task_without_a_loop_is_refused(tmp_path: Path) -> None:
@@ -101,7 +81,7 @@ def test_candidate_and_result_are_refused_before_the_work_step(
 ) -> None:
     store = init_loop_store(tmp_path)
     loop, task = _begin(store)
-    _root, commit = _repository(store)
+    _root, commit = loop_repository(store)
     _start_task(store, task)
 
     refused = invoke(
@@ -113,7 +93,7 @@ def test_candidate_and_result_are_refused_before_the_work_step(
 
     refused = invoke(
         "result",
-        {"item": task, "commit": commit, "body_file": str(_body(store, task))},
+        {"item": task, "commit": commit, "body_file": str(loop_body(store, task))},
         store=store,
         actor="impl",
     )
@@ -131,7 +111,7 @@ def test_candidate_and_result_are_refused_before_the_work_step(
 def test_review_is_refused_before_the_review_step(tmp_path: Path) -> None:
     store = init_loop_store(tmp_path)
     loop, task = _begin(store)
-    _repository(store)
+    loop_repository(store)
     _start_task(store, task)
     loop_plan_note(store, loop)
     loop_ok(store, "loop advance", {"loop": loop}, actor="cto")
@@ -157,7 +137,7 @@ def test_review_is_refused_before_the_review_step(tmp_path: Path) -> None:
 def test_a_blocked_loop_refuses_step_evidence(tmp_path: Path) -> None:
     store = init_loop_store(tmp_path)
     loop, task = _begin(store, "work-only")
-    _root, commit = _repository(store)
+    _root, commit = loop_repository(store)
     _start_task(store, task)
     loop_ok(store, "candidate", {"item": task, "commit": commit}, actor="impl")
 
@@ -177,7 +157,7 @@ def test_a_blocked_loop_refuses_step_evidence(tmp_path: Path) -> None:
 
     refused = invoke(
         "result",
-        {"item": task, "commit": commit, "body_file": str(_body(store, task))},
+        {"item": task, "commit": commit, "body_file": str(loop_body(store, task))},
         store=store,
         actor="impl",
     )
@@ -187,13 +167,13 @@ def test_a_blocked_loop_refuses_step_evidence(tmp_path: Path) -> None:
 def test_task_submit_at_a_non_work_step_is_refused(tmp_path: Path) -> None:
     store = init_loop_store(tmp_path)
     loop, task = _begin(store)
-    _root, commit = _repository(store)
+    _root, commit = loop_repository(store)
     _start_task(store, task)
 
     with as_human():
         refused = invoke(
             "task submit",
-            {"item": task, "commit": commit, "body_file": str(_body(store, task))},
+            {"item": task, "commit": commit, "body_file": str(loop_body(store, task))},
             store=store,
         )
 
@@ -202,11 +182,12 @@ def test_task_submit_at_a_non_work_step_is_refused(tmp_path: Path) -> None:
 
     loop_plan_note(store, loop)
     loop_ok(store, "loop advance", {"loop": loop}, actor="cto")
+    loop_brief(store, task)
     with as_human():
         submitted = loop_ok(
             store,
             "task submit",
-            {"item": task, "commit": commit, "body_file": str(_body(store, task))},
+            {"item": task, "commit": commit, "body_file": str(loop_body(store, task))},
         )
     assert submitted["result"]["outcome"] == "completed"
 
@@ -214,7 +195,7 @@ def test_task_submit_at_a_non_work_step_is_refused(tmp_path: Path) -> None:
 def test_task_review_at_a_non_review_step_is_refused(tmp_path: Path) -> None:
     store = init_loop_store(tmp_path)
     _loop, task = _begin(store, "work-only")
-    _repository(store)
+    loop_repository(store)
     _start_task(store, task)
     notes = store.parent / "review.md"
     notes.write_text("## Summary\nFine\n", encoding="utf-8", newline="\n")
@@ -296,7 +277,7 @@ def test_a_version_2_store_needs_no_loop(tmp_path: Path) -> None:
         },
     )
     task = loop_task(store)
-    _root, commit = _repository(store)
+    _root, commit = loop_repository(store)
 
     started = _start_task(store, task)
     assert started["moved"] is True

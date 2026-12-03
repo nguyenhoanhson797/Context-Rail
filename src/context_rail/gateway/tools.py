@@ -179,7 +179,7 @@ TOOLS: tuple[Tool, ...] = (
     ),
     Tool(
         name="consent",
-        summary="Record the human's explicit consent for one item, in their own words.",
+        summary="Record the human's explicit consent for one item or a loop's human step, in their own words.",
         permission="write",
         params=(
             Param(
@@ -187,7 +187,7 @@ TOOLS: tuple[Tool, ...] = (
                 "str",
                 required=True,
                 positional=True,
-                help="the item the human approved",
+                help="the item, or the loop whose human step, the human approved",
             ),
             Param(
                 "on_behalf_of",
@@ -201,6 +201,11 @@ TOOLS: tuple[Tool, ...] = (
                 "str",
                 required=True,
                 help="the item etag the human saw",
+            ),
+            Param(
+                "step",
+                "str",
+                help="the human step's declared name when the consent names a loop",
             ),
             Param("key", "str", help="idempotency key"),
         ),

@@ -952,6 +952,17 @@ def loop_task(store: Path, title: str = "Task one") -> str:
     ]
 
 
+def loop_begin(
+    store: Path, recipe: str = "simple", title: str = "Batch one"
+) -> tuple[str, str]:
+    """Create a loop with one task and start it; return both slugs."""
+    loop = loop_new(store, title=title, recipe=recipe)
+    task = loop_task(store)
+    loop_ok(store, "loop add", {"loop": loop, "task": task}, actor="cto")
+    loop_ok(store, "loop start", {"loop": loop}, actor="cto")
+    return loop, task
+
+
 def loop_plan_note(store: Path, loop: str) -> None:
     """Write the plan note a ``plan`` step needs, about the loop."""
     loop_ok(
@@ -983,6 +994,24 @@ def git_change_commit(root: Path) -> str:
     run_git(root, "add", "src/app.py")
     run_git(root, "commit", "-m", "change")
     return run_git(root, "rev-parse", "HEAD").stdout.strip()
+
+
+def loop_repository(store: Path) -> tuple[Path, str]:
+    """Initialize the store's repository, commit the picture, and change a file."""
+    root = store.parent
+    run_git(root, "init", "-b", "main")
+    run_git(root, "add", "-A")
+    run_git(root, "commit", "-m", "picture")
+    return root, git_change_commit(root)
+
+
+def loop_body(store: Path, task: str) -> Path:
+    """Write a valid result body for ``task`` and return its path."""
+    body = store.parent / f"{task}-result.md"
+    body.write_text(
+        result_body(LOOP_RESULT_SECTIONS), encoding="utf-8", newline="\n"
+    )
+    return body
 
 
 def loop_submit(store: Path, task: str, tmp_path: Path, commit: str) -> None:
