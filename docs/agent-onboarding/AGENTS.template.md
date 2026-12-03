@@ -87,15 +87,24 @@ refusal and `2` on an infrastructure failure:
 
 | Family | Commands | Use |
 |---|---|---|
-| Read | `overview`, `read status\|digest\|find\|show\|ledger`, `types`, `next`, `model`, `explain`, `why` | Understand without changing anything |
-| Change | `change add\|update\|move\|link\|rename\|repath`, `check declare\|run`, `loop report\|triage\|execution` | Do the work |
-| Gate | `approve`, `gate`, `ops pack use` | Human decisions and governance |
-| Loop | `loop brief\|result\|candidate\|review\|report` | Hand out work and record what any tool produced |
+| Read | `overview`, `read status\|map\|loops\|digest\|find\|show\|ledger`, `types`, `next`, `model`, `explain`, `why` | Understand without changing anything |
+| Change | `change add\|update\|move\|link\|rename\|repath`, `check declare\|run`, `work report\|triage\|execution` | Do the work |
+| Gate | `approve`, `consent`, `gate`, `ops pack use` | Human decisions and governance |
+| Work | `work brief\|result\|candidate\|review\|report` | Hand out work and record what any tool produced |
+| Loop | `loop new\|start\|advance\|done\|drop\|add\|remove\|show` | Master or human only: run a modeled task set |
 | Operate | `ops doctor\|reindex\|migrate\|rollback`, `ops pack`, `ops sync`, `ops adapters`, `ops measure usage\|versions\|fix`, `serve mcp\|ui\|daemon` | Maintain and connect |
 
 `rail --help` is authoritative. Flat names from older versions still work
 (`status`, `brief`, `candidate`, `review`, `check`, `verify`, `relocate`, `ci`,
-`pack`, `sync`, `adapters sync`, `cto brief`, `mcp serve`, `ui serve`).
+`pack`, `sync`, `adapters sync`, `cto brief`, `mcp serve`, `ui serve`). The old
+`loop brief|result|candidate|review|report` spellings still mean the `work`
+tools; only `loop new|start|advance|done|drop` is the modeled lifecycle.
+
+In a pack v3, a task starts only inside exactly one live loop and every step
+gates its evidence. Read `rail task` for the current step and the exact next
+command; `rail read loops` is the lane view. A bot never creates, starts,
+advances or closes a loop. Handoffs are durable documents; live messages and
+sub-agents stay in the harness.
 
 ## Approval and human-only actions
 

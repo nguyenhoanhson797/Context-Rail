@@ -212,6 +212,47 @@ actions:
 explicit `--rel part_of=...`. A required hierarchy with no focus refuses with
 `NO_FOCUS`; it never guesses.
 
+## Loops and recipes (pack version 3)
+
+Pack version 3 (`operating` version 3) may declare loop presets and a recipe
+catalog. A loop groups a task set under one recipe; it is an execution overlay,
+not a container, so it never enters `unit` or `hierarchy`.
+
+```yaml
+version: 3
+presets:
+  batch:
+    primitive: loop
+    workflow: batch-workflow
+operating:
+  version: 3
+  recipes:
+    simple: [{kind: plan, preset: plan-note}, {kind: work}, {kind: review}]
+    strict: [{kind: plan, preset: plan-note},
+             {kind: test_plan, select: code_touch},
+             {kind: work},
+             {kind: review},
+             {kind: gate, gate: item_done}]
+```
+
+| Step kind | Evidence |
+|---|---|
+| `plan` | a note of the step's declared `preset`, attached to the loop with `about` |
+| `test_plan` | a `check selection` record; `select` is `named`, `all` or `code_touch` |
+| `work` | each task's brief → candidate → result |
+| `review` | each task's separated review |
+| `human` | a `consent` naming the loop and the step's declared `name` |
+| `gate` | the named charter gate passing on every task |
+
+Every recipe declares exactly one `work` step. `plan` and `test_plan` come
+before it, `review` after it; `human` and `gate` may sit anywhere. A `plan`
+preset the pack does not declare is refused, as is an unknown step kind or key.
+A loop pack must declare `runs_in` in every assigning role's `can.link`, and
+only the master role may hold a loop preset in `can.add` or `can.move`.
+
+`surface.yaml` gains the `canvas` screen kind: the map tree with loop lanes,
+step chips and assignees. It is refused unless the pack declares a loop preset.
+
 ## Roles (pack version 2)
 
 A pack's version-2 `operating` block may add `roles`. A role is a name the pack
@@ -292,13 +333,14 @@ fields:
 ```
 
 Screen kinds: `summary`, `board`, `plan`, `timeline`, `workflow`, `execution`,
-`explorer`, `queue`, `catalog`, `records`, `pack`. A screen may pin one
-`preset` (or a `presets` list) and a `group_by`; all are checked against the
-pack and against declared fields. Labels and fields may only name presets and
-fields the pack declares. `surface.yaml` cannot introduce a preset, workflow,
-status or action. The shell renders the screens in the pack's order and under
-the pack's titles; an unknown kind or field is a `surface.yaml` validation
-error, never a guess.
+`explorer`, `queue`, `catalog`, `records`, `pack`, `canvas`. A screen may pin
+one `preset` (or a `presets` list) and a `group_by`; all are checked against the
+pack and against declared fields. A `canvas` screen needs a pack that declares
+a loop preset; it draws the map tree with loop lanes and step chips. Labels and
+fields may only name presets and fields the pack declares. `surface.yaml` cannot
+introduce a preset, workflow, status or action. The shell renders the screens
+in the pack's order and under the pack's titles; an unknown kind or field is a
+`surface.yaml` validation error, never a guess.
 
 Semantic versus presentation, in one line: a label, screen or card change is
 presentation and keeps the human approval; a unit, focus, queue, progress,

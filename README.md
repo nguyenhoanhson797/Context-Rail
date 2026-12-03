@@ -24,7 +24,7 @@ bar and irreversible actions still wait for a human yes.
 
 ## Shape the work from declarative files
 
-The engine is deliberately small: six primitives, eight relations, five status
+The engine is deliberately small: seven primitives, nine relations, five status
 categories. Everything project-specific is data.
 
 ```text
@@ -148,6 +148,11 @@ For research or discovery, skip `candidate` and leave the commit out of
 naming `duration_s`, `usage`, `model` and `harness`. See the
 [loop skill](skills/context-rail-loop/SKILL.md) for the exact contract.
 
+A pack v3 can also model the run itself. A **loop** groups a task set under a
+compiled recipe and gates each step; only the master or the human runs
+`rail loop new|start|advance|done`. Workers read `rail read loops` and act
+through `rail task`, which names the current step and the evidence it needs.
+
 ## Connect your tools
 
 Context Rail speaks one JSON envelope over the CLI, MCP and a local web UI. It
@@ -204,7 +209,7 @@ placement, preset or operating block does.
 
 - [How Context Rail works](https://github.com/nguyenhoanhson797/Context-Rail/blob/master/docs/how-it-works.md): architecture, operating model, commands, surfaces
 - [Bots and workspaces](https://github.com/nguyenhoanhson797/Context-Rail/blob/master/docs/how-it-works.md#bots-and-workspaces): task folders, sessions, reach and the compat rule
-- [The six building blocks](https://github.com/nguyenhoanhson797/Context-Rail/blob/master/docs/building-blocks.md): the visual model and two worked examples
+- [The seven building blocks](https://github.com/nguyenhoanhson797/Context-Rail/blob/master/docs/building-blocks.md): the visual model and two worked examples
 - [User guide](https://github.com/nguyenhoanhson797/Context-Rail/blob/master/docs/context-rail-v3-guide.html): diagrams and a zero-to-daily walkthrough
 - [Interactive engine graph](https://github.com/nguyenhoanhson797/Context-Rail/blob/master/docs/context-rail-v3-engine-graph.html)
 - [Agent onboarding kit](https://github.com/nguyenhoanhson797/Context-Rail/blob/master/docs/agent-onboarding/README.md): set up any agent harness

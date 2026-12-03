@@ -75,6 +75,42 @@ The old `rail loop ...` spellings still resolve (including `rail loop brief`,
 `rail loop candidate`, `rail loop result` and `rail loop report`); the grouped
 surface uses `rail work ...` so `loop` is free for the modeled run.
 
+## Execute loops (pack v3)
+
+A pack version 3 may declare loop presets and a recipe catalog. A recipe is an
+ordered plan of fixed step kinds (`plan`, `test_plan`, `work`, `review`,
+`human`, `gate`); a loop groups a task set under one recipe:
+
+```yaml
+operating:
+  version: 3
+  recipes:
+    simple: [{kind: plan, preset: plan-note}, {kind: work}, {kind: review}]
+```
+
+The tasks keep their place in the tree; `runs_in` attaches each one to the
+loop. Only the master or the human runs the lifecycle:
+
+```text
+rail loop new <preset> "<title>" --recipe <name>
+rail loop add <loop> <task>       # draft only
+rail loop start <loop>            # step 1 becomes current
+rail loop advance <loop>          # every task carries the current step's evidence
+rail loop done <loop>
+rail loop drop <loop>
+rail read loops                   # every live loop as one lane
+```
+
+The **start gate** refuses a first active move, or a create that lands active,
+for any executable leaf outside exactly one live loop (`loop_required`). The
+**step gate** refuses candidate, result or review evidence outside the loop's
+current step. A `test_plan` step selects the checks to run; a `human` step needs
+`rail consent` naming the loop and the declared step; a `gate` step evaluates
+the named charter gate. `rail read map` overlays each task's loop and step and
+rolls each loop up, and a `canvas` screen in `surface.yaml` draws the same tree
+with step chips and assignees. `rail today` adds the assigned task's loop, step
+and state; `rail task` returns the current step and the evidence it still needs.
+
 `rail gate` is a read-only governance check. Nothing executes until the charter
 is approved, or the charter binds `mode: solo` (one human owns the project;
 approval ceremony is skipped, the quality gates still apply). The approval
@@ -162,8 +198,8 @@ Same engine, same five parts; only the pack's data changed.
 
 ### Why this costs zero engine code
 
-The spine is fixed: six primitives (`item`, `note`, `record`, `check`,
-`actor`, `policy`), eight relations, five categories (`not_started`,
+The spine is fixed: seven primitives (`item`, `note`, `record`, `check`,
+`actor`, `policy`, `loop`), nine relations, five categories (`not_started`,
 `active`, `blocked`, `done`, `dropped`), and the compiler refuses anything
 it doesn't recognize. Everything project-specific is *data* in the pack: the
 words, the order, the gates, the labels. So:

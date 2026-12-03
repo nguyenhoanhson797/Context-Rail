@@ -16,6 +16,7 @@ rail types                 # every document type, its workflow and use line
 rail model                 # the compiled operating model, focus, unit and digests
 rail next                  # the operating queue, or a worker's next card
 rail read show checkout-crash   # the item plus its workflow and operating card
+rail read loops            # every live loop as a lane: recipe, step, owner, tasks
 rail why checkout-crash    # the missing proof and the command that produces it
 rail explain bugfix        # the full states, transitions and gates
 ```
@@ -27,9 +28,10 @@ overrides the focus for one call, and `next --focus-only` keeps only items
 inside the focus. `explain` accepts a preset, a workflow or an action.
 
 `model` is the one place the operating structure is spelled out: `unit`,
-`hierarchy`, `focus`, `queue`, `progress`, `execution`, the presentation labels
-and screens, and the semantic, presentation and full digests. Read it once
-rather than inferring any of that from item names.
+`hierarchy`, `focus`, `queue`, `progress`, `execution`, the recipes and loop
+workflows of a v3 pack, the presentation labels and screens, and the semantic,
+presentation and full digests. Read it once rather than inferring any of that
+from item names.
 
 ## What a card means
 
@@ -73,6 +75,24 @@ command: rail change move checkout-crash verifying --expect <etag>
   with it.
 - The hierarchy orders the plan screen. Its `order` field is a frontmatter key
   such as `sequence`; a missing value sorts last, and the slug breaks every tie.
+
+## Loops and the current step
+
+A v3 pack can put a task inside a live **loop**. The loop's recipe is the
+execution overlay: the task keeps its workflow and tree position, but only the
+current step's evidence is accepted.
+
+- `rail task` names the live loop, its recipe, the current step and the command
+  that satisfies it.
+- `rail read map` marks each task with `loop <name> · step n/total · assignee`
+  and rolls each loop up; `rail read loops` is the lane view with per-task
+  evidence and blockers.
+- The start gate refuses `task start` with `loop_required` until the task runs
+  in exactly one live loop. The step gate refuses candidate, result or review
+  evidence outside the current step.
+- Only the master or the human runs `loop new|start|advance|done|drop`; a task
+  session never does. A `canvas` screen in `surface.yaml` draws the same tree
+  with step chips and assignees.
 
 ## Common verbs
 

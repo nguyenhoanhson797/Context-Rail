@@ -48,12 +48,13 @@ team sees. Every built-in pack also declares the shared base presets: `goal`, `s
 ## The operating model sits beside the workflow
 
 A v2 pack can add one `operating` block: the unit, the hierarchy, the focus
-container, the queue and the progress population. It **selects and orders** the
-workflow; it never changes a transition, a quality gate or an action. The two
-are separate layers:
+container, the queue and the progress population. A v3 pack adds an
+`operating` version 3 block with loop workflows and a recipe catalog. It
+**selects and orders** the workflow; it never changes a transition, a quality
+gate or an action. The two are separate layers:
 
 - `operating` says which sprint or scene is current, which presets `next`
-  returns, and what counts as progress;
+  returns, what counts as progress, and (v3) how a loop's steps gate evidence;
 - `workflows` still say which moves are legal and what proof each move needs.
 
 So a sprint's `start-sprint` action moves it into the active category (making it
@@ -63,8 +64,9 @@ and do not widen a gate from a presentation file.
 
 `surface.yaml` is the third layer: labels, screens and card/filter/column
 fields. A screen may pin one `preset` (or `presets`) and a `group_by`; all are
-checked against the pack. It cannot add a preset, workflow, status or action,
-and it is not approved.
+checked against the pack. A `canvas` screen is accepted only when the pack
+declares a loop preset. It cannot add a preset, workflow, status or action, and
+it is not approved.
 - `small` and `indie` are deprecated aliases for `basic` and `flow`. A store
   that still says `pack: small` keeps working and keeps its approval;
   `rail ops pack list` shows the canonical pack and marks it active.

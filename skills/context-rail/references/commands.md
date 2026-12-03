@@ -29,6 +29,7 @@ rail init [--dir DIR] [--pack NAME] [--root DIR] [--scaffold] [--dry-run] [--cod
 rail overview [--max-chars N] [--item-limit N]
 rail read status
 rail read map [<item>] [--depth N] [--find WORDS] [--since ISO] [--max-chars N]
+rail read loops [<loop>] [--max-chars N]
 rail read digest [--since ISO] [--limit N] [--max-chars N]
 rail read find [--primitive P] [--preset P] [--tag T] [--status S]
                [--category C] [--text Q] [--rel REL=SLUG] [--limit N]
@@ -188,6 +189,50 @@ it. `--workspace-path` is recorded evidence only. A task handoff is open until
 a later handoff answers it with `--reply`; live coordination stays in native
 messaging. Spawning, sub-agents, model choice, worktrees and live messages stay
 with the harness.
+
+## Execute loops
+
+```text
+rail loop new <preset> "<title>" --recipe NAME [--key KEY]
+rail loop add <loop> <task> [--key KEY]
+rail loop remove <loop> <task> [--key KEY]
+rail loop start <loop> [--key KEY]
+rail loop advance <loop> [--key KEY]
+rail loop done <loop> [--key KEY]
+rail loop drop <loop> [--key KEY]
+rail loop show <loop> [--limit N]
+```
+
+A pack v3 declares loop presets and a recipe catalog; a loop is an execution
+overlay over a task set, and membership is the `runs_in` relation. Only the
+master or the human runs `loop new|start|advance|done|drop`; a bot never does.
+`loop add`/`loop remove` are draft-only.
+
+A recipe's step kinds are `plan`, `test_plan`, `work`, `review`, `human` and
+`gate`; `plan` and `test_plan` come before `work`, and `review` after it. The
+loop stores its current step, and `loop advance` refuses until every member
+task carries that step's evidence:
+
+- Start gate: every executable leaf of a v3 pack starts only inside exactly one
+  live loop. `rail task start` refuses with `loop_required` otherwise, and a
+  create that lands in an active status must already name its loop in
+  `--rel runs_in=<loop>`.
+- Step gate: `task submit` records only the `work` step, and only after
+  `task brief` exists (`brief_required`); `task review` records only `review`.
+  Candidate, result and review evidence outside the current step is refused.
+- `test_plan` writes a check selection at step entry: `named` checks, every
+  declared check, or the checks whose declared input globs cover the code the
+  loop's tasks touched. `code_touch` needs the code graph.
+- A `human` step needs `rail consent <loop> --step "<declared name>" ...`; the
+  consent record names the loop and step and is version-bound.
+- A `gate` step passes only when the charter gate it names is satisfied.
+
+`rail read loops [<loop>]` is the loop-first read: every live loop as a lane
+with recipe, current step, owner, per-task evidence and blockers. `rail read
+map` marks each task with its loop and step and rolls each loop up; a `canvas`
+screen in `surface.yaml` draws the same tree with step chips and assignees.
+`rail today` adds each assigned task's live loop, step and state; `rail task`
+returns only the current step and the evidence it still needs.
 
 ## Checks, reports and the work loop
 

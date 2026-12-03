@@ -84,6 +84,7 @@ rail consent <item> --on-behalf-of NAME --text "WORDS" --expect ETAG
 rail overview [--max-chars N] [--item-limit N]
 rail read status
 rail read map [<item>] [--depth N] [--find WORDS] [--since ISO] [--max-chars N]
+rail read loops [<loop>] [--max-chars N]
 rail read digest [--since ISO] [--limit N] [--max-chars N]
 rail read find [--primitive P] [--preset P] [--tag T] [--status S]
                [--category C] [--text Q] [--rel REL=SLUG] [--limit N]
@@ -123,7 +124,10 @@ without it, approval stays missing and `rail approve ...` does it later.
 `overview` is the bounded daily page. `read status` is the machine view.
 `read map` is the project map: the focus path, progress, next and the work
 tree with markers and rollups; `<item>` reads one branch with its etag,
-`--find` locates words with their branch, `--since` marks what changed.
+`--find` locates words with their branch, `--since` marks what changed. In a
+pack v3 each task also carries its live loop and current step, and each loop is
+rolled up. `read loops [<loop>]` is the loop-first view: every live loop as one
+lane with recipe, current step, owner, per-task evidence and blockers.
 `read show --path PATH` selects one document when several share a slug, such as
 a skill copied into each profile. `types` is role-aware with `--item`. `next` is
 focus-aware: `--all` ignores the queue scope but never a gate, claim or
@@ -240,9 +244,11 @@ one session with `rail bot open <bot> --task <item> --print-env`.
 A worker in a task workspace does not need `today`: the marker resolves the
 store, bot and task, and `rail task` returns the current step, the evidence that
 step needs, the waiting or blocked reason, the exact next command and pointers
-to `brief.md`/`memory/`. The normal worker day is `rail task` → `rail task
-start` → work → `rail task submit`. `rail bot whoami` is a diagnostic for a
-harness, not the first step.
+to `brief.md`/`memory/`. In a pack v3 the step comes from the task's live loop;
+`task start`, `task submit` and `task review` act only at that step, and
+`today` adds the live loop, recipe and step to each assigned task. The normal
+worker day is `rail task` → `rail task start` → work → `rail task submit`.
+`rail bot whoami` is a diagnostic for a harness, not the first step.
 
 - `none` (the default) — identity, session and records only. No rendered
   workspace and no task documents; the harness owns the context.
@@ -259,6 +265,51 @@ evidence only. A handoff is open until a later handoff answers it with
 `--reply`; `today`/`task` list open pointers. Spawning, sub-agents, model
 choice, worktrees and live messages stay with the harness; the rail models no
 sub-agents and no chat bus.
+
+## Execute loops
+
+```text
+rail loop new <preset> "<title>" --recipe NAME [--key KEY]
+rail loop add <loop> <task> [--key KEY]
+rail loop remove <loop> <task> [--key KEY]
+rail loop start <loop> [--key KEY]
+rail loop advance <loop> [--key KEY]
+rail loop done <loop> [--key KEY]
+rail loop drop <loop> [--key KEY]
+rail loop show <loop> [--limit N]
+rail read loops [<loop>] [--max-chars N]
+```
+
+A pack v3 declares loop presets and a recipe catalog; a loop is an execution
+overlay over a task set, and membership is the `runs_in` relation. Only the
+master or the human runs `loop new|start|advance|done|drop`; a bot never does.
+`loop add` and `loop remove` are draft-only.
+
+A recipe's step kinds are `plan`, `test_plan`, `work`, `review`, `human` and
+`gate`; `plan` and `test_plan` come before `work`, and `review` after it. The
+loop stores its current step, and `loop advance` refuses until every member
+task carries that step's evidence:
+
+- Start gate: every executable leaf of a v3 pack starts only inside exactly one
+  live loop. `rail task start` refuses with `loop_required` otherwise, and a
+  create that lands in an active status must already name its loop in
+  `--rel runs_in=<loop>`.
+- Step gate: `task submit` records only the `work` step, and only after
+  `task brief` exists (`brief_required`); `task review` records only `review`.
+  Candidate, result and review evidence outside the current step is refused.
+- `test_plan` writes a check selection at step entry: `named` checks, every
+  declared check, or the checks whose declared input globs cover the code the
+  loop's tasks touched. `code_touch` needs the code graph.
+- A `human` step needs `rail consent <loop> --step "<declared name>" ...`; the
+  consent record names the loop and step and is version-bound.
+- A `gate` step passes only when the charter gate it names is satisfied.
+
+`rail read loops [<loop>]` is the loop-first read: every live loop as a lane
+with recipe, current step, owner, per-task evidence and blockers. `rail read
+map` marks each task with its loop and step and rolls each loop up; a `canvas`
+screen in `surface.yaml` draws the same tree with step chips and assignees.
+`rail today` adds each assigned task's live loop, step and state; `rail task`
+returns only the current step and the evidence it still needs.
 
 ## Change surface
 
@@ -407,10 +458,11 @@ MCP clients see the canonical table, generated from the same source as the CLI:
 | Group | Canonical names |
 |---|---|
 | Setup | `init`, `migrate`, `approve` |
-| Read | `cto brief`, `status`, `digest`, `find`, `show`, `ledger`, `types`, `next`, `model`, `explain`, `why` |
+| Read | `cto brief`, `status`, `digest`, `find`, `show`, `ledger`, `loops`, `types`, `next`, `model`, `explain`, `why` |
 | Change | `add`, `update`, `move`, `link`, `rename`, `relocate`, `do` |
 | Proof | `check`, `verify` |
 | Work | `brief`, `result`, `candidate`, `review`, `report`, `triage` |
+| Loop | `loop new`, `loop start`, `loop advance`, `loop done`, `loop drop`, `loop add`, `loop remove`, `loop show` |
 | Ops | `doctor`, `ci`, `reindex`, `rollback`, `pack list`, `pack show`, `pack validate`, `pack create`, `pack use`, `measure versions`, `measure fix`, `measure usage`, `codegraph setup`, `codegraph refresh`, `codegraph status`, `codegraph adopt`, `sync`, `sync driver`, `adapters sync` |
 | Bot | `bot list`, `bot grant`, `bot revoke`, `bot open`, `bot close`, `bot show`, `bot enable`, `bot disable`, `bot render`, `bot whoami`, `bot journal add`, `bot journal show`, `bot handoff` |
 | Bot day | `today`, `task`, `task start`, `task submit`, `task review`, `task block`, `task note`, `task brief`, `task assign`, `task handoff` |
@@ -439,7 +491,9 @@ The renamed groups keep their old spellings: `rail seat list`, `rail seat grant`
 `rail seat revoke`, `rail seat open`, `rail seat close`, `rail seat show`,
 `rail agent enable`, `rail agent show`, `rail agent disable`, `rail loop brief`,
 `rail loop result`, `rail loop candidate`, `rail loop review`, `rail loop report`,
-`rail loop triage` and `rail loop execution`.
+`rail loop triage` and `rail loop execution`. The `loop` group is the
+modeled-loop lifecycle (`new`, `start`, `advance`, `done`, `drop`, `add`,
+`remove`, `show`), and `rail loops` is a flat alias for `rail read loops`.
 
 ## Error codes
 

@@ -8,7 +8,7 @@ surface (`rail model`, `rail types`, `rail explain`) is always authoritative.
 | Layer | Owns | Where |
 |---|---|---|
 | Domain model | presets, fields, workflows, quality gates, actions | `pack.yaml` |
-| Operating model | unit, hierarchy, focus, queue, progress, execution relevance | `pack.yaml` `operating` |
+| Operating model | unit, hierarchy, focus, queue, progress, execution relevance, recipes | `pack.yaml` `operating` |
 | Execution engine | commands, gateway, checks, runs, policies | this package |
 | Projection | CLI read models, MCP, UI, briefs, generated agent files | one compiled model per call |
 
@@ -18,7 +18,7 @@ immutable model. Commands, agents and the UI read that model. None of them parse
 
 ## Fixed vocabulary
 
-**6 primitives**
+**7 primitives**
 
 | Primitive | Meaning |
 |---|---|
@@ -28,11 +28,12 @@ immutable model. Commands, agents and the UI read that model. None of them parse
 | `check` | declared proof with a spec and a freshness rule |
 | `actor` | a profile: prompt, recipe, methods, budgets, skills |
 | `policy` | the charter: gates, decision rights, budgets |
+| `loop` | a task set executed under one compiled recipe |
 
-**8 relations**
+**9 relations**
 
 `part_of`, `depends_on`, `verifies`, `about`, `because_of`, `supersedes`,
-`resolves`, `owned_by`.
+`resolves`, `owned_by`, `runs_in` (`item → loop`).
 
 **5 categories**
 
@@ -138,6 +139,22 @@ are the explicit escapes. Neither bypasses a gate, a claim or actor permissions.
 
 Workflow completion counts declared `done`-category states. Execution progress
 comes from execution records only and is never merged with workflow completion.
+
+### Loops, recipes and steps (pack version 3)
+
+An `operating` version 3 block inside a pack version 3 may add a `recipes`
+catalog: a named, ordered step list compiled with the pack. A loop preset
+(`primitive: loop`) is an execution overlay, never a container; the `runs_in`
+relation attaches tasks to it. Step kinds are fixed: `plan`, `test_plan`,
+`work`, `review`, `human`, `gate`. Exactly one `work` step; `plan` and
+`test_plan` come before it, and `review` after it.
+
+A task in a live loop may record only the current step's evidence, and a
+done-category move waits until every step is met. The **start gate** refuses a
+task's first active move, and a create that lands active, unless the task runs
+in exactly one live loop (`loop_required`). Only the master or the human runs
+`loop new|start|advance|done|drop`; a loop pack also requires `runs_in` in the
+`can.link` of every assigning role.
 
 ## Roles, seats and sessions
 
@@ -281,6 +298,19 @@ Code:     Brief → Work/commit → Candidate → Result --commit → Verify →
 
 The old `loop brief`, `loop candidate`, `loop result`, `loop review`,
 `loop report` and `loop execution` names still resolve to the `work` tools.
+
+A pack v3 adds a modeled **loop** beside the record loop: the master or the
+human creates it from a recipe, adds the task set, starts it, and advances it
+only when every task carries the current step's evidence. Workers see only the
+current step. `rail task` names the step, the evidence it needs and the exact
+next command; `rail task start` passes the start gate; `rail task submit`
+records the `work` step and refuses `brief_required` until the brief exists;
+`rail task review` records only the `review` step. `rail today` adds the live
+loop, recipe and step to each assigned task. `rail read loops` is the loop-first
+lane view, `rail read map` overlays each task's loop and step, and a `canvas`
+screen draws the same tree with step chips and assignees. Handoffs remain
+durable documents; live messages, sub-agents, models and worktrees stay in the
+harness, and the rail models no chat bus.
 
 Effort is what the tool reported on `candidate` or in a result's leading `---`
 block, never a live measurement. Unknown counters stay apart from known sums,

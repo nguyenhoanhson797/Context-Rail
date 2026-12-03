@@ -354,7 +354,7 @@
     <div class="stats">
       <div class="stat"><b>1</b><span>source of truth: the store</span></div>
       <div class="stat"><b>3</b><span>surfaces: CLI, MCP, web UI</span></div>
-      <div class="stat"><b>6</b><span>primitives, never renamed</span></div>
+      <div class="stat"><b>7</b><span>primitives, never renamed</span></div>
       <div class="stat"><b>4</b><span>speed budgets in CI</span></div>
     </div>
 
@@ -488,7 +488,7 @@
     <span class="eyebrow">03 · Data model</span>
     <h2>Behavior comes from structure, not from names</h2>
     <p class="lede">
-      Six primitives, eight relation names and five lifecycle categories. The
+      Seven primitives, nine relation names and five lifecycle categories. The
       engine never reads a status name or a tag; packs map their own words onto
       these fixed categories.
     </p>
@@ -557,10 +557,12 @@
           <span class="pill">check</span>
           <span class="pill">actor</span>
           <span class="pill">policy</span>
+          <span class="pill">loop</span>
         </p>
         <p class="small" style="margin-top: 10px;">
           Item = something that can be done. Note = knowledge. Record = an immutable fact.
           Check = a provable condition. Actor = who acts. Policy = what is allowed.
+          Loop = a task set executed under one recipe.
         </p>
       </div>
       <div class="card">
@@ -568,7 +570,7 @@
         <p class="small">
           <code>part_of</code> <code>depends_on</code> <code>verifies</code>
           <code>about</code> <code>because_of</code> <code>supersedes</code>
-          <code>resolves</code> <code>owned_by</code>
+          <code>resolves</code> <code>owned_by</code> <code>runs_in</code>
         </p>
         <p class="small" style="margin-top: 10px;">
           Fixed names. A pack can add presets and tags, never new engine relations.

@@ -25,9 +25,9 @@ def test_cli_help_and_mcp_schemas_expose_result_and_review_contract_flags(
 ) -> None:
     store = init_store(tmp_path / "proj", pack="basic")
 
-    loop_help = run_cli(tmp_path, "loop", "--help")
-    assert loop_help.returncode == 0, loop_help.stderr
-    assert "result" in loop_help.stdout
+    work_help = run_cli(tmp_path, "work", "--help")
+    assert work_help.returncode == 0, work_help.stderr
+    assert "result" in work_help.stdout
 
     result_help = run_cli(tmp_path, "loop", "result", "--help")
     assert result_help.returncode == 0, result_help.stderr

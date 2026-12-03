@@ -1,17 +1,18 @@
-# The six building blocks
+# The seven building blocks
 
-Every Context Rail project, whatever its shape, is built from the same six
+Every Context Rail project, whatever its shape, is built from the same seven
 primitives. This page is the visual model: how the blocks relate, how a
 project runs through them, and two worked examples. For the engineering
 guarantees behind them, see [How Context Rail works](how-it-works.md).
 
-## Build any project from six building blocks
+## Build any project from seven building blocks
 
-Every Context Rail project, whatever its shape, is built from the same six
+Every Context Rail project, whatever its shape, is built from the same seven
 building blocks. The engine knows only these; a template gives them the names
 your team already uses. Each section below shows two pictures: how the blocks
 relate, and how a project runs through them. Colors are the same everywhere:
-yellow policy, blue item, green check, gray record, pink note, purple actor.
+yellow policy, blue item, green check, gray record, pink note, purple actor;
+a loop is an execution overlay over items.
 
 ### How the blocks relate
 
@@ -60,6 +61,12 @@ its finished status until its **checks** pass and a review **record** approves
 it. An unfinished `depends_on` blocks the item, and `part_of` builds the tree
 that decides focus and progress. **Notes** give agents their context, and
 **records** keep the history.
+
+The seventh primitive, **loop**, is an execution overlay: a set of items under
+one recipe. `runs_in` attaches the items; it never moves them in the tree. A
+v3 pack compiles the recipe into ordered steps (`plan`, `test_plan`, `work`,
+`review`, `human`, `gate`), and only the loop's current step accepts evidence.
+The master or the human runs the loop lifecycle; the items stay ordinary work.
 
 ### How a project runs
 

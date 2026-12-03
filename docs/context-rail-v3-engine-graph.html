@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light">
 <link rel="icon" href="data:,">
 <title>Context Rail v3 — engine graph</title>
-<meta name="description" content="A visual map of the Context Rail v3 engine: six primitives, eight relations, the one write path, the lifecycle categories and the full agent loop.">
+<meta name="description" content="A visual map of the Context Rail v3 engine: seven primitives, nine relations, the one write path, the lifecycle categories and the full agent loop.">
 <style>
   :root {
     --paper: #f6f4ee;
@@ -304,6 +304,7 @@
   .node--check2 rect { fill: #eff6ff; stroke: #93c5fd; }
   .node--record2 rect { fill: #fff7ed; stroke: #fdba74; }
   .node--note2 rect { fill: #e6f7f3; stroke: #6ee7b7; }
+  .node--loop2 rect { fill: #e0f7fa; stroke: #67e8f9; }
   .table-wrap { overflow-x: auto; margin-top: 16px; border-radius: 16px; }
   table { width: 100%; border-collapse: collapse; background: var(--card); font-size: 13.5px; }
   th {
@@ -324,6 +325,7 @@
   .p-actor { background: var(--violet); }
   .p-note { background: var(--teal); }
   .p-policy { background: var(--red); }
+  .p-loop { background: #0e7490; }
   .p-any { background: var(--faint); }
 
   /* ── lifecycle ──────────────────────────────────────────── */
@@ -600,13 +602,13 @@
     <p class="eyebrow">Context Rail v3 · engine map</p>
     <h1>The engine,<br><em>end to end.</em></h1>
     <p class="lede">
-      Six fixed primitives, eight named relations, one atomic write path, and the loop that turns
+      Seven fixed primitives, nine named relations, one atomic write path, and the loop that turns
       a goal into recorded, verified work. Hover the graphs, follow the arrows, and see the rules the
       code actually enforces.
     </p>
     <div class="stats" aria-label="Engine counts">
-      <div class="stat"><b>6</b><span>fixed primitives</span></div>
-      <div class="stat"><b>8</b><span>named relations</span></div>
+      <div class="stat"><b>7</b><span>fixed primitives</span></div>
+      <div class="stat"><b>9</b><span>named relations</span></div>
       <div class="stat"><b>5</b><span>status categories</span></div>
       <div class="stat"><b>8</b><span>check modes</span></div>
       <div class="stat"><b>60</b><span>tools · one table</span></div>
@@ -742,7 +744,7 @@
               <!-- handlers -->
               <g class="node node--handlers" data-node="handlers" tabindex="0" role="button" aria-label="Tool table and handlers">
                 <rect x="130" y="252" width="860" height="74" rx="16"/>
-                <text class="n-title" x="560" y="279" text-anchor="middle">One tool table · 81 tools</text>
+                <text class="n-title" x="560" y="279" text-anchor="middle">One tool table · 90 tools</text>
                 <text class="n-sub" x="560" y="299" text-anchor="middle">read · change · gate · loop · operate</text>
                 <text class="n-small" x="560" y="317" text-anchor="middle">CLI, MCP and UI are all generated from the same tuple</text>
               </g>
@@ -806,7 +808,7 @@
               <li>Dashed arrows are pure rules, recorded facts or reads.</li>
               <li>The write pipeline is the only path that changes files.</li>
             </ul>
-            <p class="meta">81 tools · 1 gateway · 1 write path</p>
+            <p class="meta">90 tools · 1 gateway · 1 write path</p>
           </div>
           <button id="engine-reset" class="detail-reset" type="button">Show all nodes</button>
         </aside>
@@ -835,7 +837,7 @@
       <div class="section-head">
         <div>
           <p class="kicker">02 · vocabulary</p>
-          <h2>Six primitives. Nothing else.</h2>
+          <h2>Seven primitives. Nothing else.</h2>
         </div>
         <p class="section-lede">
           A primitive is a shape the engine understands. Presets such as <code>goal</code>,
@@ -892,6 +894,14 @@
           <div class="chips"><span>charter</span><span>gates</span><span>rights</span><span>budgets</span></div>
           <p class="effect"><b>Affects the project by:</b> bounding every decision. Protected files are approved by hash; no proof is recorded before approval.</p>
         </article>
+
+        <article class="primitive" style="--accent:#0e7490;--accent-soft:#e0f7fa">
+          <span class="num">07 · primitive</span>
+          <h3>Loop</h3>
+          <p class="what">A set of tasks executed under one compiled recipe. The task keeps its tree position; <code>runs_in</code> adds the execution overlay.</p>
+          <div class="chips"><span>loop</span><span>recipe</span><span>plan</span><span>test_plan</span><span>work</span><span>review</span><span>human</span><span>gate</span></div>
+          <p class="effect"><b>Affects the project by:</b> gating step evidence and the start of every executable leaf. Only the master or the human runs the lifecycle.</p>
+        </article>
       </div>
 
       <div class="influence card" aria-label="Primitive work cycle">
@@ -907,7 +917,7 @@
         <div class="infl-arrow" aria-hidden="true">→</div>
         <div class="infl"><b>Note</b><span>informs the next decision</span></div>
       </div>
-      <p class="note"><b>Read this as a working cycle, not a hierarchy.</b> A skeleton store has only <code>rail.yaml</code>; a full project uses all six primitives.</p>
+      <p class="note"><b>Read this as a working cycle, not a hierarchy.</b> A skeleton store has only <code>rail.yaml</code>; a full project uses all seven primitives. A loop does not move an item in the tree: <code>runs_in</code> groups the item set for one recipe.</p>
     </div>
   </section>
 
@@ -917,18 +927,18 @@
       <div class="section-head">
         <div>
           <p class="kicker">03 · wiring</p>
-          <h2>Eight relations connect everything.</h2>
+          <h2>Nine relations connect everything.</h2>
         </div>
         <p class="section-lede">
-          Direction matters: a Check verifies an Item; an Item does not verify a Check. These eight
+          Direction matters: a Check verifies an Item; an Item does not verify a Check. These nine
           names are the whole relation vocabulary. Hover a row to trace the matching edge.
         </p>
       </div>
 
       <div class="card rel-graph">
         <svg id="relation-graph" viewBox="0 0 1120 620" role="img" aria-labelledby="rel-graph-title rel-graph-desc">
-          <title id="rel-graph-title">The six primitives and their relations</title>
-          <desc id="rel-graph-desc">Checks verify Items; Records and Notes point at Items with about; Items resolve and are because_of Records; Items are owned_by Actors; Items form part_of and depends_on graphs; Records supersede Records; the charter Policy constrains Actors and Items.</desc>
+          <title id="rel-graph-title">The seven primitives and their relations</title>
+          <desc id="rel-graph-desc">Checks verify Items; Records and Notes point at Items with about; Items resolve and are because_of Records; Items are owned_by Actors; Items run in Loops with runs_in; Items form part_of and depends_on graphs; Records supersede Records; the charter Policy constrains Actors and Items.</desc>
           <defs>
             <marker id="arrowRel" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto" markerUnits="strokeWidth">
               <path d="M0 0 L10 4 L0 8 z" fill="#64748b"/>
@@ -940,6 +950,9 @@
 
           <path class="rel-edge" data-rel-edge="owned_by" d="M390 270 C340 270 320 230 280 215"/>
           <text class="rel-label" data-rel-edge="owned_by" x="332" y="235" text-anchor="middle">owned_by</text>
+
+          <path class="rel-edge" data-rel-edge="runs_in" d="M730 300 C780 300 800 325 850 330"/>
+          <text class="rel-label" data-rel-edge="runs_in" x="790" y="318" text-anchor="middle">runs_in</text>
 
           <path class="rel-edge" data-rel-edge="verifies" d="M850 200 C800 200 780 235 730 265"/>
           <text class="rel-label" data-rel-edge="verifies" x="793" y="222" text-anchor="middle">verifies</text>
@@ -989,6 +1002,12 @@
             <text class="n-sub" x="560" y="292" text-anchor="middle">work with a lifecycle</text>
             <text class="n-small" x="560" y="312" text-anchor="middle">goal · scope · task · sprint · fix</text>
             <text class="n-small" x="560" y="330" text-anchor="middle">the only executable primitive</text>
+          </g>
+          <g class="node node--loop2" data-rel-node="loop" aria-label="Loop primitive">
+            <rect x="850" y="290" width="230" height="80" rx="15"/>
+            <text class="n-title" x="965" y="322" text-anchor="middle">Loop</text>
+            <text class="n-sub" x="965" y="342" text-anchor="middle">recipe · current step</text>
+            <text class="n-small" x="965" y="360" text-anchor="middle">plan · work · review · gate</text>
           </g>
           <g class="node node--check2" data-rel-node="check" aria-label="Check primitive">
             <rect x="850" y="150" width="230" height="80" rx="15"/>
@@ -1053,6 +1072,11 @@
               <td class="rel-name">owned_by</td>
               <td><span class="dir"><i class="pdot p-any"></i>any → <i class="pdot p-actor"></i>Actor</span></td>
               <td>Ownership. The Actor's profile decides allowed methods, context recipe and budget.</td>
+            </tr>
+            <tr data-rel-row="runs_in">
+              <td class="rel-name">runs_in</td>
+              <td><span class="dir"><i class="pdot p-item"></i>Item → <i class="pdot p-loop"></i>Loop</span></td>
+              <td>Execution overlay. The task joins exactly one live loop; the loop's recipe gates the step evidence.</td>
             </tr>
           </tbody>
         </table>
@@ -1521,14 +1545,14 @@ rail gate</code></pre>
         </div>
         <p class="section-lede">
           The store is a normal folder in git. The index and control files live outside the repository
-          tree. Every command in the table below is generated from the same 81-tool tuple.
+          tree. Every command in the table below is generated from the same 90-tool tuple.
         </p>
       </div>
 
       <div class="reference-grid">
         <div class="card tree-card">
           <pre class="tree"><code><span class="k">context-rail/</span>              <span class="c"># default root, committed</span>
-├─ <span class="t">rail.yaml</span>               <span class="c"># schema 3 · pack · placement</span>
+├─ <span class="t">rail.yaml</span>               <span class="c"># schema 5 · pack · placement</span>
 ├─ <span class="t">charter.md</span>              <span class="c"># policy: gates · rights · budgets</span>
 ├─ <span class="t">project/</span>                <span class="c"># goal · vision · scope · wont</span>
 ├─ <span class="t">items/&lt;preset&gt;/</span>         <span class="c"># Item Markdown</span>
@@ -1551,14 +1575,16 @@ rail gate</code></pre>
 
       <div class="command-grid">
         <div class="family">Change</div><div class="tools"><code>add</code> · <code>update</code> · <code>link</code> · <code>move</code> · <code>rename</code> · <code>repath</code> · <code>check declare</code> · <code>check run</code></div>
-        <div class="family">Read</div><div class="tools"><code>read find</code> · <code>read show</code> · <code>read status</code> · <code>read map</code> · <code>overview</code> · <code>read digest</code> · <code>read ledger</code> · <code>types</code> · <code>next</code> · <code>model</code> · <code>explain</code> · <code>why</code> · <code>check list</code> · <code>ops measure versions</code> · <code>ops measure fix</code> · <code>ops measure usage</code> · <code>ops pack list</code> · <code>ops pack show</code> · <code>ops pack validate</code></div>
-        <div class="family">Gate</div><div class="tools"><code>approve</code> · <code>ops pack use</code> · <code>ops migrate</code> · <code>ops upgrade</code> <span class="mono">(human only)</span></div>
-        <div class="family">Loop</div><div class="tools"><code>brief</code> · <code>result</code> · <code>candidate</code> · <code>review</code> · <code>report</code> · <code>triage</code> · <code>execution record</code></div>
+        <div class="family">Read</div><div class="tools"><code>read find</code> · <code>read show</code> · <code>read status</code> · <code>read map</code> · <code>read loops</code> · <code>overview</code> · <code>read digest</code> · <code>read ledger</code> · <code>types</code> · <code>next</code> · <code>model</code> · <code>explain</code> · <code>why</code> · <code>check list</code> · <code>ops measure versions</code> · <code>ops measure fix</code> · <code>ops measure usage</code> · <code>ops pack list</code> · <code>ops pack show</code> · <code>ops pack validate</code></div>
+        <div class="family">Gate</div><div class="tools"><code>approve</code> · <code>consent</code> · <code>ops pack use</code> · <code>ops migrate</code> · <code>ops upgrade</code> <span class="mono">(human only)</span></div>
+        <div class="family">Work</div><div class="tools"><code>brief</code> · <code>result</code> · <code>candidate</code> · <code>review</code> · <code>report</code> · <code>triage</code> · <code>execution record</code></div>
+        <div class="family">Loop</div><div class="tools"><code>loop new</code> · <code>loop start</code> · <code>loop advance</code> · <code>loop done</code> · <code>loop drop</code> · <code>loop add</code> · <code>loop remove</code> · <code>loop show</code> <span class="mono">(master or human)</span></div>
+        <div class="family">Bot day</div><div class="tools"><code>today</code> · <code>task</code> · <code>task start</code> · <code>task submit</code> · <code>task review</code> · <code>task block</code> · <code>task note</code> · <code>task brief</code> · <code>task assign</code> · <code>task handoff</code></div>
         <div class="family">Operate</div><div class="tools"><code>init</code> · <code>gate</code> · <code>do</code> · <code>ops doctor</code> · <code>ops repair</code> · <code>ops reindex</code> · <code>ops sync</code> · <code>ops adapters render</code> · <code>ops rollback</code> · <code>ops pack create</code> · <code>ops codegraph setup</code> · <code>serve mcp</code> · <code>serve ui</code> · <code>serve daemon</code></div>
         <div class="family">Agent</div><div class="tools"><code>agent enable</code> · <code>agent show</code> · <code>agent disable</code></div>
         <div class="family">Seat</div><div class="tools"><code>seat grant</code> · <code>seat list</code> · <code>seat show</code> · <code>seat open</code> · <code>seat close</code> · <code>seat revoke</code></div>
       </div>
-      <p class="note"><b>81 tools, one table.</b> The CLI, MCP server and UI cannot drift from each other because they are generated from <code>src/context_rail/gateway/tools.py</code>.</p>
+      <p class="note"><b>90 tools, one table.</b> The CLI, MCP server and UI cannot drift from each other because they are generated from <code>src/context_rail/gateway/tools.py</code>.</p>
     </div>
   </section>
 
@@ -1637,7 +1663,7 @@ rail gate</code></pre>
       },
       handlers: {
         kind: "tool table",
-        title: "81 tools, one table",
+        title: "90 tools, one table",
         blurb: "Every command is a Tool entry: name, summary, permission, decision class, parameters and a lazily imported handler.",
         points: ["Families: read, change, gate, loop, seat and operate.", "Human-only: ops migrate, ops upgrade, ops pack use. Approve records its signer; a named lead may sign when the charter allows it.", "Execution: verify, candidate and review; brief is a read.", "The CLI, MCP server and UI all read this tuple."],
         meta: "gateway/tools.py"

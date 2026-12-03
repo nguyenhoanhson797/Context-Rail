@@ -29,11 +29,12 @@ CLI / MCP / UI
   files (truth)             SQLite index (cache)      Checks (cmd checks, git reads)
 ```
 
-Fixed vocabulary: **6 primitives** (`item`, `note`, `record`, `check`,
-`actor`, `policy`), **8 relations** (`part_of`, `depends_on`, `verifies`,
-`about`, `because_of`, `supersedes`, `resolves`, `owned_by`), **5 categories**
-(`not_started`, `active`, `blocked`, `done`, `dropped`). Packs translate their
-own words into these; the engine never reads a status name or a tag.
+Fixed vocabulary: **7 primitives** (`item`, `note`, `record`, `check`,
+`actor`, `policy`, `loop`), **9 relations** (`part_of`, `depends_on`,
+`verifies`, `about`, `because_of`, `supersedes`, `resolves`, `owned_by`,
+`runs_in`), **5 categories** (`not_started`, `active`, `blocked`, `done`,
+`dropped`). Packs translate their own words into these; the engine never reads a
+status name or a tag.
 
 ## 60-second start (verified)
 
@@ -175,6 +176,44 @@ chat bus.
 - A pack without roles is compat mode: the name-based `--actor` behaviour is
   unchanged and the bot commands refuse with the `ops pack use` hint.
 
+## Execute loops
+
+A pack v3 may declare loop presets and a recipe catalog. A loop groups a set of
+tasks under one recipe: the task keeps its place in the project tree and the
+loop is an execution overlay (`runs_in`). Only the master or the human runs the
+lifecycle:
+
+```powershell
+rail loop new <preset> "<title>" --recipe <name>
+rail loop add <loop> <task>              # and loop remove while draft
+rail loop start <loop>                   # first step becomes current
+rail loop advance <loop>                 # only when every task met the step
+rail loop done <loop>                    # only when every step is met
+rail loop drop <loop>                    # draft, or blocked first
+rail loop show <loop>
+rail read loops [<loop>]                 # every live loop as one lane
+```
+
+- A recipe is an ordered plan of fixed step kinds: `plan`, `test_plan`, `work`,
+  `review`, `human`, `gate`. The loop stores its current step; `loop advance`
+  refuses until every member task carries that step's evidence.
+- **Start gate:** every executable leaf of a v3 pack starts only inside exactly
+  one live loop, so `rail task start` needs `loop add` and `loop start` first.
+- **Step gate:** `task submit` records the `work` evidence (and refuses until
+  the master or human wrote the task brief), `task review` only the `review`
+  evidence; a `test_plan` step pins the checks to run, and a `human` step needs
+  `rail consent` naming the loop and the declared step.
+- `rail read map` marks each task with `loop <name> · step n/total · assignee`
+  and rolls each loop up; `rail read loops` is the loop-first read with recipe,
+  current step, owner, per-task evidence and blockers. A `canvas` screen draws
+  the same tree with step chips and assignees.
+- `rail today` adds each assigned task's live loop, current step and state;
+  `rail task` returns the current step and the evidence it still needs. Neither
+  repeats identity, brief or memory.
+- The old `rail loop ...` group's brief, result, candidate, review, report,
+  triage and execution spellings still mean the `work` verbs; only `loop
+  new|start|advance|done|drop|add|remove|show` is the lifecycle.
+
 ## Onboarding a project — what each step generates
 
 | Step | Command | Writes |
@@ -274,14 +313,15 @@ delegation allow. Measurement never applies or rolls back a change by itself:
 put the evidence in `rail work report` (the old `rail loop report` spelling
 still works) and let the human decide.
 
-## Five command families
+## Command families
 
 | Family | Commands |
 |---|---|
-| Read | `overview`, `read status\|map\|digest\|find\|show\|ledger` |
+| Read | `overview`, `read status\|map\|loops\|digest\|find\|show\|ledger` |
 | Change | `change add\|update\|link\|move\|rename\|repath`, `check declare\|run`, `work report\|triage\|execution` |
 | Gate | `approve`, `consent`, `ops pack use`, `gate` (typed phrase: `APPROVE <target>`, `USE PACK <name>`) |
 | Work | `work brief\|result\|candidate\|review\|report\|triage\|execution` (old `loop ...` still resolves) |
+| Loop | `loop new\|start\|advance\|done\|drop\|add\|remove\|show` (master or human only) |
 | Bot | `bot list\|grant\|revoke\|open\|close\|show\|enable\|disable\|render\|whoami`, `bot journal`, `bot handoff`, `today`, `task ...` |
 | Operate | `ops doctor\|reindex\|migrate\|rollback`, `ops pack`, `ops sync`, `ops adapters`, `ops measure`, `serve mcp\|ui\|daemon` |
 

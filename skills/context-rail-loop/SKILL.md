@@ -37,6 +37,8 @@ refuses.
 ```powershell
 rail overview                                   # bounded starting page
 rail read map [<item>]                          # where this item sits in the whole picture
+rail read loops [<loop>]                        # every live loop as one lane
+rail task [<item>]                              # the current loop step and its evidence
 
 rail work brief <item> [--role implementer|reviewer] [--commit <sha>] [--max-chars N]
 rail work result <item> --body-file <md> [--commit <sha>] [--outcome completed|partial|blocked|failed]
@@ -95,6 +97,40 @@ Record proportionately:
   the presets it can close (the portfolio lead's: `component, slice, release,
   task, bug, fix`), so a question cannot be closed by that lead.
 - `work result` is the report step; `work report` is optional findings for triage.
+
+## Modeled loops and the task step
+
+A pack v3 adds a modeled run beside the record loop. A **loop** groups a task
+set under one compiled recipe; membership is `runs_in`, and the tasks keep
+their place in the project tree. The master or the human runs the lifecycle:
+
+```powershell
+rail loop new <preset> "<title>" --recipe <name>
+rail loop add <loop> <task>              # draft only
+rail loop start <loop>
+rail loop advance <loop>                 # every task carries the current step
+rail loop done <loop>
+rail loop drop <loop>
+rail read loops
+```
+
+A recipe is an ordered list of fixed step kinds: `plan`, `test_plan`, `work`,
+`review`, `human`, `gate`. Two gates follow from it:
+
+- **Start gate:** an executable leaf of a v3 pack starts only inside exactly one
+  live loop. `rail task start` refuses `loop_required` until `loop add` and
+  `loop start`; a create that lands active already names `--rel runs_in=<loop>`.
+- **Step gate:** the task records only the current step's evidence. `task
+  submit` writes the `work` step and refuses `brief_required` without a brief;
+  `task review` writes `review`; a `human` step needs `rail consent` naming the
+  loop and the declared step.
+
+Never create, start, advance or close a loop as a task session; ask the master
+or the human. `rail task` names the current step, the evidence it still needs
+and the exact next command. `rail read map` overlays each task's loop and step,
+`rail read loops` is the lane view, and a `canvas` screen draws the same tree.
+`rail today` adds the live loop, recipe and step to each assigned task. Handoffs
+stay durable documents: live messages and sub-agents belong to your harness.
 
 ## How one item goes
 

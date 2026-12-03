@@ -50,7 +50,7 @@ def test_readme_is_a_product_page_that_links_the_deep_docs() -> None:
 def test_building_blocks_page_shows_the_primitives_graph_and_two_projects() -> None:
     text = _read("docs/building-blocks.md")
 
-    assert "## Build any project from six building blocks" in text
+    assert "## Build any project from seven building blocks" in text
     assert text.count("```mermaid") == 6
     assert "### How a project runs" in text
     for phrase in (
@@ -60,11 +60,13 @@ def test_building_blocks_page_shows_the_primitives_graph_and_two_projects() -> N
         "check",
         "record",
         "note",
+        "loop",
         "part_of",
         "depends_on",
         "verifies",
         "owned_by",
         "about",
+        "runs_in",
         "scene",
         "shot",
         "render",

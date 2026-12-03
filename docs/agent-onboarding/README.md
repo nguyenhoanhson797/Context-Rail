@@ -17,7 +17,7 @@ CLI, Codex, OpenCode, Windsurf, a custom MCP client, or plain shell.
 | `AGENTS.template.md` | Copy it into a project root as `AGENTS.md` (or merge its sections). Any harness that reads `AGENTS.md` gets the safe protocol. |
 | `../../skills/context-rail-onboarding/SKILL.md` | Install as a skill. Skill-aware harnesses discover it and load it on first contact. |
 | `references/harnesses.md` | Per-harness instruction files, MCP wiring and actor choice. |
-| `references/capabilities.md` | The full power map: primitives, packs, workflows, operating model, checks, loop, transports. |
+| `references/capabilities.md` | The full power map: primitives, packs, workflows, operating model, checks, loops, tasks, transports. |
 | `references/commands.md` | CLI aliases, canonical MCP tool names, flags and the JSON envelope. |
 | `references/playbooks.md` | Zero-to-work recipes by project shape. |
 | `references/refusals.md` | Every common refusal and its exact fix. |

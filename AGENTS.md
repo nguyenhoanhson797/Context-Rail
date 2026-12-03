@@ -69,9 +69,11 @@ repository.
 ## Engine rules (from the design; do not break them)
 
 - The engine never launches an agent and never runs git writes for agent work.
-  Agents reach it through `rail work brief|candidate|result|review|report`;
-  the old `rail loop ...` spellings still resolve. No engine code names a
-  coding tool, a model or a runner.
+  Agents reach it through `rail work brief|candidate|result|review|report` and
+  `rail task ...`; the old `rail loop ...` spellings still resolve. Only the
+  master or the human runs the loop lifecycle (`rail loop
+  new|start|advance|done|drop`); no engine code names a coding tool, a model or a
+  runner.
 - Files are the truth. The SQLite index is a rebuildable cache under the
   worktree's git dir (or `<store>/.rail-local/` outside git), never in the repo
   tree.
@@ -89,25 +91,35 @@ repository.
 - Fail closed: an unknown manifest schema, pack version, key or policy field is
   refused, never guessed.
 - Primitive, relation and category names are fixed (see the plan's Global
-  Constraints). The four bot-document presets (`bot-profile`, `bot-brief`,
-  `bot-handoff`, `bot-memory`) are fixed engine vocabulary too: a pack may
-  template and map them, never rename them. Engine logic never branches on tag
-  names.
+  Constraints): seven primitives (`item`, `note`, `record`, `check`, `actor`,
+  `policy`, `loop`) and nine relations (`part_of`, `depends_on`, `verifies`,
+  `about`, `because_of`, `supersedes`, `resolves`, `owned_by`, `runs_in`). The
+  four bot-document presets (`bot-profile`, `bot-brief`, `bot-handoff`,
+  `bot-memory`) are fixed engine vocabulary too: a pack may template and map
+  them, never rename them. Engine logic never branches on tag names.
 - Paths are derived: `rail.yaml` plus the work graph decides where a document or
   record lives. No caller supplies a path, a parent folder or a final title, and
   nothing but the resolver renders one.
 - A pack is one project type with many named workflows; `statuses` is pack-wide
   and a preset selects exactly one workflow. Transitions and execution flags are
-  read through the workflow, never the pack.
+  read through the workflow, never the pack. A pack v3 also names a recipe
+  catalog; a loop is the only interpreter boundary between a task set and its
+  recipe.
 - Pack version 2 may declare `operating`: unit, hierarchy, focus, queue, progress
-  and execution relevance. It is semantic and approved; version 1 packs load
-  with the neutral model and may not declare it.
+  and execution relevance. Pack version 3 may declare `operating` version 3,
+  which also names loop workflows and the recipe catalog. It is semantic and
+  approved; version 1 packs load with the neutral model and may not declare it.
+- A live loop gates execution: an executable leaf starts only inside exactly one
+  live loop, and candidate, result and review evidence must match the loop's
+  current step. The engine resolves the step through the compiled recipe, never
+  by parsing a recipe or branching on its name.
 - `surface.yaml` is presentation only and is not part of the approval. It cannot
   introduce a preset, workflow, status or action. Screens may pin one `preset`
   (or `presets`) and a `group_by` on the declared kinds (`summary`, `board`,
   `plan`, `timeline`, `workflow`, `execution`, `explorer`, `queue`, `catalog`,
-  `records`, `pack`); all are checked against the pack, and an unknown kind,
-  reference or field is refused. A label or card change changes
+  `records`, `pack`, `canvas`); all are checked against the pack, and an unknown
+  kind, reference or field is refused. A `canvas` screen needs a pack that
+  declares a loop preset. A label or card change changes
   the presentation digest; an operating, transition, preset or placement change
   changes the semantic digest and needs reapproval.
 - The compiler is the only interpreter. Commands, agents and the UI read the
