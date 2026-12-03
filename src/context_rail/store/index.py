@@ -63,6 +63,7 @@ from context_rail.store.doc import (
 )
 from context_rail.store.location import index_path, local_dir
 from context_rail.store.lock import file_lock
+from context_rail.store.placement import is_rendered_artifact
 
 __all__ = [
     "INDEX_SCHEMA",
@@ -776,13 +777,19 @@ class Index:
                     if not entry.is_file():
                         continue
                 elif entry.is_dir():
-                    if entry.name.startswith(".") or entry.name in _UNCOUNTED_DIRS:
+                    if (
+                        entry.name.startswith(".")
+                        or entry.name in _UNCOUNTED_DIRS
+                        or is_rendered_artifact(rel)
+                    ):
                         continue
                     stack.append((Path(entry.path), rel + "/"))
                     continue
                 elif not entry.is_file():
                     continue
                 if entry.name in _UNCOUNTED_NAMES or entry.name.lower().endswith(".tmp"):
+                    continue
+                if is_rendered_artifact(rel):
                     continue
                 if not entry.name.lower().endswith(_DOC_SUFFIXES):
                     skipped += 1
@@ -1655,6 +1662,8 @@ def _ensure_seek_indexes(conn: sqlite3.Connection) -> None:
 def _is_indexable_rel(rel: str) -> bool:
     parts = rel.split("/")
     if any(part.startswith(".") or part in _UNCOUNTED_DIRS for part in parts[:-1]):
+        return False
+    if is_rendered_artifact(rel):
         return False
     name = parts[-1]
     if name in _UNCOUNTED_NAMES or name.lower().endswith(".tmp"):

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import copy
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, NoReturn
@@ -28,11 +28,12 @@ from context_rail.model.placement import (
     parse_template,
     preset_tokens,
     render_simple,
+    safe_placement_template,
     safe_relative_path,
     safe_segment,
     tokens_used,
 )
-from context_rail.model.primitives import PRIMITIVES, SCHEMA_VERSION
+from context_rail.model.primitives import PRIMITIVES, SCHEMA_VERSION, SUPPORTED_SCHEMAS
 
 __all__ = [
     "DEFAULT_MANIFEST",
@@ -47,7 +48,7 @@ __all__ = [
     "render_path",
 ]
 
-MANIFEST_KEYS = ("schema", "pack", "placement", "presets", "code_graph")
+MANIFEST_KEYS = ("schema", "pack", "placement", "presets", "code_graph", "bot", "task")
 
 #: The token names a placement pattern may use. The parser is the source of
 #: truth; this tuple stays for callers that only need the simple names.
@@ -67,6 +68,7 @@ TOKENS = (
     "nearest",
     "root",
     "field",
+    "bot",
 )
 
 _PRESET_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
@@ -86,6 +88,8 @@ class Manifest:
     placement: dict[str, str]
     preset_placement: dict[str, str]
     code_graph: str | None = None
+    bot_placement: dict[str, str] = field(default_factory=dict)
+    task_placement: dict[str, str] = field(default_factory=dict)
 
 
 DEFAULT_MANIFEST: dict[str, Any] = {
@@ -214,10 +218,12 @@ def _manifest(data: dict[str, Any]) -> Manifest:
         _refuse("manifest schema must be an integer")
     # Checked before the mandatory fields so an old schema reads as an old
     # schema, not as a file missing half its keys.
-    if schema != SCHEMA_VERSION:
+    if schema not in SUPPORTED_SCHEMAS:
         raise ModelError(
             "SCHEMA_UNSUPPORTED",
-            f"manifest schema {schema} is not supported; expected {SCHEMA_VERSION}",
+            "manifest schema "
+            + f"{schema} is not supported; expected one of: "
+            + ", ".join(str(known) for known in SUPPORTED_SCHEMAS),
         )
 
     unknown = sorted(set(data) - set(MANIFEST_KEYS))
@@ -265,12 +271,20 @@ def _manifest(data: dict[str, Any]) -> Manifest:
             {"field": "code_graph"},
         )
 
+    for key in _SCOPED_KEYS:
+        if key in data and schema < 4:
+            _refuse(f"a schema {schema} manifest may not declare {key}")
+    bot_placement = _scoped_map(data.get("bot"), "bot")
+    task_placement = _scoped_map(data.get("task"), "task")
+
     manifest = Manifest(
         schema=schema,
         pack=pack,
         placement=dict(placement),
         preset_placement=dict(preset_placement),
         code_graph=code_graph,
+        bot_placement=dict(bot_placement),
+        task_placement=dict(task_placement),
     )
     return manifest
 
@@ -285,6 +299,19 @@ def _check_against_pack(manifest: Manifest, store: Path) -> None:
     )
     if undeclared:
         _refuse("preset placement for undeclared preset(s): " + ", ".join(undeclared))
+
+    for key, scoped in (
+        ("bot", manifest.bot_placement),
+        ("task", manifest.task_placement),
+    ):
+        undeclared = sorted(name for name in scoped if name not in pack.presets)
+        if undeclared:
+            _refuse(
+                f"{key} placement for undeclared preset(s): " + ", ".join(undeclared)
+            )
+        for name in scoped:
+            if pack.presets[name].primitive == "record":
+                _refuse(f"{key}.{name} may not place a record")
 
     if "event" in manifest.preset_placement:
         _check_context_free(manifest.preset_placement["event"], "presets.event")
@@ -397,6 +424,54 @@ def _check_preset_key(key: str, where: str) -> bool:
     if not _PRESET_NAME.fullmatch(key):
         _refuse(f"{where} is not a safe preset name")
     return False
+
+
+#: Scoped placement maps, and the root every one of their patterns must keep.
+_SCOPED_ROOTS = {
+    "bot": "bots/{bot}/",
+    "task": "tasks/{about.slug}/",
+}
+#: The tokens a scoped pattern may use beyond its root, per map.
+_SCOPED_TOKENS = {
+    "bot": frozenset({"bot", "slug"}),
+    "task": frozenset({"about", "slug"}),
+}
+_SCOPED_KEYS = ("bot", "task")
+
+
+def _scoped_map(value: Any, key: str) -> dict[str, str]:
+    """Validate one scoped placement map (``bot:`` or ``task:``)."""
+    if value is None:
+        return {}
+    where = key
+    mapping = _mapping(value, key)
+    root = _SCOPED_ROOTS[key]
+    allowed = _SCOPED_TOKENS[key]
+    seen: dict[str, str] = {}
+    for preset, template in mapping.items():
+        entry = f"{where}.{preset}"
+        if not isinstance(preset, str) or not _PRESET_NAME.fullmatch(preset):
+            _refuse(f"{entry} is not a safe preset name")
+        if not isinstance(template, str) or not template.startswith(root):
+            _refuse(f"{entry} must place under {root}")
+        if len(template) <= len(root):
+            _refuse(f"{entry} must name a file under {root}")
+        used = tokens_used(template, entry)
+        unknown = sorted({token.kind for token in used} - allowed)
+        if unknown:
+            _refuse(
+                f"{entry} may only use "
+                + "/".join("{" + name + "}" for name in sorted(allowed))
+                + " tokens"
+            )
+        if template in seen:
+            _refuse(
+                f"{entry} and {where}.{seen[template]} "
+                f"both place a preset at {template!r}"
+            )
+        seen[template] = preset
+        safe_placement_template(template, entry)
+    return dict(mapping)
 
 
 def _check_template(

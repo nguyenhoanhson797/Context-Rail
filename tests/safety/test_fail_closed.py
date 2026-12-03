@@ -227,10 +227,10 @@ def _assert_tools_refuse(store: Path, codes: set[str]) -> None:
     assert _files(store) == before
 
 
-def test_schema_four_refuses_every_tool_except_init(store_factory: Any) -> None:
+def test_schema_five_refuses_every_tool_except_init(store_factory: Any) -> None:
     store = store_factory(docs=20)
     manifest = _manifest_mapping(store)
-    manifest["schema"] = 4
+    manifest["schema"] = 5
     _write_manifest(store, manifest)
     before = _files(store)
 

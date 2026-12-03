@@ -36,6 +36,7 @@ __all__ = [
     "PlacementGraph",
     "expected_path",
     "expected_paths",
+    "is_rendered_artifact",
     "is_scoped_skill",
     "path_fields",
     "placement_relations",
@@ -189,7 +190,11 @@ class PlacementGraph:
     def _template(self, node: _Node) -> tuple[str, str | None]:
         kind = _kind_of(node)
         template = _template_for(
-            self.context.manifest, node.primitive, node.preset, kind
+            self.context.manifest,
+            node.primitive,
+            node.preset,
+            kind,
+            scope=_scope_of(self.context.manifest, node),
         )
         return template, kind
 
@@ -198,7 +203,7 @@ class PlacementGraph:
     ) -> str:
         tokens = parse_template(template, "placement")
         if not any(is_context(token) for token in tokens) and not any(
-            token.kind in {"kind", "field"} for token in tokens
+            token.kind in {"kind", "field", "bot"} for token in tokens
         ):
             values = self._simple_values(node)
             try:
@@ -273,6 +278,8 @@ class PlacementGraph:
             return slugify(kind)
         if token.kind == "field":
             return self._field(node, token.name or "")
+        if token.kind == "bot":
+            return self._field(node, "bot")
         if token.kind in {"part_of", "about", "verifies"}:
             target = self._target(node, token.kind)
             return self._target_value(target, token, stack)
@@ -459,9 +466,55 @@ class PlacementGraph:
             self.by_path[node.path] = node
 
 
+def _scope_of(manifest: Manifest, node: _Node) -> str | None:
+    """Which scoped placement map a document's own data selects, if any.
+
+    A bot-scoped document carries its bot in frontmatter; a task-scoped
+    document carries exactly the ``about`` relation its pattern renders.
+    Both signals on one doubly-mapped document are refused, and so is a
+    mapped document that names neither: the scope is never guessed.
+    """
+    in_bot = node.preset in manifest.bot_placement
+    in_task = node.preset in manifest.task_placement
+    if not in_bot and not in_task:
+        return None
+    bot_hit = in_bot and isinstance(node.fields.get("bot"), str) and bool(
+        node.fields["bot"].strip()
+    )
+    task_hit = in_task and any(node.relations.get("about", ()))
+    if bot_hit and task_hit:
+        raise PlacementError(
+            "placement_ambiguous",
+            f"{node.slug!r} names both a bot and an about target",
+            {"slug": node.slug},
+        )
+    if bot_hit:
+        return "bot"
+    if task_hit:
+        return "task"
+    raise PlacementError(
+        "placement_unresolved",
+        f"{node.slug!r} is placed by a scoped map and needs a bot field "
+        "or an about target",
+        {"slug": node.slug},
+    )
+
+
 def _template_for(
-    manifest: Manifest, primitive: str, preset: str, kind: str | None
+    manifest: Manifest,
+    primitive: str,
+    preset: str,
+    kind: str | None,
+    scope: str | None = None,
 ) -> str:
+    if scope == "bot":
+        template = manifest.bot_placement.get(preset)
+        if template is not None:
+            return template
+    if scope == "task":
+        template = manifest.task_placement.get(preset)
+        if template is not None:
+            return template
     if primitive == "record" and kind:
         template = manifest.preset_placement.get(f"kind:{kind}")
         if template is not None:
@@ -514,23 +567,6 @@ def expected_path(
             f"unknown primitive {request.primitive!r}",
             {"primitive": request.primitive},
         )
-    template = _template_for(
-        context.manifest, request.primitive, request.preset, request.kind
-    )
-    tokens = parse_template(template, "placement")
-    if not any(
-        is_context(token) or token.kind in {"kind", "field"} for token in tokens
-    ):
-        return _render_simple_request(context.manifest, request)
-    graph = PlacementGraph(
-        replace(context, item=context.item or request.item) if request.item else context
-    )
-    if not allow_existing and request.slug in graph.nodes:
-        raise PlacementError(
-            "placement_ambiguous",
-            f"slug {request.slug!r} already exists",
-            {"slug": request.slug},
-        )
     node = _Node(
         slug=request.slug,
         primitive=request.primitive,
@@ -542,6 +578,27 @@ def expected_path(
     )
     if request.kind:
         node.fields["kind"] = request.kind
+    template = _template_for(
+        context.manifest,
+        request.primitive,
+        request.preset,
+        request.kind,
+        scope=_scope_of(context.manifest, node),
+    )
+    tokens = parse_template(template, "placement")
+    if not any(
+        is_context(token) or token.kind in {"kind", "field", "bot"} for token in tokens
+    ):
+        return _render_simple_request(context.manifest, request)
+    graph = PlacementGraph(
+        replace(context, item=context.item or request.item) if request.item else context
+    )
+    if not allow_existing and request.slug in graph.nodes:
+        raise PlacementError(
+            "placement_ambiguous",
+            f"slug {request.slug!r} already exists",
+            {"slug": request.slug},
+        )
     return graph._resolve_node(node, ())
 
 
@@ -559,7 +616,9 @@ def expected_paths(
     found: dict[str, str] = {}
     errors: list[PlacementError] = []
     for slug, node in graph.nodes.items():
-        if node.path is not None and is_scoped_skill(node.path):
+        if node.path is not None and (
+            is_scoped_skill(node.path) or is_rendered_artifact(node.path)
+        ):
             continue
         if node.broken:
             errors.append(
@@ -648,6 +707,14 @@ def is_scoped_skill(path: str) -> bool:
     """A generated copy under ``workspace/<pack>/skills/``, not the canonical skill."""
     parts = PurePosixPath(path).parts
     return len(parts) > 3 and parts[0] == "workspace" and parts[-2] == "skills"
+
+
+def is_rendered_artifact(path: str) -> bool:
+    """A rendered workspace artifact: bot skill copies and a task's AGENTS.md."""
+    parts = PurePosixPath(path).parts
+    if len(parts) >= 3 and parts[0] == "bots" and parts[2] == "skills":
+        return True
+    return len(parts) == 3 and parts[0] == "tasks" and parts[2] == "AGENTS.md"
 
 
 def _kind_of(node: _Node) -> str | None:

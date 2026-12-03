@@ -124,6 +124,7 @@ def is_structural(token: Token) -> bool:
         "nearest",
         "root",
         "field",
+        "bot",
     }
 
 
@@ -279,6 +280,8 @@ def manifest_needs_graph(manifest: object) -> bool:
     presets = getattr(manifest, "preset_placement", {})
     templates.extend(placement.values())
     templates.extend(presets.values())
+    templates.extend(getattr(manifest, "bot_placement", {}).values())
+    templates.extend(getattr(manifest, "task_placement", {}).values())
     for template in templates:
         if any(is_structural(token) for token in tokens_used(template)):
             return True
@@ -288,6 +291,8 @@ def manifest_needs_graph(manifest: object) -> bool:
 def _token(inside: str, where: str) -> Token:
     if inside in _SIMPLE:
         return Token(inside, inside)
+    if inside == "bot":
+        return Token("bot", inside)
     if inside.startswith("field:"):
         name = inside[len("field:") :]
         if not name or not _FIELD_NAME.fullmatch(name):

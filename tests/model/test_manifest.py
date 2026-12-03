@@ -19,7 +19,7 @@ from context_rail.model.manifest import (
 )
 
 PINNED_MANIFEST = {
-    "schema": 3,
+    "schema": 4,
     "pack": "basic",
     "placement": {
         "item": "items/{preset}/{slug}.md",
@@ -123,19 +123,19 @@ def test_render_default_paths(tmp_path: Path) -> None:
 def test_loaded_manifest_exposes_schema_pack_and_placement(tmp_path: Path) -> None:
     _write_manifest(tmp_path, DEFAULT_MANIFEST)
     m = load_manifest(tmp_path)
-    assert m.schema == 3
+    assert m.schema == 4
     assert m.pack == "basic"
     assert m.placement == PINNED_MANIFEST["placement"]
     assert m.preset_placement == PINNED_MANIFEST["presets"]
 
 
 def test_unknown_schema_fails_closed(tmp_path: Path) -> None:
-    _write_manifest(tmp_path, "schema: 4\npack: small\nplacement: {}\n")
+    _write_manifest(tmp_path, "schema: 5\npack: small\nplacement: {}\n")
     assert _load_error(tmp_path).code == "SCHEMA_UNSUPPORTED"
 
 
 def test_schema_is_checked_before_mandatory_fields(tmp_path: Path) -> None:
-    _write_manifest(tmp_path, "schema: 4\n")
+    _write_manifest(tmp_path, "schema: 5\n")
     assert _load_error(tmp_path).code == "SCHEMA_UNSUPPORTED"
 
 
@@ -346,3 +346,131 @@ def test_z_timestamps_canonicalize_the_same_way() -> None:
     }
 
     assert len(rendered) == 1
+
+
+# ── schema 4: the bot and task placement maps ─────────────────────────────────
+
+BOT_MAP = {
+    "bot-profile": "bots/{bot}/profile.md",
+    "bot-memory": "bots/{bot}/journal/{slug}.md",
+    "bot-handoff": "bots/{bot}/inbox/{slug}.md",
+}
+TASK_MAP = {
+    "bot-brief": "tasks/{about.slug}/brief.md",
+    "bot-memory": "tasks/{about.slug}/memory/{slug}.md",
+    "bot-handoff": "tasks/{about.slug}/handoffs/{slug}.md",
+}
+BOT_PRESETS = {
+    "bot-profile": {"primitive": "actor", "tags": []},
+    "bot-brief": {"primitive": "note", "tags": []},
+    "bot-handoff": {"primitive": "note", "tags": []},
+    "bot-memory": {"primitive": "note", "tags": []},
+}
+
+
+def _bot_pack(store: Path) -> Path:
+    payload = copy.deepcopy(LOCAL_PACK)
+    payload["presets"].update(copy.deepcopy(BOT_PRESETS))
+    return _write_pack(store, payload)
+
+
+def _scoped_payload(**overrides: Any) -> dict:
+    payload = copy.deepcopy(DEFAULT_MANIFEST)
+    payload.update(overrides)
+    return payload
+
+
+def test_either_scoped_key_on_a_schema_three_manifest_is_refused(
+    tmp_path: Path,
+) -> None:
+    for key, mapping in (("bot", BOT_MAP), ("task", TASK_MAP)):
+        payload = _scoped_payload(**{"schema": 3, key: mapping})
+        _write_manifest(tmp_path, payload)
+        error = _load_error(tmp_path)
+        assert error.code == "VALIDATION_FAILED"
+        assert f"may not declare {key}" in error.message
+
+
+def test_schema_four_loads_the_scoped_maps(tmp_path: Path) -> None:
+    _bot_pack(tmp_path)
+    _write_manifest(tmp_path, _scoped_payload(bot=BOT_MAP, task=TASK_MAP))
+    m = load_manifest(tmp_path)
+    assert m.schema == 4
+    assert m.bot_placement == BOT_MAP
+    assert m.task_placement == TASK_MAP
+
+
+def test_a_scoped_pattern_outside_its_root_is_refused(tmp_path: Path) -> None:
+    _bot_pack(tmp_path)
+    payload = _scoped_payload(
+        bot={"bot-profile": "workspace/{bot}/profile.md"}
+    )
+    _write_manifest(tmp_path, payload)
+    error = _load_error(tmp_path)
+    assert error.code == "VALIDATION_FAILED"
+    assert "must place under bots/{bot}/" in error.message
+
+
+def test_a_scoped_pattern_with_an_unknown_token_is_refused(tmp_path: Path) -> None:
+    _bot_pack(tmp_path)
+    payload = _scoped_payload(bot={"bot-profile": "bots/{bot}/{zonk}.md"})
+    _write_manifest(tmp_path, payload)
+    error = _load_error(tmp_path)
+    assert error.code == "VALIDATION_FAILED"
+    assert "unknown placement token {zonk}" in error.message
+
+
+def test_a_scoped_pattern_with_a_foreign_scope_token_is_refused(
+    tmp_path: Path,
+) -> None:
+    _bot_pack(tmp_path)
+    _write_manifest(
+        tmp_path, _scoped_payload(bot={"bot-profile": "bots/{bot}/{about.slug}.md"})
+    )
+    assert "may only use" in _load_error(tmp_path).message
+    _write_manifest(
+        tmp_path, _scoped_payload(task={"bot-brief": "tasks/{about.slug}/{bot}.md"})
+    )
+    assert "may only use" in _load_error(tmp_path).message
+
+
+def test_a_preset_placed_twice_in_one_map_is_refused(tmp_path: Path) -> None:
+    _bot_pack(tmp_path)
+    payload = _scoped_payload(
+        bot={
+            "bot-profile": "bots/{bot}/profile.md",
+            "bot-memory": "bots/{bot}/profile.md",
+        }
+    )
+    _write_manifest(tmp_path, payload)
+    error = _load_error(tmp_path)
+    assert error.code == "VALIDATION_FAILED"
+    assert "both place a preset at" in error.message
+
+
+def test_a_record_preset_in_a_scoped_map_is_refused(tmp_path: Path) -> None:
+    _bot_pack(tmp_path)
+    payload = _scoped_payload(bot={"decision": "bots/{bot}/{slug}.md"})
+    _write_manifest(tmp_path, payload)
+    error = _load_error(tmp_path)
+    assert error.code == "VALIDATION_FAILED"
+    assert "may not place a record" in error.message
+
+
+def test_a_scoped_preset_the_pack_does_not_declare_is_refused(
+    tmp_path: Path,
+) -> None:
+    _write_pack(tmp_path, copy.deepcopy(LOCAL_PACK))
+    _write_manifest(tmp_path, _scoped_payload(bot=BOT_MAP))
+    error = _load_error(tmp_path)
+    assert error.code == "VALIDATION_FAILED"
+    assert "bot placement for undeclared preset(s): bot-handoff" in error.message
+
+
+def test_an_unsafe_scoped_preset_name_is_refused(tmp_path: Path) -> None:
+    _bot_pack(tmp_path)
+    payload = _scoped_payload(bot={"kind:review": "bots/{bot}/{slug}.md"})
+    _write_manifest(tmp_path, payload)
+    error = _load_error(tmp_path)
+    assert error.code == "VALIDATION_FAILED"
+    assert "is not a safe preset name" in error.message
