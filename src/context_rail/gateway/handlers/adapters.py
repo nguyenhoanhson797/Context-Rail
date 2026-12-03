@@ -20,6 +20,7 @@ the record.
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -45,7 +46,7 @@ from context_rail.store.write import ABSENT, Op, WriteRefused, commit, replay
 if TYPE_CHECKING:
     from context_rail.gateway.gateway import Context
 
-__all__ = ["SkillConflict", "render_conflicts", "sync"]
+__all__ = ["BotTarget", "SkillConflict", "render_conflicts", "render_store_targets", "sync"]
 
 RECORD_KIND = "adapters.synced"
 AGENTS = "AGENTS.md"
@@ -101,6 +102,21 @@ class SkillConflict:
 
     name: str
     paths: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class BotTarget:
+    """One rendered file inside the store: a managed block or a whole file.
+
+    ``payload`` is the managed block body, or the whole rendered text when
+    ``managed`` is false. ``digest`` is the owned-payload digest recorded inside
+    a whole file's block.
+    """
+
+    rel: str
+    payload: str
+    digest: str
+    managed: bool = True
 
 
 @dataclass(frozen=True)
@@ -395,6 +411,109 @@ def _reconcile(target: _Target, *, forced: bool) -> tuple[str, str, str | None]:
             return "write", current, None
         return "refused", current, "its owned content changed outside rail"
     return "write", current, None
+
+
+def render_store_targets(
+    ctx: Context,
+    targets: Sequence[BotTarget],
+    *,
+    actor: str,
+    force: bool,
+    key: str | None,
+) -> dict[str, Any]:
+    """Reconcile rendered bot files inside the store and write them in one commit.
+
+    An unedited artifact is refreshed when its rendered text changes; an edited
+    one refuses the whole batch unless a human forced it. Managed artifacts keep
+    prose outside their block; whole files are rewritten as rendered.
+    """
+    store = ctx.store.resolve()
+    ops: list[Op] = []
+    unchanged: list[str] = []
+    refused: list[str] = []
+    reasons: dict[str, str] = {}
+    for target in targets:
+        path = (store / target.rel).resolve()
+        if not path.is_relative_to(store):
+            raise WriteRefused(
+                "VALIDATION_FAILED",
+                f"rendered path {target.rel!r} escapes the store",
+                {"reason": "render_path_escaped", "path": target.rel},
+            )
+        existing = path.read_bytes() if path.is_file() else None
+        try:
+            existing_text = None if existing is None else existing.decode("utf-8")
+        except UnicodeDecodeError:
+            refused.append(target.rel)
+            reasons[target.rel] = "it is not valid UTF-8; convert it to UTF-8 by hand"
+            continue
+        new_text, reason = _rendered_text(target, existing_text, force=force)
+        if reason is not None:
+            refused.append(target.rel)
+            reasons[target.rel] = reason
+            continue
+        assert new_text is not None
+        if existing_text == new_text:
+            unchanged.append(target.rel)
+            continue
+        ops.append(
+            Op(
+                target.rel,
+                new_text.encode("utf-8"),
+                ABSENT if existing is None else etag(existing),
+            )
+        )
+    if refused:
+        raise WriteRefused(
+            "CONFLICT",
+            "rendered bot files changed outside rail; repair them by hand or let a "
+            "human force the rewrite",
+            {"refused": refused, "reasons": reasons},
+        )
+    if not ops:
+        return {"written": [], "unchanged": unchanged, "refused": [], "reasons": {}}
+    commit(
+        ctx.store,
+        ctx.manifest,
+        ops,
+        None,
+        actor=actor,
+        key=key,
+    )
+    return {
+        "written": [op.path for op in ops],
+        "unchanged": unchanged,
+        "refused": [],
+        "reasons": {},
+    }
+
+
+def _rendered_text(
+    target: BotTarget, existing: str | None, *, force: bool
+) -> tuple[str | None, str | None]:
+    """The file's new text, or why it cannot be replaced."""
+    if not target.managed:
+        if existing is None or existing == target.payload:
+            return target.payload, None
+        state = adapters.read_managed(existing)
+        edited = state is None or adapters.payload_digest(state[0]) != state[1]
+        if edited and not force:
+            return None, "its owned content changed outside rail"
+        return target.payload, None
+    if existing is not None:
+        state = adapters.read_managed(existing)
+        if state is None:
+            if adapters.START_MARK in existing or adapters.END_MARK in existing:
+                return None, "its CONTEXT-RAIL markers do not pair exactly once"
+        else:
+            payload, digest = state
+            if adapters.payload_digest(payload) != digest and not force:
+                return None, "its owned content changed outside rail"
+    try:
+        text, _digest = adapters.render_managed(existing, target.payload)
+    except adapters.AdapterConflict as exc:
+        return None, str(exc)
+    return text, None
 
 
 def _harnesses(raw: list[str]) -> tuple[str, ...]:

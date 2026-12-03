@@ -67,7 +67,7 @@ OPS_HUMAN_ONLY = frozenset(
 
 SESSION_COMMAND = "rail bot open <bot> --print-env"
 _BOT_COMMANDS = frozenset(
-    {"bot list", "bot open", "bot close", "bot grant", "bot revoke"}
+    {"bot list", "bot open", "bot close", "bot grant", "bot revoke", "bot render"}
 )
 _WRITE_TABLE = frozenset(
     {
@@ -380,6 +380,9 @@ def tools_for(context: Context) -> frozenset[str]:
         master = master_role(context.pack.operating.roles)
         if master is not None and master.name == identity.role.name:
             scoped.add("bot handoff")
+            scoped.add("bot render")
+        if identity.seat is not None and identity.seat.workspace == "hosted":
+            scoped.add("bot render")
         allowed = role_tools(identity.role)
         if "move" in allowed:
             scoped |= {"task start", "task block"}

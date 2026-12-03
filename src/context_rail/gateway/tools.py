@@ -1111,6 +1111,23 @@ TOOLS: tuple[Tool, ...] = (
         handler="context_rail.gateway.handlers.bots:bot_open",
     ),
     Tool(
+        name="bot render",
+        summary="(Re)render a hosted bot's task workspaces and skill copies; --force rewrites edited copies (human only).",
+        permission="write",
+        params=(
+            Param(
+                "bot",
+                "str",
+                required=True,
+                positional=True,
+                help="the handle of the live hosted bot",
+            ),
+            Param("force", "bool", help="rewrite edited copies; human only"),
+            Param("key", "str", help="idempotency key"),
+        ),
+        handler="context_rail.gateway.handlers.bots:bot_render",
+    ),
+    Tool(
         name="bot close",
         summary="Close a bot's sessions, or every session with --all.",
         permission="write",
@@ -1232,7 +1249,7 @@ for _tool in TOOLS:
 del _tool, _param
 
 _TOOLS_BY_NAME = {tool.name: tool for tool in TOOLS}
-_SURFACE_LEAVES = {"init", "approve", "consent", "types", "check list", "next", "today", "task", "task start", "task submit", "task review", "task block", "task note", "task brief", "task assign", "task handoff", "model", "explain", "why", "do", "serve daemon", "bot list", "bot grant", "bot revoke", "bot open", "bot close", "bot show", "bot whoami", "bot journal add", "bot journal show", "bot handoff", "bot enable", "bot disable"}
+_SURFACE_LEAVES = {"init", "approve", "consent", "types", "check list", "next", "today", "task", "task start", "task submit", "task review", "task block", "task note", "task brief", "task assign", "task handoff", "model", "explain", "why", "do", "serve daemon", "bot list", "bot grant", "bot revoke", "bot open", "bot render", "bot close", "bot show", "bot whoami", "bot journal add", "bot journal show", "bot handoff", "bot enable", "bot disable"}
 
 
 def _alias_tool(alias: str, canonical: str, *, hidden: bool) -> Tool:

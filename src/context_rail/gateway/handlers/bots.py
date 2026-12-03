@@ -15,11 +15,13 @@ from context_rail.context import recipes
 from context_rail.context.reach import ReachError, resolve_reach
 from context_rail.core.util import now_iso
 from context_rail.gateway.gateway import Context
+from context_rail.gateway.handlers import adapters as adapters_handler
 from context_rail.gateway.handlers import docs as docs_handler
 from context_rail.gateway.handlers.common import (
     compose_doc,
     prepare_document_fields,
     profile_document,
+    read_doc,
     read_refusal,
     read_row_refusal,
     skill_pins_for,
@@ -31,6 +33,7 @@ from context_rail.gateway.role_guard import scoped_document
 from context_rail.gateway.tools import reserved_bot_names
 from context_rail.kernel.seats import fold
 from context_rail.model.cto import PROFILE_SCHEMA
+from context_rail.model.errors import ModelError
 from context_rail.model.roles import (
     check_profile_narrows,
     grant_modes,
@@ -40,6 +43,7 @@ from context_rail.model.roles import (
     Role,
 )
 from context_rail.model.seats import GRANT_KINDS, HUMAN, SEAT_GRANTED, SEAT_KINDS, SEAT_REVOKED
+from context_rail.store import adapters as adapter_files
 from context_rail.store import query
 from context_rail.store.location import local_dir
 from context_rail.store.lock import store_lock
@@ -66,6 +70,7 @@ _MAX_TTL_HOURS = 168
 _DEFAULT_TTL_HOURS = 12
 _QUEUE_HEAD = 5
 _ITEM_HEAD = 20
+_BRIEF_SUMMARY = 800
 
 __all__ = [
     "bot_close",
@@ -75,6 +80,7 @@ __all__ = [
     "bot_journal_show",
     "bot_list",
     "bot_open",
+    "bot_render",
     "bot_revoke",
     "bot_show",
     "bot_whoami",
@@ -470,6 +476,16 @@ def bot_open(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
                 pointer=pointer,
                 ttl_s=hours * 3600,
             )
+    rendered: dict[str, Any] | None = None
+    if task is not None and target.workspace == "hosted":
+        role = _role_for(ctx, target)
+        try:
+            rendered = _render_hosted(
+                ctx, target, role, [task], force=False, key=None
+            )
+        except Exception:
+            close_sessions(ctx.store, session_id=session.id)
+            raise
     expires = (
         None
         if session.expires is None
@@ -478,6 +494,8 @@ def bot_open(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
         )
     )
     value: dict[str, Any] = {"seat": seat, "task": task, "expires": expires}
+    if rendered is not None:
+        value["rendered"] = rendered
     if args.get("print_env"):
         value["token"] = token
         value["marker"] = {
@@ -491,6 +509,68 @@ def bot_open(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
             "the bot; never paste the token into a conversation"
         )
     return value
+
+
+def bot_render(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
+    """(Re)render a hosted bot's skill copies and every open task workspace."""
+    if not ctx.role_mode:
+        raise WriteRefused(
+            "INVALID_STATE",
+            "this pack declares no roles; render bot workspaces only in a store with roles",
+            {"reason": "no_roles", "command": "rail pack use <pack>"},
+        )
+    identity = ctx.identity
+    seat = _text(args.get("bot"), "bot")
+    live = query.live_seats(ctx.index)
+    target = live.get(seat)
+    if target is None:
+        raise WriteRefused(
+            "NOT_FOUND",
+            f"no live bot {seat!r}",
+            {"reason": "seat_unknown", "seat": seat, "live": sorted(live)},
+        )
+    _check_renderer(ctx, identity, seat)
+    force = args.get("force") is True
+    if force and identity.kind != "human":
+        raise WriteRefused(
+            "PERMISSION_DENIED",
+            "only the human may force a rendered rewrite",
+            {"reason": "force_human_only", "seat": seat},
+        )
+    if target.workspace != "hosted":
+        raise WriteRefused(
+            "VALIDATION_FAILED",
+            f"bot {seat!r} has workspace {target.workspace!r}; only a hosted bot "
+            "renders a workspace",
+            {
+                "reason": "bot_render_unavailable",
+                "seat": seat,
+                "workspace": target.workspace,
+            },
+        )
+    role = _role_for(ctx, target)
+    tasks = [entry["task"] for entry in _task_sessions(ctx.store, seat)]
+    rendered = _render_hosted(ctx, target, role, tasks, force=force, key=args.get("key"))
+    return {"seat": seat, "workspace": "hosted", **rendered}
+
+
+def _check_renderer(ctx: Context, identity: Any, seat: str) -> None:
+    """A hosted bot renders itself; the master and the human render any bot."""
+    if identity.kind == "human" or identity.name == seat:
+        return
+    master = master_role(ctx.pack.operating.roles)
+    if (
+        identity.kind == "seat"
+        and identity.role is not None
+        and master is not None
+        and identity.role.name == master.name
+    ):
+        return
+    raise WriteRefused(
+        "PERMISSION_DENIED",
+        f"bot {identity.name!r} may not render {seat!r}",
+        {"reason": "render_denied", "seat": seat},
+    )
 
 
 def bot_close(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
@@ -887,9 +967,16 @@ def _ensure_task_dir(ctx: Context, task: str) -> None:
     The folder is created by a directory only; every file in it still arrives
     through ``store.write.commit``. ``none`` sessions never call this.
     """
+    folder = _task_folder_rel(ctx, task)
+    if folder is not None:
+        (ctx.store / folder).mkdir(parents=True, exist_ok=True)
+
+
+def _task_folder_rel(ctx: Context, task: str) -> str | None:
+    """The store-relative folder the task brief's placement derives, if any."""
     template = ctx.manifest.task_placement.get("bot-brief")
     if template is None:
-        return
+        return None
     try:
         brief = expected_path(
             PlacementContext(
@@ -910,9 +997,206 @@ def _ensure_task_dir(ctx: Context, task: str) -> None:
     except PlacementError as error:
         raise WriteRefused(error.write_code, error.message, error.details) from None
     folder = PurePosixPath(brief).parent
+    return None if str(folder) in ("", ".") else folder.as_posix()
+
+
+def _bot_folder_rel(ctx: Context, bot: str) -> str:
+    """The store-relative folder the bot profile's placement derives."""
+    try:
+        profile = expected_path(
+            PlacementContext(
+                manifest=ctx.manifest,
+                pack=ctx.pack,
+                index=ctx.index,
+            ),
+            PlacementRequest(
+                primitive="actor",
+                preset="bot-profile",
+                slug=bot,
+                fields={"bot": bot},
+                created=now_iso(),
+            ),
+            allow_existing=True,
+        )
+    except PlacementError as error:
+        raise WriteRefused(error.write_code, error.message, error.details) from None
+    folder = PurePosixPath(profile).parent
     if str(folder) in ("", "."):
-        return
-    (ctx.store / folder).mkdir(parents=True, exist_ok=True)
+        raise WriteRefused(
+            "VALIDATION_FAILED",
+            "the pack does not place a bot profile in a bot folder",
+            {"reason": "bot_workspace_missing", "preset": "bot-profile"},
+        )
+    return folder.as_posix()
+
+
+def _role_for(ctx: Context, target: Any) -> Role:
+    role = ctx.pack.operating.roles.get(target.role)
+    if role is None:
+        raise WriteRefused(
+            "PERMISSION_DENIED",
+            f"bot {target.seat!r} holds role {target.role!r}, which the pack no longer declares",
+            {"reason": "seat_role_unknown", "seat": target.seat, "role": target.role},
+        )
+    return role
+
+
+def _render_hosted(
+    ctx: Context,
+    target: Any,
+    role: Role,
+    tasks: list[str],
+    *,
+    force: bool,
+    key: str | None,
+) -> dict[str, Any]:
+    """Render one hosted bot's skill copies and task ``AGENTS.md`` files."""
+    skills = _renderable_skills(ctx, role)
+    bot_folder = _bot_folder_rel(ctx, target.seat)
+    targets = [
+        adapters_handler.BotTarget(
+            rel=f"{bot_folder}/skills/{name}/SKILL.md",
+            payload=text,
+            digest=digest,
+            managed=False,
+        )
+        for name, text, digest, _description in skills
+    ]
+    for task in tasks:
+        folder = _task_folder_rel(ctx, task)
+        if folder is None:
+            raise WriteRefused(
+                "VALIDATION_FAILED",
+                "this pack does not place a task brief in a task workspace",
+                {"reason": "task_workspace_missing", "preset": "bot-brief"},
+            )
+        payload = _agents_payload(ctx, target, role, task, skills)
+        targets.append(
+            adapters_handler.BotTarget(rel=f"{folder}/AGENTS.md", payload=payload, digest="")
+        )
+    rendered = adapters_handler.render_store_targets(
+        ctx, targets, actor=ctx.identity.name, force=force, key=key
+    )
+    rendered["tasks"] = list(tasks)
+    return rendered
+
+
+def _renderable_skills(ctx: Context, role: Role) -> list[tuple[str, str, str, str]]:
+    """The role's skills as ``(name, rendered text, digest, description)``."""
+    found: list[tuple[str, str, str, str]] = []
+    for slug in role.skills:
+        row = ctx.index.conn.execute(
+            "SELECT path FROM docs WHERE slug = ? AND preset = 'skill' "
+            "AND broken = 0 ORDER BY path LIMIT 1",
+            (slug,),
+        ).fetchone()
+        if row is None:
+            raise WriteRefused(
+                "VALIDATION_FAILED",
+                f"the role names a missing skill note {slug!r}",
+                {"reason": "role_skill_missing", "skill": slug},
+            )
+        try:
+            data, doc = read_doc(ctx.store, row[0])
+        except LookupError:
+            raise WriteRefused(
+                "NOT_FOUND",
+                f"the skill note {slug!r} vanished from the store",
+                {"reason": "role_skill_missing", "skill": slug},
+            ) from None
+        name = doc.fields.get("name")
+        if not isinstance(name, str) or not name.strip():
+            raise WriteRefused(
+                "VALIDATION_FAILED",
+                f"skill {slug!r} declares no name",
+                {"reason": "skill_name_missing", "skill": slug},
+            )
+        try:
+            text, digest = adapter_files.render_skill(name, data.decode("utf-8"))
+        except (UnicodeDecodeError, ModelError) as error:
+            message = error.message if isinstance(error, ModelError) else "it is not UTF-8"
+            raise WriteRefused(
+                "VALIDATION_FAILED",
+                f"skill {slug!r} cannot be rendered: {message}",
+                {"reason": "skill_render_invalid", "skill": slug},
+            ) from None
+        description = doc.fields.get("description")
+        found.append(
+            (name, text, digest, description if isinstance(description, str) else "")
+        )
+    return found
+
+
+def _agents_payload(
+    ctx: Context,
+    target: Any,
+    role: Role,
+    task: str,
+    skills: list[tuple[str, str, str, str]],
+) -> str:
+    """The hosted task's managed instruction payload."""
+    title = _task_title(ctx, task)
+    brief = _brief_summary(ctx, task)
+    lines = [
+        "# Context Rail hosted workspace",
+        "",
+        f"You are acting as: `{target.seat}` (`{role.name}` on `{target.anchor}`) on `{task}`.",
+        "",
+        f"`{task}` — {title}",
+        "",
+        "## Task brief",
+        brief
+        or "No brief yet; the master or the human writes it with `rail task brief`.",
+        "",
+        "## Write protocol",
+        "- `rail task` prints this task's state, evidence and exact next command.",
+        "- Start with `rail task start`; block with `rail task block --reason <text>`.",
+        "- Submit with `rail task submit --commit <sha> --body <file>`.",
+        "- Review with `rail task review --commit <sha> --verdict approve|reject --notes <file>`.",
+        "- Keep notes with `rail task note <title> --text <text>`; hand off with `rail task handoff`.",
+        "- Never parse `pack.yaml`, `rail.yaml` or the charter, and write no file outside this task folder.",
+        "",
+        "## Skills",
+    ]
+    if skills:
+        lines.extend(
+            f"- `{name}`: {description or 'no description'} — "
+            f"`{_bot_folder_rel(ctx, target.seat)}/skills/{name}/SKILL.md`"
+            for name, _text, _digest, description in skills
+        )
+    else:
+        lines.append("- none")
+    return "\n".join(lines) + "\n"
+
+
+def _task_title(ctx: Context, task: str) -> str:
+    row = ctx.index.conn.execute(
+        "SELECT title FROM docs WHERE slug = ? ORDER BY path LIMIT 1", (task,)
+    ).fetchone()
+    return (row[0] if row is not None and row[0] else None) or task
+
+
+def _brief_summary(ctx: Context, task: str) -> str | None:
+    """The task brief's body, collapsed and bounded for the managed block."""
+    folder = _task_folder_rel(ctx, task)
+    if folder is None:
+        return None
+    try:
+        _data, doc = read_doc(ctx.store, f"{folder}/brief.md")
+    except LookupError:
+        return None
+    body = doc.body.strip()
+    if not body:
+        return None
+    lines = [
+        line
+        for line in body.splitlines()
+        if line.strip() not in (adapter_files.START_MARK, adapter_files.END_MARK)
+    ]
+    text = " ".join(" ".join(lines).split())
+    if len(text) > _BRIEF_SUMMARY:
+        text = text[: _BRIEF_SUMMARY - 1].rstrip() + "…"
+    return text
 
 
 def _grant_mode(value: Any, role: Role) -> str:
