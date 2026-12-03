@@ -135,6 +135,7 @@ def test_init_writes_manifest_folders_and_gitignore(tmp_path):
             "result": "records/results/{field:workflow_name}/{about.slug}/{id}.md",
             "review-result": "records/result-reviews/{field:workflow_name}/{about.slug}/{id}.md",
         },
+        "loop": DEFAULT_MANIFEST["loop"],
     }
     for rel in (
         "items",

@@ -106,7 +106,14 @@ def test_reads_stay_open_before_approval(unapproved_store: Path) -> None:
 
 
 def test_the_execution_tools_are_pinned() -> None:
-    assert set(EXECUTION_TOOLS) == {"verify", "candidate", "review"}
+    assert set(EXECUTION_TOOLS) == {
+        "verify",
+        "candidate",
+        "review",
+        "loop start",
+        "loop advance",
+        "loop done",
+    }
 
 
 def test_lockout_applies_to_every_actor(unapproved_store: Path) -> None:
