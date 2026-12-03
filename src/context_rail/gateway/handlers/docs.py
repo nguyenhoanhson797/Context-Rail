@@ -437,6 +437,8 @@ def update(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
         if saved is not None:
             return _response(store, index, saved)
         body = load_body(args["body_file"])
+        if args.get("body_text") is not None:
+            body = str(args["body_text"]).replace("\r\n", "\n")
         rel = resolve_unique(index, args["slug"])
         data, doc = read_doc(store, rel)
         preset = ctx.pack.presets.get(doc.preset or "")

@@ -773,6 +773,138 @@ TOOLS: tuple[Tool, ...] = (
         daemon=True,
     ),
     Tool(
+        name="today",
+        summary=(
+            "The bot-scope delta: assigned tasks in queue order, spawn commands "
+            "and open handoff pointers; no identity or brief."
+        ),
+        permission="read",
+        params=(Param("limit", "int", help="tasks to list (default 10)"),),
+        handler="context_rail.gateway.handlers.tasks:today",
+        daemon=True,
+    ),
+    Tool(
+        name="task",
+        summary=(
+            "One task's delta: state, evidence, next command and pointers to its "
+            "brief, memory and open handoffs."
+        ),
+        permission="read",
+        params=(
+            Param("item", "str", positional=True, help="the task; defaults to the session's task"),
+            Param("limit", "int", help="memory and handoff pointers to list"),
+        ),
+        handler="context_rail.gateway.handlers.tasks:task",
+        daemon=True,
+    ),
+    Tool(
+        name="task start",
+        summary="Perform the first active-category move of the task.",
+        permission="write",
+        params=(
+            Param("item", "str", positional=True, help="the task; defaults to the session's task"),
+            Param("key", "str", help="idempotency key"),
+        ),
+        handler="context_rail.gateway.handlers.tasks:task_start",
+    ),
+    Tool(
+        name="task submit",
+        summary=(
+            "Record the task's result, and its candidate too when the commit has "
+            "no recorded candidate yet, in one commit."
+        ),
+        permission="write",
+        params=(
+            Param("item", "str", positional=True, help="the task; defaults to the session's task"),
+            Param("commit", "str", help="the commit: a sha, a branch or HEAD"),
+            Param("body_file", "str", required=True, path=True, help="the result body file"),
+            Param("outcome", "str", default="completed", help="completed, partial, blocked or failed"),
+            Param("set", "str", repeat=True, help="artifact metadata field as KEY=VALUE"),
+            Param("base", "str", help="the commit the work started from"),
+            Param("usage", "str", repeat=True, help="a usage counter as NAME=NUMBER or NAME=unknown"),
+            Param("duration", "str", help="seconds the work took"),
+            Param("model", "str", help="the model that produced the work"),
+            Param("harness", "str", help="the tool that produced the work"),
+            Param("key", "str", help="idempotency key"),
+        ),
+        handler="context_rail.gateway.handlers.tasks:task_submit",
+    ),
+    Tool(
+        name="task review",
+        summary="Record the reviewer's verdict on the task with the existing separation rules.",
+        permission="write",
+        params=(
+            Param("item", "str", positional=True, help="the task; defaults to the session's task"),
+            Param("commit", "str", help="the candidate commit"),
+            Param("result", "str", help="a specific producer result record id"),
+            Param("verdict", "str", required=True, help="approve or reject"),
+            Param("notes_file", "str", path=True, help="markdown review notes"),
+            Param("set", "str", repeat=True, help="artifact metadata field as KEY=VALUE"),
+            Param("model", "str", help="the model that reviewed the work"),
+            Param("harness", "str", help="the tool that reviewed the work"),
+            Param("key", "str", help="idempotency key"),
+        ),
+        handler="context_rail.gateway.handlers.tasks:task_review",
+    ),
+    Tool(
+        name="task block",
+        summary="Block the task when its workflow has a blocked status, and write a handoff.",
+        permission="write",
+        params=(
+            Param("item", "str", positional=True, help="the task; defaults to the session's task"),
+            Param("reason", "str", required=True, help="why the task cannot proceed"),
+            Param("key", "str", help="idempotency key"),
+        ),
+        handler="context_rail.gateway.handlers.tasks:task_block",
+    ),
+    Tool(
+        name="task note",
+        summary="Write one work-memory note about the task.",
+        permission="write",
+        params=(
+            Param("item", "str", positional=True, help="the task; defaults to the session's task"),
+            Param("title", "str", required=True, help="the note title"),
+            Param("text", "str", required=True, help="the note body"),
+            Param("key", "str", help="idempotency key"),
+        ),
+        handler="context_rail.gateway.handlers.tasks:task_note",
+    ),
+    Tool(
+        name="task brief",
+        summary="Write or refresh the task brief; the master or the human only.",
+        permission="write",
+        params=(
+            Param("item", "str", positional=True, help="the task"),
+            Param("text", "str", help="the brief body"),
+            Param("body_file", "str", path=True, help="a file whose text becomes the brief"),
+            Param("key", "str", help="idempotency key"),
+        ),
+        handler="context_rail.gateway.handlers.tasks:task_brief",
+    ),
+    Tool(
+        name="task assign",
+        summary="Assign the task to a live bot with the existing owned_by relation.",
+        permission="write",
+        params=(
+            Param("item", "str", positional=True, help="the task"),
+            Param("bot", "str", required=True, help="the live bot to assign"),
+            Param("key", "str", help="idempotency key"),
+        ),
+        handler="context_rail.gateway.handlers.tasks:task_assign",
+    ),
+    Tool(
+        name="task handoff",
+        summary="Write a durable task handoff; --reply answers an open one.",
+        permission="write",
+        params=(
+            Param("item", "str", positional=True, help="the task; defaults to the session's task"),
+            Param("text", "str", required=True, help="the handoff body"),
+            Param("reply", "str", help="an open task handoff this note answers"),
+            Param("key", "str", help="idempotency key"),
+        ),
+        handler="context_rail.gateway.handlers.tasks:task_handoff",
+    ),
+    Tool(
         name="model",
         summary="The compiled operating model, its focus and its digests.",
         permission="read",
@@ -1100,7 +1232,7 @@ for _tool in TOOLS:
 del _tool, _param
 
 _TOOLS_BY_NAME = {tool.name: tool for tool in TOOLS}
-_SURFACE_LEAVES = {"init", "approve", "consent", "types", "check list", "next", "model", "explain", "why", "do", "serve daemon", "bot list", "bot grant", "bot revoke", "bot open", "bot close", "bot show", "bot whoami", "bot journal add", "bot journal show", "bot handoff", "bot enable", "bot disable"}
+_SURFACE_LEAVES = {"init", "approve", "consent", "types", "check list", "next", "today", "task", "task start", "task submit", "task review", "task block", "task note", "task brief", "task assign", "task handoff", "model", "explain", "why", "do", "serve daemon", "bot list", "bot grant", "bot revoke", "bot open", "bot close", "bot show", "bot whoami", "bot journal add", "bot journal show", "bot handoff", "bot enable", "bot disable"}
 
 
 def _alias_tool(alias: str, canonical: str, *, hidden: bool) -> Tool:

@@ -20,6 +20,7 @@ from context_rail.core.util import load_yaml
 from context_rail.gateway.attestation import ATTESTED_TOOLS
 from context_rail.gateway.delegation import DELEGATED_TOOLS
 from context_rail.gateway.tools import TOOLS
+from context_rail.kernel.lifecycle import category_of
 from context_rail.model.roles import master_role, role_tools
 from context_rail.store import query
 from context_rail.store.index import Index
@@ -379,6 +380,20 @@ def tools_for(context: Context) -> frozenset[str]:
         master = master_role(context.pack.operating.roles)
         if master is not None and master.name == identity.role.name:
             scoped.add("bot handoff")
+        allowed = role_tools(identity.role)
+        if "move" in allowed:
+            scoped |= {"task start", "task block"}
+        if "result" in allowed:
+            scoped.add("task submit")
+        if "review" in allowed:
+            scoped.add("task review")
+        if identity.seat is not None and identity.seat.workspace in (
+            "external",
+            "hosted",
+        ) and identity.role.workspace == "write":
+            scoped |= {"task note", "task handoff"}
+        if master is not None and master.name == identity.role.name:
+            scoped |= {"task brief", "task assign", "task handoff"}
         tools |= scoped
         if identity.lead:
             tools |= {"approve"}
@@ -477,6 +492,8 @@ def authorize_role(
     reach = context.reach
     if tool.name in ("bot journal add", "bot handoff"):
         return _check_bot_tool_write(context, role, reach, tool.name, params)
+    if tool.name.startswith("task "):
+        return _check_task_tool(context, role, reach, tool.name, params)
     if tool.name not in _WRITE_TABLE:
         return _refuse(
             "tool_not_for_seats",
@@ -551,6 +568,125 @@ def _check_bot_tool_write(
         )
     if reach is None:
         return _refuse("method_not_in_role", "the bot has no reach", None)
+    return _check_scope_write(context, role, reach, targets)
+
+
+def _check_task_tool(
+    context: Context,
+    role: Any,
+    reach: ReachSet | None,
+    tool_name: str,
+    params: Mapping[str, Any],
+) -> dict[str, Any] | None:
+    """Authorize one task-facade write by the task's reach and the role's verbs."""
+    task = _text(params.get("item")) or context.identity.task
+    if task is None:
+        return _refuse(
+            "task_required",
+            "a task command needs an item or a task-bound session",
+            None,
+            command="rail task <item>",
+        )
+    rows = context.index.conn.execute(
+        "SELECT path, preset, primitive, status FROM docs WHERE slug = ? AND broken = 0",
+        (task,),
+    ).fetchall()
+    if len(rows) != 1 or rows[0][2] != "item":
+        return fail(
+            "NOT_FOUND",
+            f"no task is named {task!r}",
+            {"reason": "task_unknown", "task": task},
+        )
+    path, preset, _primitive, status = rows[0]
+    master = master_role(context.pack.operating.roles)
+    is_master = master is not None and role.name == master.name
+    if tool_name in ("task brief", "task assign"):
+        if not is_master:
+            return _refuse(
+                "master_required",
+                "only the master or the human may do this task operation",
+                None,
+            )
+        if tool_name == "task assign":
+            return None
+        return _task_scope_write(context, role, reach, "bot-brief", task)
+    if tool_name in ("task note", "task handoff"):
+        preset_name = "bot-memory" if tool_name == "task note" else "bot-handoff"
+        return _task_scope_write(context, role, reach, preset_name, task)
+    if reach is None or not reach.can_write(task, path=path, preset=preset):
+        return _refuse(
+            "write_out_of_reach",
+            f"task {task!r} is outside bot {context.identity.name!r}'s write reach",
+            reach_hint(reach, context.identity.name),
+            task=task,
+        )
+    allowed = role_tools(role)
+    required = {
+        "task start": "move",
+        "task block": "move",
+        "task submit": "result",
+        "task review": "review",
+    }[tool_name]
+    if required not in allowed:
+        return _refuse(
+            "method_not_in_role",
+            f"role {role.name!r} may not call {tool_name!r}",
+            reach_hint(reach, context.identity.name),
+            tools=sorted(allowed),
+        )
+    if tool_name in ("task start", "task block"):
+        target = _facade_status(context, preset, status or "", tool_name)
+        moves = role.can.methods.get("move")
+        permitted = moves.get(preset) if isinstance(moves, dict) else None
+        if target is not None and not _allows(permitted, target):
+            return _refuse(
+                "status_not_in_can_move",
+                f"role {role.name!r} may not move {preset!r} to {target!r}",
+                reach_hint(reach, context.identity.name),
+            )
+    else:
+        key = "result" if tool_name == "task submit" else "review"
+        if not _allows(role.can.methods.get(key), preset):
+            return _refuse(
+                f"preset_not_in_can_{key}",
+                f"role {role.name!r} may not {key} {preset!r}",
+                reach_hint(reach, context.identity.name),
+            )
+    return None
+
+
+def _facade_status(
+    context: Context, preset: str, status: str, tool_name: str
+) -> str | None:
+    """The status ``task start`` or ``task block`` would move to, if any."""
+    workflow = context.pack.workflow_for(preset)
+    wanted = "active" if tool_name == "task start" else "blocked"
+    for target in workflow.transitions.get(status, ()):
+        if category_of(context.pack, target) == wanted:
+            return target
+    return None
+
+
+def _task_scope_write(
+    context: Context,
+    role: Any,
+    reach: ReachSet | None,
+    preset_name: str,
+    task: str,
+) -> dict[str, Any] | None:
+    """Authorize one task-scoped document through the shared scope rule."""
+    if reach is None:
+        return _refuse("method_not_in_role", "the bot has no reach", None)
+    targets = targets_for(
+        "add", {"preset": preset_name, "rel": [f"about={task}"]}, context
+    )
+    if targets.scope is None or targets.scope.kind != "task":
+        return _refuse(
+            "task_workspace_missing",
+            f"this pack does not place {preset_name!r} in a task workspace",
+            None,
+            preset=preset_name,
+        )
     return _check_scope_write(context, role, reach, targets)
 
 

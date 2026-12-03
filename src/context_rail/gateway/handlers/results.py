@@ -170,9 +170,19 @@ def record_result(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, A
         return _record(ctx, args, actor, key)
 
 
-def _record(
-    ctx: Context, args: dict[str, Any], actor: str, key: str | None
-) -> dict[str, Any]:
+def _prepare(
+    ctx: Context,
+    args: dict[str, Any],
+    actor: str,
+    *,
+    resolved_candidate: str | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The result record request and payload, without committing.
+
+    A caller that records the candidate in the same commit passes its resolved
+    sha as ``resolved_candidate``, so the lookup does not require the record
+    that commit has not written yet.
+    """
     slug = _required_text(args.get("item"), "item")
     body_arg = _required_text(args.get("body_file"), "body_file")
     outcome = _outcome(args.get("outcome"))
@@ -236,8 +246,10 @@ def _record(
                 },
             )
 
-    candidate_commit = _resolve_candidate_commit(
-        ctx, slug, commit_arg, actor=actor, seat=seat
+    candidate_commit = (
+        resolved_candidate
+        if resolved_candidate is not None
+        else _resolve_candidate_commit(ctx, slug, commit_arg, actor=actor, seat=seat)
     )
 
     attempt = query.result_count(ctx.index, slug) + 1
@@ -306,6 +318,13 @@ def _record(
         "fields": fields,
         "data": payload,
     }
+    return record_req, payload
+
+
+def _record(
+    ctx: Context, args: dict[str, Any], actor: str, key: str | None
+) -> dict[str, Any]:
+    record_req, _ = _prepare(ctx, args, actor)
     committed = commit_records(
         ctx.store,
         ctx.manifest,

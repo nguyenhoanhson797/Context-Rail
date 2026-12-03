@@ -59,9 +59,14 @@ def record_candidate(ctx: Context, args: dict[str, Any], actor: str) -> dict[str
         return _record(ctx, args, actor, key)
 
 
-def _record(
-    ctx: Context, args: dict[str, Any], actor: str, key: str | None
-) -> dict[str, Any]:
+def _payload(
+    ctx: Context, args: dict[str, Any], actor: str
+) -> tuple[dict[str, Any] | None, dict[str, Any], dict[str, Any] | None]:
+    """The candidate record payload, its budget, or the candidate already recorded.
+
+    The caller holds the store lock and has synced the index, so the attempt
+    count and the store state are consistent with the commit that follows.
+    """
     slug = _required(args.get("item"), "item")
     rev = _required(args.get("commit"), "commit")
     given_base = _given(args.get("base"), "base")
@@ -80,7 +85,7 @@ def _record(
     profile = profile_document(ctx, profile_name)[2] if profile_name is not None else None
     existing = query.candidate_for_commit(ctx.index, slug, commit)
     if existing is not None:
-        return _value(ctx, existing, replayed=True)
+        return None, {}, _value(ctx, existing, replayed=True)
     base = explicit_base or _default_base(root, commit, policy.default_branch)
     names = git.diff_names(root, base, commit)
     store_owned = store_prefixes(ctx.store, root, ctx.manifest)
@@ -147,12 +152,21 @@ def _record(
     if duration is not None:
         payload["duration_s"] = duration
     parse_candidate(payload)
+    return payload, ({} if profile is None else profile.budgets), None
 
+
+def _record(
+    ctx: Context, args: dict[str, Any], actor: str, key: str | None
+) -> dict[str, Any]:
+    payload, extra, existing = _payload(ctx, args, actor)
+    if existing is not None:
+        return existing
+    assert payload is not None
     result = commit_records(
         ctx.store,
         ctx.manifest,
         [],
-        {"kind": CANDIDATE_KIND, "about": [slug], "data": payload},
+        {"kind": CANDIDATE_KIND, "about": [payload["item"]], "data": payload},
         actor=actor,
         key=key,
         index=ctx.index,
@@ -164,12 +178,7 @@ def _record(
             "the candidate was written but is not in the index yet",
             {"record": result["record"]},
         )
-    return _value(
-        ctx,
-        stored,
-        replayed=False,
-        extra={} if profile is None else profile.budgets,
-    )
+    return _value(ctx, stored, replayed=False, extra=extra)
 
 
 def _value(
