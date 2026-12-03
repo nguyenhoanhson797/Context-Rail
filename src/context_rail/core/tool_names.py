@@ -32,6 +32,7 @@ VISIBLE_ALIASES: dict[str, str] = {
     "overview": "cto brief",
     "read status": "status",
     "read map": "map",
+    "read loops": "loops",
     "read digest": "digest",
     "read find": "find",
     "read show": "show",
@@ -144,6 +145,7 @@ VISIBLE_PATHS: frozenset[str] = frozenset(VISIBLE_ALIASES) | {
 LEGACY_TO_SURFACE: dict[str, str] = {
     "status": "read status",
     "map": "read map",
+    "loops": "read loops",
     "digest": "read digest",
     "find": "read find",
     "show": "read show",
@@ -282,6 +284,7 @@ del _old, _group
 ALIAS_SUMMARIES: dict[str, str] = {
     "overview": "The daily starting page: approval, executable work, waits and quality.",
     "read map": "The project map: where we are, the whole tree, one branch, a search or what moved.",
+    "read loops": "Every live loop as one lane: recipe, current step, owner and its tasks.",
     "gate": "Gate the store: doctor issues, approval and done gates; never runs Checks.",
     "change repath": "Move every document to the path its placement renders now.",
     "ops adapters render": "Render the managed AGENTS.md block and one skill file per skill Note.",

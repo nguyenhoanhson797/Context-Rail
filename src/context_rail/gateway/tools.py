@@ -1040,6 +1040,17 @@ TOOLS: tuple[Tool, ...] = (
         daemon=True,
     ),
     Tool(
+        name="loops",
+        summary="Every live loop as one lane: recipe, current step, owner and its tasks.",
+        permission="read",
+        params=(
+            Param("loop", "str", positional=True, help="show only this loop"),
+            Param("max_chars", "int", default=6000, help="character budget (200-32000)"),
+        ),
+        handler="context_rail.gateway.handlers.surface:loops",
+        daemon=True,
+    ),
+    Tool(
         name="status",
         summary="Counts, executable items, blockers and stuck items.",
         permission="read",

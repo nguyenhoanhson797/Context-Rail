@@ -498,7 +498,7 @@ def _today_entry(
     bot: str,
     title: str,
 ) -> dict[str, Any]:
-    return {
+    entry: dict[str, Any] = {
         "slug": row.slug,
         "title": title,
         "status": row.status,
@@ -506,6 +506,12 @@ def _today_entry(
         "spawn": f"rail bot open {bot} --task {row.slug} --print-env",
         "stale": _stale(ctx, row.slug),
     }
+    if ctx.pack.version >= 3:
+        detail = loop_context.task_step(ctx, row.slug)
+        entry["loop"] = None if detail is None else detail["loop"]
+        entry["recipe"] = None if detail is None else detail["recipe"]
+        entry["step"] = None if detail is None else detail["step"]
+    return entry
 
 
 def _state(category: str | None, held: str | None) -> str:

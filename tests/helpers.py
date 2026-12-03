@@ -924,6 +924,33 @@ def init_loop_store(
     return store
 
 
+def init_loop_role_store(tmp_path: Path) -> Path:
+    """An approved v3 loop store with starter roles and bot placement."""
+    from context_rail.model.pack import load_pack
+    from context_rail.model.starter import starter_roles
+
+    document = loop_pack_document()
+    document["presets"]["bot-profile"] = {"primitive": "actor", "tags": []}
+    store = init_loop_store(tmp_path, document)
+    roles = starter_roles(load_pack("loops", store))
+    pack = store / "packs" / "loops" / "pack.yaml"
+    data = yaml.safe_load(pack.read_text(encoding="utf-8"))
+    data["operating"]["roles"] = roles
+    pack.write_text(
+        yaml.safe_dump(data, sort_keys=False), encoding="utf-8", newline="\n"
+    )
+    manifest = store / "rail.yaml"
+    rail = yaml.safe_load(manifest.read_text(encoding="utf-8"))
+    rail["bot"] = dict(BOT_MAP)
+    manifest.write_text(
+        yaml.safe_dump(rail, sort_keys=False), encoding="utf-8", newline="\n"
+    )
+    with as_human():
+        approved = approve_picture(store, actor=None)
+    assert approved["ok"] is True, approved
+    return store
+
+
 def loop_ok(
     store: Path, tool: str, args: dict[str, Any], **kwargs: Any
 ) -> dict[str, Any]:

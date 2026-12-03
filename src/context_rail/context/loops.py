@@ -24,6 +24,8 @@ if TYPE_CHECKING:
 
 __all__ = [
     "CHECK_SELECTION_KIND",
+    "LOOPS_CHARS",
+    "LOOPS_CHARS_BOUNDS",
     "LoopRow",
     "advance_problem",
     "check_create_start",
@@ -39,16 +41,21 @@ __all__ = [
     "current_step",
     "loop_row",
     "members",
+    "read_loops",
     "recipe_for",
     "selection_for",
     "selection_payload",
     "show",
     "step_state",
+    "task_loops",
+    "task_step",
     "transition_target",
 ]
 
 _TASK_STEP_KINDS = frozenset({"work", "review", "gate"})
 CHECK_SELECTION_KIND = "check.selection"
+LOOPS_CHARS = 6000
+LOOPS_CHARS_BOUNDS = (200, 32000)
 
 
 @dataclass(frozen=True)
@@ -299,7 +306,7 @@ def check_task_start(
         return
     if current is not None and current != "not_started":
         return
-    _require_one_live(slug, _task_loops(ctx, slug))
+    _require_one_live(slug, task_loops(ctx, slug))
 
 
 def check_task_done(ctx: Context, slug: str, preset: str, target: str) -> None:
@@ -309,7 +316,7 @@ def check_task_done(ctx: Context, slug: str, preset: str, target: str) -> None:
     if category_of(ctx.pack, target) != "done":
         return
     problems = []
-    for row in _task_loops(ctx, slug):
+    for row in task_loops(ctx, slug):
         if row.category in FINISHED_CATEGORIES:
             continue
         missing = completion_problems(ctx, row)
@@ -335,7 +342,7 @@ def check_step_evidence(ctx: Context, task: str, kind: str) -> None:
     preset = _item_preset(ctx, task)
     if not _gates(ctx, preset):
         return
-    loops = _task_loops(ctx, task)
+    loops = task_loops(ctx, task)
     live = [row for row in loops if row.category == "active"]
     if len(live) > 1:
         names = [row.slug for row in loops]
@@ -421,7 +428,7 @@ def check_submit_brief(ctx: Context, task: str) -> None:
     preset = _item_preset(ctx, task)
     if not _gates(ctx, preset):
         return
-    live = [row for row in _task_loops(ctx, task) if row.category == "active"]
+    live = [row for row in task_loops(ctx, task) if row.category == "active"]
     if len(live) != 1:
         return
     step = current_step(ctx, live[0])
@@ -467,7 +474,7 @@ def _item_preset(ctx: Context, slug: str) -> str | None:
     return None if row is None else row[0]
 
 
-def _task_loops(ctx: Context, task: str) -> list[LoopRow]:
+def task_loops(ctx: Context, task: str) -> list[LoopRow]:
     names = ctx.index.conn.execute(
         "SELECT l.slug FROM relations r "
         "JOIN docs l ON l.slug = r.dst AND l.primitive = 'loop' AND l.broken = 0 "
@@ -475,6 +482,285 @@ def _task_loops(ctx: Context, task: str) -> list[LoopRow]:
         (task,),
     ).fetchall()
     return [loop_row(ctx, name) for (name,) in names if name != task]
+
+
+def live_loops(ctx: Context) -> list[LoopRow]:
+    """Every loop in the active category, in slug order."""
+    names = ctx.index.conn.execute(
+        "SELECT slug FROM docs WHERE primitive = 'loop' AND category = 'active' "
+        "AND broken = 0 ORDER BY slug"
+    ).fetchall()
+    return [loop_row(ctx, name) for (name,) in names]
+
+
+def _loop_owner(ctx: Context, loop: str) -> str | None:
+    row = ctx.index.conn.execute(
+        "SELECT dst FROM relations WHERE src = ? AND rel = 'owned_by' "
+        "ORDER BY rowid LIMIT 1",
+        (loop,),
+    ).fetchone()
+    return None if row is None else row[0]
+
+
+def _readable(ctx: Context, person: dict[str, Any]) -> bool:
+    if ctx.reach is None:
+        return True
+    return ctx.reach.can_read(
+        person["slug"], path=person["path"], preset=person["preset"]
+    )
+
+
+def _loop_visible(ctx: Context, row: LoopRow) -> bool:
+    """A bot sees a loop it owns or has a task in; every reader sees the rest."""
+    if ctx.reach is None:
+        return True
+    if _loop_owner(ctx, row.slug) == ctx.identity.name:
+        return True
+    return any(_readable(ctx, person) for person in members(ctx, row.slug))
+
+
+def visible_loops(ctx: Context) -> list[LoopRow]:
+    """The live loops the caller may read, reach-filtered like every other row."""
+    return [row for row in live_loops(ctx) if _loop_visible(ctx, row)]
+
+
+def lane(ctx: Context, row: LoopRow) -> dict[str, Any]:
+    """One loop as a lane: recipe, current step, owner, tasks and rollup."""
+    from context_rail.context import recipes
+
+    recipe = recipe_for(ctx, row.recipe)
+    people = members(ctx, row.slug)
+    shown: list[dict[str, Any]] = []
+    omitted = 0
+    for person in people:
+        if not _readable(ctx, person):
+            omitted += 1
+            continue
+        shown.append(person)
+    titles = recipes.item_titles(ctx.index)
+    state = _state(row.category)
+    step: dict[str, Any] | None = None
+    complete = False
+    steps_met = 0
+    evidence_by_step: dict[int, dict[str, Any]] = {}
+    if recipe is not None:
+        for index in range(1, len(recipe.steps) + 1):
+            evidence = step_state(ctx, row, recipe, index, shown)
+            evidence_by_step[index] = evidence
+            if evidence["met"]:
+                steps_met += 1
+        if 1 <= row.step <= len(recipe.steps):
+            declared = recipe.steps[row.step - 1]
+            evidence = evidence_by_step[row.step]
+            step = {
+                "index": row.step,
+                "total": len(recipe.steps),
+                "kind": declared.kind,
+                "preset": declared.preset,
+                "select": declared.select,
+                "name": declared.name,
+                "gate": declared.gate,
+                "met": evidence["met"],
+                "missing": evidence["missing"],
+                "tasks": evidence["tasks"],
+            }
+        elif row.step > len(recipe.steps):
+            complete = True
+    per_task = {
+        task["slug"]: task
+        for task in (step.get("tasks", []) if step is not None else [])
+    }
+    tasks = []
+    for person in shown:
+        evidence = per_task.get(person["slug"])
+        tasks.append(
+            {
+                "slug": person["slug"],
+                "title": titles.get(person["slug"], person["slug"]),
+                "status": person["status"],
+                "state": _state(person["category"]),
+                "blocked": person["category"] == "blocked",
+                "evidence": None if evidence is None else evidence["met"],
+                "missing": [] if evidence is None else evidence["missing"],
+            }
+        )
+    return {
+        "slug": row.slug,
+        "title": row.title or row.slug,
+        "status": row.status,
+        "state": state,
+        "blocked": state == "blocked",
+        "recipe": row.recipe,
+        "recipe_known": recipe is not None,
+        "steps": None if recipe is None else len(recipe.steps),
+        "step": step,
+        "complete": complete,
+        "assignee": _loop_owner(ctx, row.slug),
+        "steps_met": steps_met,
+        "steps_total": 0 if recipe is None else len(recipe.steps),
+        "blocked_tasks": sum(1 for person in shown if person["category"] == "blocked"),
+        "tasks": tasks,
+        "omitted_outside_reach": omitted,
+        "next": _next_command(row, state, step, complete),
+    }
+
+
+def map_loops(
+    ctx: Context,
+) -> tuple[dict[str, tuple[str, ...]], dict[str, dict[str, Any]]]:
+    """Every visible live loop lane, and which lanes each task belongs to."""
+    lanes: dict[str, dict[str, Any]] = {}
+    task_map: dict[str, list[str]] = {}
+    for row in visible_loops(ctx):
+        data = lane(ctx, row)
+        lanes[row.slug] = data
+        for task in data["tasks"]:
+            task_map.setdefault(task["slug"], []).append(row.slug)
+    return {slug: tuple(names) for slug, names in task_map.items()}, lanes
+
+
+def task_step(ctx: Context, task: str) -> dict[str, Any] | None:
+    """The live loop, recipe and current step a task acts at, if one exists."""
+    live = [row for row in task_loops(ctx, task) if row.category == "active"]
+    if len(live) != 1:
+        return None
+    row = live[0]
+    recipe = recipe_for(ctx, row.recipe)
+    detail: dict[str, Any] = {
+        "loop": row.slug,
+        "recipe": row.recipe,
+        "state": _state(row.category),
+        "step": None,
+        "complete": False,
+    }
+    if recipe is None:
+        return detail
+    if 1 <= row.step <= len(recipe.steps):
+        declared = recipe.steps[row.step - 1]
+        evidence = step_state(ctx, row, recipe, row.step, members(ctx, row.slug))
+        detail["step"] = {
+            "index": row.step,
+            "total": len(recipe.steps),
+            "kind": declared.kind,
+            "name": declared.name,
+            "met": evidence["met"],
+        }
+    elif row.step > len(recipe.steps):
+        detail["complete"] = True
+    return detail
+
+
+def read_loops(
+    ctx: Context, *, loop: str | None = None, max_chars: int = LOOPS_CHARS
+) -> dict[str, Any]:
+    """The loop-first read: every live loop as one bounded lane."""
+    chars = _bounded(max_chars, LOOPS_CHARS_BOUNDS, "max_chars")
+    if loop is not None:
+        row = loop_row(ctx, loop)
+        if not _loop_visible(ctx, row):
+            raise WriteRefused(
+                "PERMISSION_DENIED",
+                f"loop {loop!r} is outside the bot's read reach",
+                {"reason": "out_of_reach", "loop": loop},
+            )
+        lanes = [lane(ctx, row)]
+    else:
+        lanes = [lane(ctx, row) for row in visible_loops(ctx)]
+    header = [
+        "# Loops",
+        f"{len(lanes)} live loop(s). One lane per loop: recipe, current step, "
+        "owner and its tasks.",
+    ]
+    blocks = ["\n".join(header)]
+    shown: list[dict[str, Any]] = []
+    omitted_loops = 0
+    for index, item in enumerate(lanes):
+        block = "\n".join(_lane_lines(item))
+        candidate = "\n\n".join([*blocks, block])
+        if len(candidate) > chars:
+            omitted_loops = len(lanes) - index
+            break
+        blocks.append(block)
+        shown.append(item)
+    text = "\n\n".join(blocks)
+    if omitted_loops:
+        text += f"\n... {omitted_loops} more loop(s): narrow with read loops <loop>"
+    if len(text) > chars:
+        text = _clip(text, chars)
+    omitted_tasks = sum(item["omitted_outside_reach"] for item in lanes)
+    return {
+        "lanes": shown,
+        "total": len(lanes),
+        "omitted": {"loops": omitted_loops, "tasks": omitted_tasks},
+        "omitted_outside_reach": omitted_tasks,
+        "text": text,
+        "estimated_tokens": _tokens(text),
+    }
+
+
+def _lane_lines(item: dict[str, Any]) -> list[str]:
+    step = item["step"]
+    if item["complete"]:
+        where = "complete"
+    elif step is not None:
+        where = f"step {step['index']}/{step['total']} {step['kind']}"
+    elif item["state"] == "draft":
+        where = "not started"
+    elif item["state"] == "blocked":
+        where = "blocked"
+    else:
+        where = "no current step"
+    owner = item["assignee"] or "none"
+    lines = [
+        f"## {item['slug']} \"{item['title']}\"",
+        f"Recipe: {item['recipe'] or 'unknown'} | {where} | "
+        f"{item['steps_met']}/{item['steps_total']} steps met | "
+        f"{item['blocked_tasks']} blocked | owner: {owner}",
+    ]
+    for task in item["tasks"]:
+        evidence = (
+            "-"
+            if task["evidence"] is None
+            else ("met" if task["evidence"] else "missing")
+        )
+        blocked = " blocked" if task["blocked"] else ""
+        lines.append(
+            f"- {task['slug']} \"{task['title']}\" ({task['status']}, "
+            f"{task['state']}{blocked}) | evidence: {evidence}"
+        )
+    if item["omitted_outside_reach"]:
+        lines.append(
+            f"... {item['omitted_outside_reach']} task(s) outside reach"
+        )
+    if step is not None and not step["met"] and step["missing"]:
+        lines.append("Missing: " + "; ".join(step["missing"][:5]))
+    return lines
+
+
+def _bounded(value: Any, bounds: tuple[int, int], name: str) -> int:
+    low, high = bounds
+    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+        raise WriteRefused(
+            "VALIDATION_FAILED",
+            f"{name} must be an integer from {low} to {high}",
+            {name: value},
+        )
+    return value
+
+
+def _tokens(text: str) -> int:
+    return (len(text) + 3) // 4
+
+
+def _clip(text: str, chars: int) -> str:
+    if len(text) <= chars:
+        return text
+    note = "... trimmed: raise --max-chars or read loops <loop>"
+    lines = text.split("\n")
+    while lines and len("\n".join(lines)) + len(note) + 1 > chars:
+        lines.pop()
+    return "\n".join([*lines, note])[:chars]
+
 
 
 def _require_one_live(slug: str, loops: list[LoopRow]) -> None:

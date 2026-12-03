@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from context_rail.context import operating
+from context_rail.context import loops as loop_context
 from context_rail.context.operating import ItemRow, OperatingError
 from context_rail.kernel.timestamps import canonical_iso
 from context_rail.model.primitives import FINISHED_CATEGORIES
@@ -66,6 +67,8 @@ class MapTree:
     next: list[str]
     progress: dict[str, Any]
     labels: dict[str, str] = field(default_factory=dict)
+    task_loops: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    loops: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def depth(self, slug: str) -> int:
         depth = 0
@@ -115,6 +118,7 @@ class MapTree:
             else {"complete": rollup[0], "total": rollup[1]},
             "markers": self.markers(slug),
             "attachments": self.attachments.get(slug, 0),
+            "loops": list(self.task_loops.get(slug, ())),
             "updated": row.updated,
         }
 
@@ -223,6 +227,11 @@ def build_tree(
     except OperatingError:
         next_slugs = []
 
+    task_loops, loop_lanes = loop_context.map_loops(ctx)
+    task_loops = {
+        slug: names for slug, names in task_loops.items() if slug in rows
+    }
+
     return MapTree(
         rows=rows,
         parent=parent,
@@ -244,6 +253,8 @@ def build_tree(
         next=next_slugs[:_NEXT_CAP],
         progress=_progress(ctx, model),
         labels={name: operating.label(model, name) for name in ctx.pack.presets},
+        task_loops=task_loops,
+        loops=loop_lanes,
     )
 
 
@@ -313,6 +324,10 @@ def resolve_map(
             {**tree.node(slug), "path": _trail(tree, slug)} for slug in moved[:_LIST_CAP]
         ]
         blocks.append(_listing(tree, f"Changed since {_since(since)}: {len(moved)}", moved))
+    loop_scope = set(tree.rows) if center_slug is None else _subtree(tree, center_slug)
+    loops_block = _loops_block(tree, loop_scope)
+    if loops_block:
+        blocks.append(loops_block)
     if words is None:
         start = depth if depth is not None else (
             _CENTER_DEPTH if center_slug is not None else _WHOLE_DEPTH
@@ -322,6 +337,7 @@ def resolve_map(
         text = _clip(_join(header, blocks, []), chars)
         shown, omitted = [], 0
     payload["nodes"] = [tree.node(slug) for slug in shown]
+    payload["loops"] = list(tree.loops.values())
     payload["omitted"] = omitted
     payload["text"] = text
     payload["estimated_tokens"] = math.ceil(len(text) / 4)
@@ -362,6 +378,7 @@ def tree_payload(ctx: Context, tree: MapTree) -> dict[str, Any]:
         ],
         "depends_on": depends_on,
         "total": len(tree.rows),
+        "loops": list(tree.loops.values()),
     }
 
 
@@ -459,6 +476,17 @@ def _describe(tree: MapTree, slug: str, *, hidden: int = 0) -> str:
     if rollup is not None:
         parts.append(f"{rollup[0]}/{rollup[1]} done")
     parts.extend(marker.upper() for marker in tree.markers(slug))
+    for name in tree.task_loops.get(slug, ()):
+        item = tree.loops.get(name)
+        if item is None:
+            continue
+        owner = item.get("assignee") or "unassigned"
+        step = item.get("step")
+        if step is not None:
+            where = f"step {step['index']}/{step['total']}"
+        else:
+            where = "complete" if item.get("complete") else "no step"
+        parts.append(f"loop {name} · {where} · {owner}")
     count = tree.attachments.get(slug, 0)
     if count:
         parts.append(f"{count} attached")
@@ -522,6 +550,32 @@ def _center_lines(tree: MapTree, slug: str, payload: dict[str, Any]) -> list[str
     if payload["siblings"]:
         lines.append(
             "Siblings: " + "; ".join(row["slug"] for row in payload["siblings"])
+        )
+    return lines
+
+
+def _loops_block(tree: MapTree, scope: set[str]) -> list[str]:
+    """The live loops that touch ``scope``, each rolled up over its tasks."""
+    lanes = [
+        lane
+        for lane in tree.loops.values()
+        if any(task["slug"] in scope for task in lane["tasks"])
+    ]
+    if not lanes:
+        return []
+    lines = ["## Loops"]
+    for lane in lanes:
+        step = lane.get("step")
+        where = (
+            f"step {step['index']}/{step['total']} {step['kind']}"
+            if step is not None
+            else ("complete" if lane.get("complete") else lane["state"])
+        )
+        lines.append(
+            f"- {lane['slug']} \"{lane['title']}\" ({lane['recipe'] or 'unknown recipe'})"
+            f" | {where} | {lane['steps_met']}/{lane['steps_total']} steps met"
+            f" | {lane['blocked_tasks']} blocked"
+            f" | owner: {lane['assignee'] or 'none'}"
         )
     return lines
 

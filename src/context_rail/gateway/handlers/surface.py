@@ -5,14 +5,14 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from context_rail.context import operating, surface
-from context_rail.gateway.handlers.common import read_refusal
+from context_rail.gateway.handlers.common import read_refusal, read_row_refusal
 from context_rail.gateway.identity import ANONYMOUS
 from context_rail.store.write import WriteRefused
 
 if TYPE_CHECKING:
     from context_rail.gateway.gateway import Context
 
-__all__ = ["explain", "map", "model", "next", "types", "why"]
+__all__ = ["explain", "loops", "map", "model", "next", "types", "why"]
 
 _QUEUE_CARDS = 10
 _QUEUE_CAP = 50
@@ -186,6 +186,26 @@ def map(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
             find=args.get("find"),
             since=args.get("since"),
             max_chars=args["max_chars"],
+        )
+    except operating.OperatingError as error:
+        raise WriteRefused(error.code, error.message, error.details) from None
+
+
+def loops(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
+    """Every live loop as one lane, bounded and read through the caller's reach."""
+    from context_rail.context import loops as loop_context
+
+    slug = args.get("loop")
+    try:
+        if slug:
+            row = loop_context.loop_row(ctx, slug)
+            refused = read_row_refusal(
+                ctx, slug, path=row.path, preset=row.preset
+            )
+            if refused is not None:
+                raise refused
+        return loop_context.read_loops(
+            ctx, loop=slug or None, max_chars=args["max_chars"]
         )
     except operating.OperatingError as error:
         raise WriteRefused(error.code, error.message, error.details) from None
