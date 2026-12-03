@@ -43,6 +43,7 @@ __all__ = [
     "TOKENS",
     "initial_manifest",
     "load_manifest",
+    "load_manifest_for_upgrade",
     "manifest_from_mapping",
     "manifest_needs_graph",
     "render_path",
@@ -159,6 +160,31 @@ def load_manifest_unchecked(store: Path) -> Manifest:
     if not path.is_file():
         _refuse("rail.yaml is missing")
     return _parse_manifest(path)
+
+
+def load_manifest_for_upgrade(store: Path) -> Manifest:
+    """Read ``rail.yaml`` for upgrade, adopting the scoped maps the owner added.
+
+    A schema 3 manifest may not declare ``bot`` or ``task``. An owner who has
+    added either has adopted the schema 4 boundary, so upgrade reads it as 4 to
+    rewrite the declared schema; a schema 3 manifest without them is unchanged.
+    """
+    path = Path(store) / "rail.yaml"
+    if not path.is_file():
+        _refuse("rail.yaml is missing")
+    data = load_yaml(_read_text(path))
+    if not isinstance(data, dict):
+        _refuse("rail.yaml must be a mapping")
+    if data.get("schema") != 3 or not ({"bot", "task"} & set(data)):
+        return _parse_manifest(path)
+    promoted = {**data, "schema": SCHEMA_VERSION}
+    manifest = _manifest(_mapping(promoted, "rail.yaml"))
+    try:
+        load_pack(manifest.pack, Path(store))
+    except (ModelError, OSError):
+        return manifest
+    _check_against_pack(manifest, Path(store))
+    return manifest
 
 
 def manifest_from_mapping(data: Any, store: Path | None = None) -> Manifest:

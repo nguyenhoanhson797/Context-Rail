@@ -113,6 +113,11 @@ SEVERITIES: dict[str, str] = {
     "seat_anchor_missing": "error",
     "role_skill_missing": "warning",
     "session_stale": "warning",
+    "master_missing": "error",
+    "hosted_workspace_stale": "warning",
+    "bot_artifact_unexpected": "warning",
+    "session_seat_revoked": "warning",
+    "marker_tracked": "warning",
 }
 
 SEVERITIES.update(stage2.SEVERITY)
@@ -222,6 +227,7 @@ def run_doctor(store: Path, manifest: Manifest, pack: Pack, ix: Index) -> dict[s
     )
     issues.extend(_profile_issues(context, rows))
     issues.extend(_seat_issues(store, pack, ix))
+    issues.extend(_bot_workspace_issues(store, pack, ix))
     issues.extend(_adapter_issues(store, ix))
     issues.extend(stage2.issues(store, manifest, pack, ix))
     issues.sort(key=lambda issue: (issue["path"], issue["code"]))
@@ -1406,6 +1412,165 @@ def _seat_path(ix: Index, seat: str) -> str:
         (seat, *GRANT_KINDS),
     ).fetchone()
     return row[0] if row is not None else f"records/{seat}.json"
+
+
+def _bot_workspace_issues(
+    store: Path, pack: Pack, ix: Index
+) -> list[dict[str, Any]]:
+    """Bot workspace health: the master, rendered copies, sessions and markers."""
+    from context_rail.model.roles import has_workspace, master_role
+    from context_rail.store import query
+
+    roles = getattr(pack.operating, "roles", None)
+    if not roles:
+        return []
+    live = query.live_seats(ix)
+    issues: list[dict[str, Any]] = []
+    master = master_role(roles)
+    if (
+        has_workspace(roles)
+        and master is not None
+        and not any(seat.role == master.name for seat in live.values())
+    ):
+        issues.append(
+            _issue(
+                "master_missing",
+                f"packs/{pack.name}/pack.yaml",
+                f"the pack declares read/write workspace roles but no live bot holds "
+                f"the master role {master.name!r}",
+                fix=f"rail bot grant <master> --role {master.name} --anchor project",
+                details={"master": master.name},
+            )
+        )
+    pack_mtime = _file_mtime(Path(store) / "packs" / pack.name / "pack.yaml")
+    for name, seat in sorted(live.items()):
+        artifacts = _rendered_artifacts(store, name)
+        if seat.workspace == "hosted":
+            stale = sorted(
+                rel
+                for rel in artifacts
+                if _file_mtime(Path(store) / rel) is not None
+                and pack_mtime is not None
+                and _file_mtime(Path(store) / rel) < pack_mtime
+            )
+            if stale:
+                issues.append(
+                    _issue(
+                        "hosted_workspace_stale",
+                        stale[0],
+                        f"the rendered workspace for hosted bot {name!r} is older "
+                        "than its role's current pack",
+                        fix=f"rail bot render {name}",
+                        details={"bot": name, "artifacts": stale[:5]},
+                    )
+                )
+        elif seat.workspace in ("external", "none") and artifacts:
+            issues.append(
+                _issue(
+                    "bot_artifact_unexpected",
+                    artifacts[0],
+                    f"bot {name!r} has workspace {seat.workspace!r} but holds rendered "
+                    "artifacts only a hosted bot may have",
+                    fix=f"remove the rendered files, or grant the bot --workspace hosted",
+                    details={
+                        "bot": name,
+                        "workspace": seat.workspace,
+                        "artifacts": artifacts[:5],
+                    },
+                )
+            )
+    moment = time.time()
+    for path, session in iter_sessions(store):
+        if session.task is None:
+            continue
+        if session.expires is not None and moment >= session.expires:
+            continue
+        if session.seat in live:
+            continue
+        issues.append(
+            _issue(
+                "session_seat_revoked",
+                str(path),
+                f"the task session for bot {session.seat!r} on {session.task!r} "
+                "belongs to a bot that is no longer live",
+                fix=f"rail bot close {session.seat} --task {session.task}",
+                details={"seat": session.seat, "task": session.task},
+            )
+        )
+    issues.extend(_tracked_marker_issues(store))
+    return issues
+
+
+def _rendered_artifacts(store: Path, bot: str) -> list[str]:
+    """Every rendered artifact under the bot folder or an open task's folder."""
+    found: list[str] = []
+    skills = Path(store) / "bots" / bot / "skills"
+    if skills.is_dir():
+        for path in skills.rglob("*"):
+            if path.is_file():
+                found.append(path.relative_to(store).as_posix())
+    moment = time.time()
+    for _, session in iter_sessions(store):
+        if session.seat != bot or session.task is None:
+            continue
+        if session.expires is not None and moment >= session.expires:
+            continue
+        rel = f"tasks/{session.task}/AGENTS.md"
+        if (Path(store) / rel).is_file():
+            found.append(rel)
+    return sorted(set(found))
+
+
+def _file_mtime(path: Path) -> float | None:
+    try:
+        return path.stat().st_mtime
+    except OSError:
+        return None
+
+
+def _tracked_marker_issues(store: Path) -> list[dict[str, Any]]:
+    """One warning per tracked in-store ``.rail-workspace.json``."""
+    from context_rail.store.git_index import read_index
+    from context_rail.store.location import (
+        MARKER_NAME,
+        StoreLocationError,
+        worktree_git_dir,
+    )
+
+    try:
+        found = worktree_git_dir(Path(store))
+    except (OSError, StoreLocationError):
+        return []
+    if found is None:
+        return []
+    git_dir, root = found
+    snapshot = read_index(git_dir, root)
+    if snapshot.unknown is not None and snapshot.unknown != "index_missing":
+        return []
+    try:
+        prefix = Path(store).resolve().relative_to(Path(root).resolve()).as_posix()
+    except ValueError:
+        return []
+    if prefix == ".":
+        prefix = ""
+    issues: list[dict[str, Any]] = []
+    for entry in sorted(snapshot.entries):
+        if entry.rsplit("/", 1)[-1] != MARKER_NAME:
+            continue
+        if prefix and not (entry == prefix or entry.startswith(prefix + "/")):
+            continue
+        rel = entry[len(prefix) + 1 :] if prefix else entry
+        issues.append(
+            _issue(
+                "marker_tracked",
+                rel,
+                f"the workspace marker {rel!r} is tracked by git; it is harness "
+                "state, not store content",
+                fix=f"git rm --cached {entry}",
+                details={"path": entry},
+            )
+        )
+    return issues
 
 
 def _adapter_issues(store: Path, ix: Index) -> list[dict[str, Any]]:

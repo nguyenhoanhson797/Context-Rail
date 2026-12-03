@@ -307,3 +307,51 @@ def test_role_mode_upgrade_accepts_the_documented_human_actor_on_a_human_channel
         )
 
     assert is_ok(result), result
+
+
+def _schema_three(store: Path, *, scoped: bool) -> dict:
+    path = store / "rail.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document["schema"] = 3
+    if not scoped:
+        document.pop("bot")
+        document.pop("task")
+    path.write_text(
+        yaml.safe_dump(document, sort_keys=False), encoding="utf-8", newline="\n"
+    )
+    return document
+
+
+def test_upgrade_promotes_an_owner_adopted_schema_three_store(
+    role_store: SimpleNamespace,
+) -> None:
+    store = role_store.store
+    before = _schema_three(store, scoped=True)
+
+    with as_human():
+        upgraded = invoke("upgrade", {"confirm": PHRASE}, store=store, actor=None)
+    assert is_ok(upgraded), upgraded
+
+    assert "rail.yaml" in upgraded["value"]["changed"]
+    after = yaml.safe_load((store / "rail.yaml").read_text(encoding="utf-8"))
+    assert after["schema"] == 4
+    assert after["bot"] == before["bot"] and after["task"] == before["task"]
+    with as_human():
+        listed = invoke("bot list", {}, store=store, actor=None)
+    assert is_ok(listed), listed
+
+
+def test_upgrade_leaves_a_schema_three_store_without_the_scoped_maps(
+    role_store: SimpleNamespace,
+) -> None:
+    store = role_store.store
+    _schema_three(store, scoped=False)
+
+    with as_human():
+        upgraded = invoke("upgrade", {"confirm": PHRASE}, store=store, actor=None)
+    assert is_ok(upgraded), upgraded
+
+    assert "rail.yaml" not in upgraded["value"]["changed"]
+    after = yaml.safe_load((store / "rail.yaml").read_text(encoding="utf-8"))
+    assert after["schema"] == 3
+    assert "bot" not in after and "task" not in after

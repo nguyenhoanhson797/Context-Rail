@@ -69,7 +69,7 @@ from context_rail.model.errors import ModelError
 from context_rail.model.manifest import (
     Manifest,
     load_manifest,
-    load_manifest_unchecked,
+    load_manifest_for_upgrade,
     render_path,
 )
 from context_rail.model.pack import Pack, load_pack
@@ -1188,7 +1188,7 @@ def _open_manifest_only(
         raise WriteRefused("NOT_FOUND", "no store found")
     return Context(
         store=found,
-        manifest=load_manifest_unchecked(found),
+        manifest=load_manifest_for_upgrade(found),
         pack=None,  # type: ignore[arg-type]
         actor=actor,
         actor_named=actor_named,

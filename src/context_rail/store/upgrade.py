@@ -20,6 +20,7 @@ from context_rail.core.util import load_yaml
 from context_rail.model.cto import REMOVED_PROFILE_KEYS
 from context_rail.model.manifest import Manifest
 from context_rail.model.pack import RENAMED_EXECUTION_KEYS, REMOVED_EXECUTION_KEYS
+from context_rail.model.primitives import SCHEMA_VERSION
 
 __all__ = [
     "UpgradeChange",
@@ -179,6 +180,9 @@ def plan_upgrade(store: Path, manifest: Manifest) -> list[UpgradeChange]:
     """Every file under ``store`` the upgrade would rewrite, in path order."""
     store = Path(store)
     changes: list[UpgradeChange] = []
+    manifest_change = _plan_manifest(store)
+    if manifest_change is not None:
+        changes.append(manifest_change)
     for rel in _profile_paths(store, manifest):
         _add(changes, store, rel, upgrade_profile_text)
     for rel in _pack_paths(store):
@@ -187,6 +191,33 @@ def plan_upgrade(store: Path, manifest: Manifest) -> list[UpgradeChange]:
     if charter is not None and (store / charter).is_file():
         _add(changes, store, charter, upgrade_charter_text)
     return sorted(changes, key=lambda change: change.rel)
+
+
+def _plan_manifest(store: Path) -> UpgradeChange | None:
+    """The schema bump an owner's adopted scoped maps need, if any."""
+    path = store / "rail.yaml"
+    if not path.is_file():
+        return None
+    before = path.read_bytes()
+    try:
+        text = before.decode("utf-8")
+        data = load_yaml(text)
+    except (UnicodeDecodeError, yaml.YAMLError):
+        return None
+    if not isinstance(data, dict) or data.get("schema") != 3:
+        return None
+    if "bot" not in data and "task" not in data:
+        return None
+    updated = _copy(data)
+    updated["schema"] = SCHEMA_VERSION
+    newline = "\r\n" if "\r\n" in text else "\n"
+    dumped = yaml.safe_dump(updated, sort_keys=False, allow_unicode=True, width=1000)
+    return UpgradeChange(
+        "rail.yaml",
+        before,
+        dumped.replace("\n", newline).encode("utf-8"),
+        (f"promoted the adopted bot/task placements to schema {SCHEMA_VERSION}",),
+    )
 
 
 def _add(changes: list[UpgradeChange], store: Path, rel: str, rewrite: Any) -> None:
