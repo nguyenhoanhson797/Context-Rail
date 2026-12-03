@@ -64,7 +64,7 @@ def starter_roles(pack: Pack) -> dict[str, Any]:
         "lead": _lead(pack, items, leaves, [*level_roles.values(), *workers])
     }
     for preset, name in level_roles.items():
-        roles[name] = _level_lead(pack, preset, leaves, shared, workers)
+        roles[name] = _level_lead(pack, preset, leaves, shared)
     if leaves:
         roles["implementer"] = _implementer(leaves, notes)
         roles["reviewer"] = _reviewer(leaves, notes)
@@ -110,7 +110,7 @@ def _lead(
 
 
 def _level_lead(
-    pack: Pack, preset: str, leaves: list[str], shared: list[str], grants: list[str]
+    pack: Pack, preset: str, leaves: list[str], shared: list[str]
 ) -> dict[str, Any]:
     read: list[Any] = ["anchor", {"up": 1}]
     if shared:
@@ -132,7 +132,6 @@ def _level_lead(
             "triage": leaves,
             "execution": leaves,
             "actions": list(pack.actions),
-            "grant": grants,
         },
         "sees": {
             "up": 1,

@@ -673,7 +673,7 @@ def test_role_validation_and_readable_but_unwritable_seat_refusal(tmp_path: Path
             "phase-lead": {
                 "anchor": {"level": "phase"},
                 "reach": {"read": ["anchor", {"up": 1}], "write": ["anchor"], "code": {"read": ["**"], "write": []}},
-                "can": {"add": ["task"], "result": ["task"], "grant": ["observer"]},
+                "can": {"add": ["task"], "result": ["task"]},
                 "sees": {"up": 1, "down": "all", "parts": ["title", "status", "results"]},
             },
             "observer": {

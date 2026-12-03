@@ -26,6 +26,7 @@ from context_rail.model.errors import ModelError
 from context_rail.model.fields import relative_path, reserved_fields
 from context_rail.model.operating import OperatingSpec, parse_operating
 from context_rail.model.primitives import (
+    BOT_PRESETS,
     CATEGORIES,
     PACK_POLICY_KEYS,
     PRIMITIVES,
@@ -768,6 +769,12 @@ def _preset(
     primitive = entry["primitive"]
     if not isinstance(primitive, str) or primitive not in PRIMITIVES:
         _refuse(f"preset {name!r} has unknown primitive {primitive!r}")
+    fixed = BOT_PRESETS.get(name)
+    if fixed is not None and primitive != fixed:
+        _refuse(
+            f"preset {name!r} is fixed engine vocabulary: it is a {fixed} preset, "
+            f"not {primitive!r}"
+        )
     workflow = entry.get("workflow", "default")
     if not isinstance(workflow, str) or workflow not in workflows:
         _refuse(f"preset {name!r} names unknown workflow {workflow!r}")

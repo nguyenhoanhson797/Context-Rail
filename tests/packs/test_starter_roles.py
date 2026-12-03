@@ -98,7 +98,10 @@ def test_starter_roles_parse_for_every_shipped_pack(name: str, tmp_path: Path) -
     for preset in _levels(pack):
         lead = roles[f"{preset}-lead"]
         assert lead.anchor.kind == "level" and lead.anchor.presets == (preset,)
-        assert set(lead.can.methods["grant"]) == {"implementer", "reviewer"}
+        assert "grant" not in lead.can.methods
+    assert [name for name, role in roles.items() if "grant" in role.can.methods] == [
+        "lead"
+    ]
 
 
 @pytest.mark.parametrize("name", SHIPPED)
@@ -142,7 +145,7 @@ def test_a_pack_without_leaf_presets_gets_no_workers(tmp_path: Path) -> None:
 
     assert "implementer" not in roles and "reviewer" not in roles
     assert roles["lead"]["can"]["grant"] == ["scene-lead"]
-    assert roles["scene-lead"]["can"]["grant"] == []
+    assert "grant" not in roles["scene-lead"]["can"]
 
 
 def test_budgets_follow_the_role_kind(tmp_path: Path) -> None:

@@ -3,18 +3,23 @@
 from __future__ import annotations
 
 import copy
+from pathlib import Path
 from typing import Any
 
 import pytest
+from helpers import write_pack
 
 from context_rail.model.errors import ModelError
 from context_rail.model.pack import Pack, load_pack
 from context_rail.model.roles import (
     CAN_KEYS,
     CAN_TOOLS,
+    GRANT_MODES,
     Anchor,
     ReachTerm,
     check_profile_narrows,
+    grant_modes,
+    master_role,
     parse_roles,
     role_as_dict,
     role_tools,
@@ -76,7 +81,6 @@ _ROLES: dict[str, Any] = {
             "move": {"shot": ["generating", "review"]},
             "link": ["part_of", "depends_on"],
             "candidate": ["shot"],
-            "grant": ["implementer", "validator"],
         },
         "sees": {
             "up": 1,
@@ -332,6 +336,24 @@ def test_role_tools_name_canonical_write_tools_only(pack: Pack) -> None:
             (("lead.can.grant", ["ghost"]),), "unknown role", id="grant-missing-role"
         ),
         pytest.param(
+            (("scene-manager.can.grant", ["implementer"]),),
+            "only the project-anchored master may grant",
+            id="non-master-holds-grant",
+        ),
+        pytest.param(
+            (
+                ("validator.anchor", "project"),
+                ("validator.can.grant", ["implementer"]),
+            ),
+            "exactly one master",
+            id="two-masters",
+        ),
+        pytest.param(
+            (("lead.can.grant", _DELETE),),
+            "role holding grant",
+            id="zero-masters",
+        ),
+        pytest.param(
             (("lead.can.relocate", "yes"),), "true or false", id="relocate-not-bool"
         ),
         pytest.param(
@@ -544,4 +566,115 @@ def test_a_removed_launcher_key_is_refused_in_a_role(pack: Pack) -> None:
 
         with pytest.raises(ModelError, match="unknown key"):
             parse_roles(raw, pack)
+
+
+def test_grant_belongs_to_one_master(pack: Pack) -> None:
+    roles = parse_roles(_roles(), pack)
+
+    assert master_role(roles) is roles["lead"]
+    assert grant_modes(roles["lead"]) == ("none",)
+    assert grant_modes(roles["validator"]) == ("none", "external", "hosted")
+    assert grant_modes(roles["implementer"]) == ("none", "external", "hosted")
+    assert GRANT_MODES == {
+        "none": ("none",),
+        "read": ("none", "external", "hosted"),
+        "write": ("none", "external", "hosted"),
+    }
+
+
+def test_a_none_only_pack_needs_no_master(pack: Pack) -> None:
+    raw = _roles(
+        ("lead.can.grant", _DELETE),
+        ("implementer.workspace", "none"),
+        ("validator.workspace", "none"),
+    )
+
+    roles = parse_roles(raw, pack)
+
+    assert master_role(roles) is None
+
+
+_BOT_PRESETS: dict[str, Any] = {
+    "bot-profile": {"primitive": "actor", "tags": []},
+    "bot-brief": {"primitive": "note", "tags": []},
+    "bot-handoff": {"primitive": "note", "tags": []},
+    "bot-memory": {"primitive": "note", "tags": []},
+}
+
+_BOT_ROLES: dict[str, Any] = {
+    "lead": {
+        "anchor": "project",
+        "reach": {"read": ["project"], "write": ["project"]},
+        "can": {"grant": ["worker"]},
+        "workspace": "none",
+    },
+    "worker": {
+        "anchor": {"item": ["task"]},
+        "reach": {"read": ["anchor"], "write": ["anchor"]},
+        "workspace": "write",
+    },
+}
+
+
+def _bot_pack(tmp_path: Path, presets: dict[str, Any]) -> Pack:
+    document = {
+        "name": "botsy",
+        "version": 2,
+        "statuses": {"todo": "not_started", "done": "done"},
+        "initial": "todo",
+        "transitions": {"todo": ["done"], "done": []},
+        "presets": {"task": {"primitive": "item", "tags": ["task"]}, **presets},
+        "policy": {"stuck_hours": 24},
+    }
+    write_pack(tmp_path, "botsy", document)
+    return load_pack("botsy", tmp_path)
+
+
+def test_a_bot_pack_places_the_presets_its_roles_need(tmp_path: Path) -> None:
+    pack = _bot_pack(tmp_path, copy.deepcopy(_BOT_PRESETS))
+
+    assert parse_roles(_BOT_ROLES, pack)["worker"].workspace == "write"
+
+
+def test_a_none_role_in_a_bot_pack_needs_the_profile_actor(tmp_path: Path) -> None:
+    presets = {k: v for k, v in _BOT_PRESETS.items() if k != "bot-profile"}
+    pack = _bot_pack(tmp_path, presets)
+
+    _refused(pack, _BOT_ROLES, "bot-profile")
+
+
+def test_a_workspace_role_needs_the_other_three_bot_presets(tmp_path: Path) -> None:
+    pack = _bot_pack(tmp_path, {"bot-profile": dict(_BOT_PRESETS["bot-profile"])})
+
+    _refused(pack, _BOT_ROLES, "bot-brief")
+
+
+def test_none_roles_with_only_the_profile_preset_are_valid(tmp_path: Path) -> None:
+    pack = _bot_pack(tmp_path, {"bot-profile": dict(_BOT_PRESETS["bot-profile"])})
+    raw = {
+        "lead": {**_BOT_ROLES["lead"], "can": {"grant": ["watcher"]}},
+        "watcher": {
+            "anchor": {"item": ["task"]},
+            "reach": {"read": ["anchor"], "write": ["anchor"]},
+            "workspace": "none",
+        },
+    }
+
+    assert parse_roles(raw, pack)["watcher"].workspace == "none"
+
+
+def test_a_human_role_is_exempt_from_the_bot_rules(tmp_path: Path) -> None:
+    pack = _bot_pack(tmp_path, {"bot-profile": dict(_BOT_PRESETS["bot-profile"])})
+    raw = {
+        "member": {
+            "anchor": "project",
+            "reach": {"read": ["project"], "write": ["project"]},
+            "can": {"grant": []},
+            "human": True,
+        },
+    }
+
+    roles = parse_roles(raw, pack)
+
+    assert master_role(roles) is None
 

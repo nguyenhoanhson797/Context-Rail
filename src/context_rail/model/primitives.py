@@ -2,6 +2,16 @@
 
 PRIMITIVES = ("item", "note", "record", "check", "actor", "policy")
 
+#: The four bot-document presets, fixed engine vocabulary like the
+#: primitives: a pack may template and map them, never rename them or
+#: change their kind.
+BOT_PRESETS: dict[str, str] = {
+    "bot-profile": "actor",
+    "bot-brief": "note",
+    "bot-handoff": "note",
+    "bot-memory": "note",
+}
+
 RELATIONS = (
     "part_of",
     "depends_on",

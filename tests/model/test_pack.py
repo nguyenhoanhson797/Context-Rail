@@ -232,6 +232,15 @@ def test_invalid_local_pack_is_refused(
         assert err.value.code == "VALIDATION_FAILED"
 
 
+def test_a_bot_preset_keeps_its_fixed_kind(tmp_path: Path) -> None:
+    _write_pack(
+        tmp_path, _pack(("presets.bot-profile", {"primitive": "item", "tags": []}))
+    )
+
+    with pytest.raises(ModelError, match="fixed engine vocabulary"):
+        load_pack("basic", tmp_path)
+
+
 @pytest.mark.parametrize(("key", "value"), [("stuck_hours", 0.5), ("stuck_hours", 0)])
 def test_policy_values_are_accepted_and_kept(
     tmp_path: Path, key: str, value: float | int

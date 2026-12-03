@@ -10,6 +10,7 @@ The engine reads these blocks and never branches on a role name.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -24,7 +25,7 @@ from context_rail.model.fields import (
     string_list,
 )
 from context_rail.model.patterns import Pattern, parse_pattern
-from context_rail.model.primitives import RELATIONS
+from context_rail.model.primitives import BOT_PRESETS, RELATIONS
 
 if TYPE_CHECKING:
     from context_rail.model.cto import Profile
@@ -35,6 +36,7 @@ __all__ = [
     "CAN_KEYS",
     "CAN_TOOLS",
     "CODE_KEYS",
+    "GRANT_MODES",
     "MAX_NAME_LENGTH",
     "REACH_KEYS",
     "READ_TERMS",
@@ -50,7 +52,9 @@ __all__ = [
     "Role",
     "Sees",
     "check_profile_narrows",
+    "grant_modes",
     "is_name",
+    "master_role",
     "parse_roles",
     "role_as_dict",
     "role_tools",
@@ -105,6 +109,12 @@ SEES_PARTS = (
     "code_area",
 )
 WORKSPACES = ("none", "read", "write")
+#: The grant modes each workspace ceiling allows; ``none`` is the default mode.
+GRANT_MODES: dict[str, tuple[str, ...]] = {
+    "none": ("none",),
+    "read": ("none", "external", "hosted"),
+    "write": ("none", "external", "hosted"),
+}
 STEP_KINDS = ("produce", "review", "grant")
 ANCHOR_KINDS = ("project", "level", "item")
 READ_TERMS = ("project", "anchor", "up", "related", "preset", "path")
@@ -190,7 +200,74 @@ def parse_roles(raw: Any, pack: Pack) -> dict[str, Role]:
                 f"operating.roles has an invalid role name {name!r}; "
                 f"use a lowercase slug of at most {MAX_NAME_LENGTH} characters"
             )
-    return {name: _role(name, data[name], pack, names) for name in names}
+    roles = {name: _role(name, data[name], pack, names) for name in names}
+    _check_bot_presets(pack, roles)
+    _check_master(roles)
+    return roles
+
+
+def master_role(roles: Mapping[str, Role]) -> Role | None:
+    """The derived master: the project-anchored bot role that holds ``grant``.
+
+    Derived, never stored, so the pack's semantic digest does not move.
+    """
+    for role in roles.values():
+        if (
+            not role.human
+            and role.anchor.kind == "project"
+            and "grant" in role.can.methods
+        ):
+            return role
+    return None
+
+
+def grant_modes(role: Role) -> tuple[str, ...]:
+    """The grant modes a role's workspace ceiling allows."""
+    return GRANT_MODES[role.workspace]
+
+
+def _check_bot_presets(pack: Pack, roles: dict[str, Role]) -> None:
+    """A bot-adopting pack must declare the presets its bot roles place."""
+    if not any(name in pack.presets for name in BOT_PRESETS):
+        return
+    for name, role in roles.items():
+        if role.human:
+            continue
+        required = ("bot-profile",) if role.workspace == "none" else tuple(BOT_PRESETS)
+        for preset in required:
+            if preset not in pack.presets:
+                refuse(
+                    f"role {name!r} has workspace {role.workspace!r} but the pack "
+                    f"does not declare preset {preset!r}"
+                )
+
+
+def _check_master(roles: dict[str, Role]) -> None:
+    """Grant belongs to the master: one project-anchored bot role at most."""
+    holders = {
+        name: role
+        for name, role in roles.items()
+        if not role.human and "grant" in role.can.methods
+    }
+    for name, role in holders.items():
+        if role.anchor.kind != "project":
+            refuse(
+                f"role {name!r} holds grant but is anchored at {role.anchor.kind}; "
+                "only the project-anchored master may grant"
+            )
+    if len(holders) > 1:
+        refuse(
+            "two roles hold grant ("
+            + ", ".join(sorted(holders))
+            + "); a pack has exactly one master"
+        )
+    if not holders and any(
+        role.workspace in ("read", "write") for role in roles.values()
+    ):
+        refuse(
+            "a pack with a read or write workspace role needs one project-anchored "
+            "role holding grant (the master)"
+        )
 
 
 def is_name(value: str) -> bool:

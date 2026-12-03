@@ -103,7 +103,6 @@ def _init_role_result_store(tmp_path: Path, *, different_model: bool = False) ->
                 "can": {
                     "add": ["task", "bug"],
                     "result": ["task", "bug"],
-                    "grant": ["implementer", "reviewer"],
                 },
                 "sees": {"up": 1, "down": "all", "parts": ["title", "status", "next", "results"]},
             },
