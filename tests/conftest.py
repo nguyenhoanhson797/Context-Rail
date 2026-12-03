@@ -30,6 +30,9 @@ from context_rail.store.doc import etag
 from context_rail.store.index import Index
 from context_rail.store.location import local_dir
 from helpers import (
+    BOT_MAP,
+    BOT_PRESETS,
+    TASK_MAP,
     InjectedFault,
     approve_picture,
     approve_store,
@@ -916,8 +919,16 @@ def _build_role_store(tmp_path: Path) -> SimpleNamespace:
     document = yaml.safe_load((local / "pack.yaml").read_text(encoding="utf-8"))
     document["operating"]["version"] = 2
     document["operating"]["roles"] = starter_roles(load_pack("scrum", store))
+    document["presets"].update(copy.deepcopy(BOT_PRESETS))
     (local / "pack.yaml").write_text(
         yaml.safe_dump(document, sort_keys=False), encoding="utf-8", newline="\n"
+    )
+    manifest_path = store / "rail.yaml"
+    manifest = yaml.safe_load(manifest_path.read_text(encoding="utf-8"))
+    manifest["bot"] = dict(BOT_MAP)
+    manifest["task"] = dict(TASK_MAP)
+    manifest_path.write_text(
+        yaml.safe_dump(manifest, sort_keys=False), encoding="utf-8", newline="\n"
     )
     with as_human():
         approved = approve_picture(store, actor=None)

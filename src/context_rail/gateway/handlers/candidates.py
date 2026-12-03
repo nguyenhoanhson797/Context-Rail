@@ -133,6 +133,8 @@ def _record(
     if seat is not None:
         payload["seat"] = seat.seat
         payload["seat_role"] = seat.role
+        if identity.pointer is not None:
+            payload["pointer"] = identity.pointer
     if profile_name is not None and profile is not None:
         payload["profile"] = profile_name
         payload["profile_version"] = profile.version

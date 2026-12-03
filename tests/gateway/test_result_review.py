@@ -111,6 +111,10 @@ def _init_git_result_store(
 
     doc = result_pack_document()
     if with_roles:
+        doc.setdefault("presets", {})["bot-profile"] = {
+            "primitive": "actor",
+            "tags": [],
+        }
         doc["operating"] = {
             "version": 2,
             "unit": "task",

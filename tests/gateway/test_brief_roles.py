@@ -125,6 +125,7 @@ def test_a_reviewer_seat_without_a_candidate_is_refused_in_contractless_pack(
     from helpers import _write_charter, approve_picture, init_pack_store, nested_pack_document
 
     doc = nested_pack_document("legacy-roles")
+    doc.setdefault("presets", {})["bot-profile"] = {"primitive": "actor", "tags": []}
     doc["version"] = 2
     doc["presets"]["task"]["workflow"] = "sprint"
     doc["workflows"] = {
@@ -183,6 +184,7 @@ def test_a_reviewer_seat_with_commitless_result_reads_result_brief_without_git(
     from helpers import DEFAULT_PRODUCER_SECTIONS, DEFAULT_REVIEW_SECTIONS, init_pack_store, result_body, result_pack_document
 
     doc = result_pack_document()
+    doc.setdefault("presets", {})["bot-profile"] = {"primitive": "actor", "tags": []}
     doc["presets"]["phase"] = {"primitive": "item", "tags": ["phase"], "container": True}
     doc["operating"] = {
         "version": 2,

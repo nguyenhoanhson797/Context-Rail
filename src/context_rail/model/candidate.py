@@ -68,6 +68,7 @@ CANDIDATE_KEYS = (
     "actor",
     "seat",
     "seat_role",
+    "pointer",
     "profile",
     "profile_version",
     "skills",
@@ -98,6 +99,7 @@ class Candidate:
     diff_truncated: bool = False
     seat: str | None = None
     seat_role: str | None = None
+    pointer: str | None = None
     profile: str | None = None
     profile_version: int | None = None
     skills: tuple[dict[str, Any], ...] = ()
@@ -135,6 +137,7 @@ def parse_candidate(payload: dict[str, Any]) -> Candidate:
         diff_truncated=boolean(data.get("diff_truncated", False), "candidate.diff_truncated"),
         seat=_optional_text(data.get("seat"), "candidate.seat"),
         seat_role=_optional_text(data.get("seat_role"), "candidate.seat_role"),
+        pointer=_optional_text(data.get("pointer"), "candidate.pointer"),
         profile=_optional_text(data.get("profile"), "candidate.profile"),
         profile_version=_optional_positive(
             data.get("profile_version"), "candidate.profile_version"

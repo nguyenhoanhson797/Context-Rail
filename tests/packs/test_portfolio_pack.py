@@ -6,12 +6,20 @@ import json
 from pathlib import Path
 from typing import Any
 
-from helpers import approve_picture, as_human, open_test_session, record_result_for_test, run_git
+from helpers import (
+    approve_picture,
+    as_human,
+    open_test_session,
+    record_result_for_test,
+    run_git,
+    write_record,
+)
 from portfolio_helpers import _answers_file, commit_all, make_child_repo
 
 from context_rail.core.result import is_ok
 from context_rail.gateway.execution import caller_identity
 from context_rail.gateway.gateway import invoke
+from context_rail.model.seats import SEAT_GRANTED
 from context_rail.store.doc import etag
 
 
@@ -54,11 +62,22 @@ def _etag(store: Path, slug: str) -> str:
 def _grant_seat(
     store: Path, seat: str, role: str, *, anchor: str, as_seat: str | None = None
 ) -> dict[str, Any]:
-    args = {"bot": seat, "role": role, "anchor": anchor}
-    if as_seat is None:
-        with as_human():
-            return invoke("seat grant", args, store=store, actor=None)
-    return _as_seat(store, as_seat, "seat grant", args)
+    granted_by = as_seat or "human"
+    write_record(
+        store,
+        f"seat-{seat}",
+        SEAT_GRANTED,
+        {
+            "schema": 1,
+            "seat": seat,
+            "role": role,
+            "anchor": anchor,
+            "granted_by": granted_by,
+        },
+        at="2026-11-10T10:00:00Z",
+        actor=granted_by,
+    )
+    return {"ok": True, "value": {"seat": seat, "role": role, "anchor": anchor}}
 
 
 def test_portfolio_validates(tmp_path: Path) -> None:

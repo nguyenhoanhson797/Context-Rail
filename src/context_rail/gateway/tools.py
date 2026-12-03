@@ -964,6 +964,11 @@ TOOLS: tuple[Tool, ...] = (
                 "str",
                 help="the task item this session works; one live session per task",
             ),
+            Param(
+                "workspace_path",
+                "str",
+                help="the harness-side working directory for this task, as evidence",
+            ),
             Param("ttl_hours", "int", default=12, help="session lifetime in hours"),
             Param(
                 "print_env",
@@ -980,8 +985,56 @@ TOOLS: tuple[Tool, ...] = (
         params=(
             Param("bot", "str", positional=True, help="the handle of the live bot"),
             Param("all", "bool", help="close every known bot's sessions"),
+            Param("task", "str", help="close only this task's live session"),
         ),
         handler="context_rail.gateway.handlers.bots:bot_close",
+    ),
+    Tool(
+        name="bot whoami",
+        summary="The resolved bot, role, anchor, task, mode, pointer, store and expiry.",
+        permission="read",
+        params=(),
+        handler="context_rail.gateway.handlers.bots:bot_whoami",
+    ),
+    Tool(
+        name="bot journal add",
+        summary="Write one cross-task journal note into the caller bot's own folder.",
+        permission="write",
+        params=(
+            Param("title", "str", required=True, positional=True, help="the entry title"),
+            Param("text", "str", help="the entry body"),
+            Param("key", "str", help="idempotency key"),
+        ),
+        handler="context_rail.gateway.handlers.bots:bot_journal_add",
+    ),
+    Tool(
+        name="bot journal show",
+        summary="Show one journal entry, or list the caller bot's journal.",
+        permission="read",
+        params=(
+            Param("slug", "str", positional=True, help="one journal entry"),
+            Param("body_chars", "int", default=4000, help="body characters to return"),
+            Param("limit", "int", help="entries to list"),
+        ),
+        handler="context_rail.gateway.handlers.bots:bot_journal_show",
+    ),
+    Tool(
+        name="bot handoff",
+        summary="Write a durable handoff into a bot's inbox; --reply answers an open one.",
+        permission="write",
+        params=(
+            Param(
+                "bot",
+                "str",
+                required=True,
+                positional=True,
+                help="the live bot whose inbox receives the handoff",
+            ),
+            Param("text", "str", required=True, help="the handoff body"),
+            Param("reply", "str", help="an open handoff this note answers"),
+            Param("key", "str", help="idempotency key"),
+        ),
+        handler="context_rail.gateway.handlers.bots:bot_handoff",
     ),
     Tool(
         name="bot show",
@@ -1047,7 +1100,7 @@ for _tool in TOOLS:
 del _tool, _param
 
 _TOOLS_BY_NAME = {tool.name: tool for tool in TOOLS}
-_SURFACE_LEAVES = {"init", "approve", "consent", "types", "check list", "next", "model", "explain", "why", "do", "serve daemon", "bot list", "bot grant", "bot revoke", "bot open", "bot close", "bot show", "bot enable", "bot disable"}
+_SURFACE_LEAVES = {"init", "approve", "consent", "types", "check list", "next", "model", "explain", "why", "do", "serve daemon", "bot list", "bot grant", "bot revoke", "bot open", "bot close", "bot show", "bot whoami", "bot journal add", "bot journal show", "bot handoff", "bot enable", "bot disable"}
 
 
 def _alias_tool(alias: str, canonical: str, *, hidden: bool) -> Tool:

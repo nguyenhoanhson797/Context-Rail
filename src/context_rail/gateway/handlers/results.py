@@ -56,6 +56,7 @@ _RESERVED_CALLER_FIELDS = frozenset(
         "contract_digest",
         "seat",
         "seat_role",
+        "pointer",
         "profile",
         "profile_version",
         "skills",
@@ -258,6 +259,8 @@ def _record(
     if seat is not None:
         payload["seat"] = seat.seat
         payload["seat_role"] = seat.role
+        if identity.pointer is not None:
+            payload["pointer"] = identity.pointer
         if seat.profile is not None and profile is not None:
             payload["profile"] = seat.profile
             payload["profile_version"] = profile.version

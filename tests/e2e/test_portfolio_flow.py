@@ -14,11 +14,13 @@ from helpers import (
     require_git_identity,
     run_cli,
     run_git,
+    write_record,
 )
 from portfolio_helpers import _answers_file, commit_all, make_child_repo
 
 from context_rail.core.result import is_ok
 from context_rail.gateway.gateway import invoke
+from context_rail.model.seats import SEAT_GRANTED
 from context_rail.store.doc import etag as doc_etag
 
 MASTER_ENV_NAME = "RAIL_SESSION_PORTFOLIO"
@@ -185,13 +187,20 @@ def test_two_project_portfolio_from_plan_to_release(tmp_path: Path) -> None:
             )
         )
         assert is_ok(approve_picture(web_store, actor=None))
-        granted_web_lead = invoke(
-            "seat grant",
-            {"bot": "web-lead", "role": "lead", "anchor": "project"},
-            store=web_store,
-            actor=None,
+        write_record(
+            web_store,
+            "seat-web-lead",
+            SEAT_GRANTED,
+            {
+                "schema": 1,
+                "seat": "web-lead",
+                "role": "lead",
+                "anchor": "project",
+                "granted_by": "human",
+            },
+            at="2026-11-10T10:00:00Z",
+            actor="human",
         )
-        assert is_ok(granted_web_lead), granted_web_lead
         opened_web_lead = invoke(
             "seat open",
             {"bot": "web-lead", "print_env": True},
@@ -258,13 +267,19 @@ def test_two_project_portfolio_from_plan_to_release(tmp_path: Path) -> None:
     auth_sub_store = auth_sub_root / "context-rail"
 
     with as_human():
-        assert is_ok(
-            invoke(
-                "seat grant",
-                {"bot": "lead-1", "role": "portfolio-lead", "anchor": "project"},
-                store=master_store,
-                actor=None,
-            )
+        write_record(
+            master_store,
+            "seat-lead-1",
+            SEAT_GRANTED,
+            {
+                "schema": 1,
+                "seat": "lead-1",
+                "role": "portfolio-lead",
+                "anchor": "project",
+                "granted_by": "human",
+            },
+            at="2026-11-10T10:00:00Z",
+            actor="human",
         )
         lead_open = invoke(
             "seat open",
@@ -342,29 +357,33 @@ def test_two_project_portfolio_from_plan_to_release(tmp_path: Path) -> None:
         env=lead_env,
     )["slug"]
 
-    _cli_ok(
-        master_root,
-        "seat",
-        "grant",
-        "auth-cto",
-        "--role",
-        "component-cto",
-        "--anchor",
-        auth_comp,
-        store=master_store,
-        env=lead_env,
+    write_record(
+        master_store,
+        "seat-auth-cto",
+        SEAT_GRANTED,
+        {
+            "schema": 1,
+            "seat": "auth-cto",
+            "role": "component-cto",
+            "anchor": auth_comp,
+            "granted_by": "lead-1",
+        },
+        at="2026-11-10T10:01:00Z",
+        actor="lead-1",
     )
-    _cli_ok(
-        master_root,
-        "seat",
-        "grant",
-        "web-cto",
-        "--role",
-        "component-cto",
-        "--anchor",
-        web_comp,
-        store=master_store,
-        env=lead_env,
+    write_record(
+        master_store,
+        "seat-web-cto",
+        SEAT_GRANTED,
+        {
+            "schema": 1,
+            "seat": "web-cto",
+            "role": "component-cto",
+            "anchor": web_comp,
+            "granted_by": "lead-1",
+        },
+        at="2026-11-10T10:02:00Z",
+        actor="lead-1",
     )
     auth_cto_token = _cli_ok(
         master_root,

@@ -23,7 +23,7 @@ from context_rail.model.metadata import (
     validate_preset_fields,
 )
 from context_rail.model.pack import Pack, Preset, canonical_pack_name
-from context_rail.model.primitives import MANAGED_KEYS, RELATIONS
+from context_rail.model.primitives import BOT_PRESETS, MANAGED_KEYS, RELATIONS
 from context_rail.store import query
 from context_rail.store.doc import Doc, etag, parse_doc
 from context_rail.store.index import Index
@@ -910,6 +910,12 @@ def profile_document(context: Context, name: str) -> tuple[str, str, Profile]:
     candidates: list[tuple[str, bytes, Doc]] = []
     for preset in context.pack.presets.values():
         if preset.primitive != "actor":
+            continue
+        if (
+            preset.name in context.manifest.bot_placement
+            or preset.name in context.manifest.task_placement
+            or preset.name in BOT_PRESETS
+        ):
             continue
         try:
             rel = render_path(

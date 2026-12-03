@@ -83,6 +83,7 @@ REVIEW_KEYS = (
     "reviewer_actor",
     "reviewer_seat",
     "reviewer_profile",
+    "pointer",
     "implementer_model",
     "reviewer_model",
     "candidate_commit",
@@ -117,6 +118,7 @@ RESULT_PAYLOAD_KEYS = (
     "contract_digest",
     "seat",
     "seat_role",
+    "pointer",
     "profile",
     "profile_version",
     "skills",
@@ -191,6 +193,7 @@ class ResultPayload:
     contract_digest: str
     seat: str | None = None
     seat_role: str | None = None
+    pointer: str | None = None
     profile: str | None = None
     profile_version: int | None = None
     skills: tuple[dict[str, Any], ...] = ()
@@ -592,6 +595,7 @@ def parse_result(payload: Mapping[str, Any]) -> ResultPayload:
 
     seat = _optional_name(data.get("seat"), "result.seat")
     seat_role = _optional_name(data.get("seat_role"), "result.seat_role")
+    pointer = _optional_text(data.get("pointer"), "result.pointer")
     profile = _optional_text(data.get("profile"), "result.profile")
     profile_version = _optional_positive(data.get("profile_version"), "result.profile_version")
     skills = _skill_pins(data.get("skills", []))
@@ -616,6 +620,7 @@ def parse_result(payload: Mapping[str, Any]) -> ResultPayload:
         contract_digest=contract_digest,
         seat=seat,
         seat_role=seat_role,
+        pointer=pointer,
         profile=profile,
         profile_version=profile_version,
         skills=skills,
@@ -692,6 +697,7 @@ def parse_review(payload: Mapping[str, Any]) -> dict[str, Any]:
         "implementer_profile",
         "reviewer_seat",
         "reviewer_profile",
+        "pointer",
         "implementer_model",
         "reviewer_model",
         "candidate_record",

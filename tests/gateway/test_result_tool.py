@@ -659,6 +659,7 @@ def test_crash_before_result_create_is_repairable_and_syncs_index(tmp_path: Path
 
 def test_role_validation_and_readable_but_unwritable_seat_refusal(tmp_path: Path) -> None:
     doc = result_pack_document()
+    doc.setdefault("presets", {})["bot-profile"] = {"primitive": "actor", "tags": []}
     doc["operating"] = {
         "version": 2,
         "unit": "task",
@@ -763,6 +764,7 @@ def test_role_validation_and_readable_but_unwritable_seat_refusal(tmp_path: Path
 def test_seat_commit_binding_enforces_same_producer_seat(tmp_path: Path) -> None:
     require_git_identity()
     doc = result_pack_document()
+    doc.setdefault("presets", {})["bot-profile"] = {"primitive": "actor", "tags": []}
     doc["operating"] = {
         "version": 2,
         "unit": "task",

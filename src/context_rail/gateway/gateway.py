@@ -74,6 +74,7 @@ from context_rail.model.manifest import (
 )
 from context_rail.model.pack import Pack, load_pack
 from context_rail.model.policy import Charter, parse_charter
+from context_rail.model.primitives import BOT_PRESETS
 from context_rail.store.doc import Doc, parse_doc
 from context_rail.store.index import Index
 from context_rail.store.location import PathEscape, find_store
@@ -294,6 +295,12 @@ class Context:
         candidates: list[tuple[str, Doc]] = []
         for preset in self.pack.presets.values():
             if preset.primitive != "actor":
+                continue
+            if (
+                preset.name in self.manifest.bot_placement
+                or preset.name in self.manifest.task_placement
+                or preset.name in BOT_PRESETS
+            ):
                 continue
             try:
                 rel = render_path(

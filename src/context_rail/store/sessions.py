@@ -35,6 +35,7 @@ __all__ = [
     "iter_sessions",
     "open_session",
     "resolve_session",
+    "session_by_id",
 ]
 
 SESSIONS_DIR = "sessions"
@@ -55,6 +56,7 @@ class Session:
     created: float
     expires: float | None
     task: str | None = None
+    pointer: str | None = None
 
 
 def open_session(
@@ -66,6 +68,7 @@ def open_session(
     profile: str | None = None,
     granted_by: str | None = None,
     task: str | None = None,
+    pointer: str | None = None,
     ttl_s: int | None = DEFAULT_TTL_S,
     now: float | None = None,
 ) -> tuple[str, Session]:
@@ -85,6 +88,7 @@ def open_session(
         created=created,
         expires=None if ttl_s is None else created + ttl_s,
         task=task,
+        pointer=pointer,
     )
     folder = _folder(store)
     folder.mkdir(parents=True, exist_ok=True)
@@ -121,21 +125,32 @@ def close_sessions(
     *,
     seat: str | None = None,
     session_id: str | None = None,
+    task: str | None = None,
 ) -> int:
     """Remove every session matching all given filters; return how many.
 
     Closing needs at least one filter, so no call can close every session.
     """
-    if seat is None and session_id is None:
-        raise ValueError("close_sessions needs a seat or a session id")
+    if seat is None and session_id is None and task is None:
+        raise ValueError("close_sessions needs a seat, a session id or a task")
     closed = 0
     for path, session in _entries(store):
         if seat is not None and session.seat != seat:
             continue
         if session_id is not None and session.id != session_id:
             continue
+        if task is not None and session.task != task:
+            continue
         closed += _remove(path)
     return closed
+
+
+def session_by_id(store: Path, session_id: str) -> Session | None:
+    """The session file named by its id hash, without needing its token."""
+    for _, session in _entries(store):
+        if session.id == session_id:
+            return session
+    return None
 
 
 def drop_expired_sessions(store: Path, *, now: float | None = None) -> int:
@@ -203,10 +218,12 @@ def _session(raw: dict[str, Any]) -> Session:
     fields = set(Session.__dataclass_fields__)
     if set(raw) - fields:
         raise TypeError("unexpected session keys")
-    # A session written before task bindings has no task key; it is not dead.
+    # A session written before task bindings or pointers has no such key; it
+    # is not dead.
     raw.setdefault("task", None)
+    raw.setdefault("pointer", None)
     text = ("id", "seat")
-    optional_text = ("role", "anchor", "profile", "granted_by", "task")
+    optional_text = ("role", "anchor", "profile", "granted_by", "task", "pointer")
     for key in text:
         if not isinstance(raw[key], str) or not raw[key]:
             raise TypeError(key)

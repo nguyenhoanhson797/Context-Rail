@@ -211,6 +211,12 @@ def _record_legacy_review(
         payload["implementer_model"] = implementer_model
     if reviewer_model is not None:
         payload["reviewer_model"] = reviewer_model
+    if seat is not None:
+        payload["reviewer_seat"] = seat.seat
+        if seat.profile is not None:
+            payload["reviewer_profile"] = seat.profile
+    if identity.pointer is not None:
+        payload["pointer"] = identity.pointer
     if harness is not None:
         payload["harness"] = harness
     if notes is not None:
@@ -489,6 +495,8 @@ def _record_contract_review(
         payload["reviewer_seat"] = reviewer_seat
     if reviewer_profile is not None:
         payload["reviewer_profile"] = reviewer_profile
+    if identity.pointer is not None:
+        payload["pointer"] = identity.pointer
     if candidate is not None:
         payload["candidate_record"] = candidate["record_id"]
     if implementer_model:

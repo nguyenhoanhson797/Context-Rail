@@ -93,6 +93,8 @@ def add(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
         if saved is not None:
             return _response(store, index, saved)
         body = load_body(args["body_file"])
+        if args.get("body_text") is not None:
+            body = str(args["body_text"]).replace("\r\n", "\n")
         if preset.name == "skill" or preset.primitive == "actor":
             fields["version"] = _initial_version(fields.get("version"), preset.name)
         if preset.primitive == "actor":

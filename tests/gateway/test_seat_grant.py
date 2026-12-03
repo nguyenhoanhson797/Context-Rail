@@ -124,12 +124,16 @@ def test_a_role_outside_the_granters_can_grant_is_refused(
 def test_an_anchor_outside_the_granters_write_reach_is_refused(
     role_store: SimpleNamespace,
 ) -> None:
+    def narrow(roles: dict[str, Any]) -> None:
+        roles["lead"]["reach"]["write"] = [{"preset": ["sprint"]}]
+
+    edit_roles(role_store.store, narrow)
     granted = grant(
         role_store.store,
         "worker-1",
         "implementer",
         anchor=role_store.b1,
-        as_seat=role_store.orders_seat,
+        as_seat=role_store.lead,
     )
 
     assert refusal(granted) == ("PERMISSION_DENIED", "anchor_out_of_reach")

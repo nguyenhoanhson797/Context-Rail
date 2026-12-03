@@ -745,6 +745,24 @@ NESTED_LAYOUT: dict[str, str] = {
 }
 
 
+BOT_PRESETS = {
+    "bot-profile": {"primitive": "actor", "tags": []},
+    "bot-brief": {"primitive": "note", "tags": []},
+    "bot-handoff": {"primitive": "note", "tags": []},
+    "bot-memory": {"primitive": "note", "tags": []},
+}
+BOT_MAP = {
+    "bot-profile": "bots/{bot}/profile.md",
+    "bot-memory": "bots/{bot}/journal/{slug}.md",
+    "bot-handoff": "bots/{bot}/inbox/{slug}.md",
+}
+TASK_MAP = {
+    "bot-brief": "tasks/{about.slug}/brief.md",
+    "bot-memory": "tasks/{about.slug}/memory/{slug}.md",
+    "bot-handoff": "tasks/{about.slug}/handoffs/{slug}.md",
+}
+
+
 def nested_pack_document(
     name: str = "nested", extra: dict[str, Any] | None = None
 ) -> dict[str, Any]:

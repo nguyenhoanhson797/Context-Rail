@@ -73,6 +73,7 @@ def _write_file(path: Path, text: str) -> Path:
 
 def _init_role_result_store(tmp_path: Path, *, different_model: bool = False) -> tuple[Path, dict[str, str]]:
     doc = result_pack_document()
+    doc.setdefault("presets", {})["bot-profile"] = {"primitive": "actor", "tags": []}
     doc["presets"]["phase"] = {"primitive": "item", "tags": ["phase"], "container": True}
     doc["presets"]["finding"]["required"] = ["workflow_name", "channel"]
     doc["presets"]["finding"]["defaults"] = {"channel": "research"}

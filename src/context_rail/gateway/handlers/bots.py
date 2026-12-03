@@ -6,19 +6,31 @@ The seat vocabulary is engine-internal; every word a caller reads says bot.
 from __future__ import annotations
 
 import json
+import time
 from datetime import datetime, timezone
+from pathlib import PurePosixPath
 from typing import Any
 
 from context_rail.context import recipes
 from context_rail.context.reach import ReachError, resolve_reach
+from context_rail.core.util import now_iso
 from context_rail.gateway.gateway import Context
+from context_rail.gateway.handlers import docs as docs_handler
 from context_rail.gateway.handlers.common import (
+    compose_doc,
+    prepare_document_fields,
     profile_document,
     read_refusal,
+    read_row_refusal,
     skill_pins_for,
+    template_body,
+    validate_actor_write,
 )
+from context_rail.gateway.handlers.views import show as show_document
+from context_rail.gateway.role_guard import scoped_document
 from context_rail.gateway.tools import reserved_bot_names
 from context_rail.kernel.seats import fold
+from context_rail.model.cto import PROFILE_SCHEMA
 from context_rail.model.roles import (
     check_profile_narrows,
     grant_modes,
@@ -31,6 +43,12 @@ from context_rail.model.seats import GRANT_KINDS, HUMAN, SEAT_GRANTED, SEAT_KIND
 from context_rail.store import query
 from context_rail.store.location import local_dir
 from context_rail.store.lock import store_lock
+from context_rail.store.placement import (
+    PlacementContext,
+    PlacementError,
+    PlacementRequest,
+    expected_path,
+)
 from context_rail.store.sessions import (
     SESSIONS_DIR,
     close_all_sessions,
@@ -38,22 +56,28 @@ from context_rail.store.sessions import (
     drop_expired_sessions,
     iter_sessions,
     open_session,
+    session_by_id,
 )
-from context_rail.store.write import WriteRefused, commit
+from context_rail.store.write import ABSENT, Op, WriteRefused, commit, replay
 
 _PROJECT = "project"
 _SKILL_PRESET = "skill"
 _MAX_TTL_HOURS = 168
 _DEFAULT_TTL_HOURS = 12
 _QUEUE_HEAD = 5
+_ITEM_HEAD = 20
 
 __all__ = [
     "bot_close",
     "bot_grant",
+    "bot_handoff",
+    "bot_journal_add",
+    "bot_journal_show",
     "bot_list",
     "bot_open",
     "bot_revoke",
     "bot_show",
+    "bot_whoami",
 ]
 
 
@@ -135,6 +159,13 @@ def bot_grant(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
                 "roles": sorted(ctx.pack.operating.roles),
             },
         )
+    if "bot-profile" not in ctx.pack.presets:
+        raise WriteRefused(
+            "VALIDATION_FAILED",
+            "this pack declares no bot-profile preset; a bot-adopting pack "
+            "declares the four bot-document presets and their placements",
+            {"reason": "bot_presets_missing", "preset": "bot-profile"},
+        )
     mode = _grant_mode(args.get("workspace"), role)
     _check_granter(identity, role_name)
     _check_name(seat)
@@ -182,6 +213,17 @@ def bot_grant(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
     }
     with store_lock(ctx.store):
         ctx.index.sync()
+        if replay(ctx.store, args.get("key")) is not None:
+            return {
+                "seat": seat,
+                "role": role_name,
+                "anchor": anchor,
+                "profile": profile_name,
+                "granted_by": identity.name,
+                "workspace": mode,
+                "live": True,
+                "replayed": True,
+            }
         live = query.live_seats(ctx.index)
         if seat in live:
             raise WriteRefused(
@@ -196,10 +238,11 @@ def bot_grant(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
                 {"reason": "granter_not_live", "seat": identity.name},
             )
         _check_master_order(ctx, identity, live)
+        actor_rel, op = _seed_profile(ctx, seat, role, mode)
         commit(
             ctx.store,
             ctx.manifest,
-            [],
+            [] if op is None else [op],
             record,
             actor=identity.name,
             key=args.get("key"),
@@ -211,10 +254,96 @@ def bot_grant(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
         "role": role_name,
         "anchor": anchor,
         "profile": profile_name,
+        "profile_actor": actor_rel,
         "granted_by": identity.name,
         "workspace": mode,
         "live": True,
     }
+
+
+def _seed_profile(
+    ctx: Context, seat: str, role: Role, mode: str
+) -> tuple[str | None, Op | None]:
+    """The bot's profile actor document, seeded from the preset's template.
+
+    The profile is placed in every grant mode. Its ``skills`` list carries the
+    role's declared skill notes only when the grant has a workspace; a ``none``
+    grant is identity only. An existing profile is the bot's identity and is
+    never overwritten by a later grant.
+    """
+    preset = ctx.pack.presets.get("bot-profile")
+    if preset is None:
+        raise WriteRefused(
+            "VALIDATION_FAILED",
+            "this pack declares no bot-profile preset",
+            {"reason": "bot_presets_missing", "preset": "bot-profile"},
+        )
+    fields = prepare_document_fields(preset, _profile_fields(ctx, role, mode, seat))
+    fields.setdefault("version", 1)
+    body = template_body(ctx.store, ctx.pack, preset, seat)
+    validate_actor_write(ctx, "bot-profile", fields, body)
+    stamp = now_iso()
+    try:
+        rel = expected_path(
+            PlacementContext(
+                manifest=ctx.manifest,
+                pack=ctx.pack,
+                index=ctx.index,
+            ),
+            PlacementRequest(
+                primitive="actor",
+                preset="bot-profile",
+                slug=seat,
+                created=stamp,
+                fields=fields,
+            ),
+            allow_existing=True,
+        )
+    except PlacementError as error:
+        raise WriteRefused(error.write_code, error.message, error.details) from None
+    if (ctx.store / rel).exists():
+        return rel, None
+    front: dict[str, Any] = {
+        "primitive": "actor",
+        "preset": "bot-profile",
+        "title": seat,
+        "tags": list(preset.tags),
+        "created": stamp,
+        "updated": stamp,
+        **fields,
+    }
+    return rel, Op(rel, compose_doc(front, body), ABSENT)
+
+
+def _profile_fields(
+    ctx: Context, role: Role, mode: str, seat: str
+) -> dict[str, Any]:
+    return {
+        "bot": seat,
+        "schema": PROFILE_SCHEMA,
+        "version": 1,
+        "budget": {"max_chars": role.sees.chars, "max_docs": role.sees.docs},
+        "skills": _profile_skills(ctx, role) if mode != "none" else [],
+        "budgets": dict.fromkeys(("attempts", "seconds", "tokens", "credits")),
+    }
+
+
+def _profile_skills(ctx: Context, role: Role) -> list[str]:
+    paths: list[str] = []
+    for slug in role.skills:
+        row = ctx.index.conn.execute(
+            "SELECT path FROM docs WHERE slug = ? AND preset = 'skill' "
+            "AND broken = 0 ORDER BY path LIMIT 1",
+            (slug,),
+        ).fetchone()
+        if row is None:
+            raise WriteRefused(
+                "VALIDATION_FAILED",
+                f"the role names a missing skill note {slug!r}",
+                {"reason": "role_skill_missing", "skill": slug},
+            )
+        paths.append(row[0])
+    return paths
 
 
 def bot_revoke(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
@@ -301,6 +430,7 @@ def bot_open(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
     drop_expired_sessions(ctx.store)
     seat = _text(args.get("bot"), "bot")
     task = _named(args.get("task"))
+    pointer = _named(args.get("workspace_path"))
     hours = _ttl_hours(args.get("ttl_hours"))
     live = query.live_seats(ctx.index)
     target = live.get(seat)
@@ -311,6 +441,7 @@ def bot_open(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
             {"reason": "seat_unknown", "seat": seat, "live": sorted(live)},
         )
     _check_opener(ctx, identity, seat, target, live)
+    _check_pointer(target, task, pointer)
     if task is None:
         token, session = open_session(
             ctx.store,
@@ -319,12 +450,15 @@ def bot_open(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
             anchor=target.anchor,
             profile=target.profile,
             granted_by=target.granted_by,
+            pointer=pointer,
             ttl_s=hours * 3600,
         )
     else:
         with store_lock(ctx.store):
             drop_expired_sessions(ctx.store)
             _check_task_open(ctx, target, task)
+            if target.workspace != "none":
+                _ensure_task_dir(ctx, task)
             token, session = open_session(
                 ctx.store,
                 seat,
@@ -333,6 +467,7 @@ def bot_open(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
                 profile=target.profile,
                 granted_by=target.granted_by,
                 task=task,
+                pointer=pointer,
                 ttl_s=hours * 3600,
             )
     expires = (
@@ -342,12 +477,18 @@ def bot_open(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
             "%Y-%m-%dT%H:%M:%SZ"
         )
     )
-    value: dict[str, Any] = {"seat": seat, "expires": expires}
+    value: dict[str, Any] = {"seat": seat, "task": task, "expires": expires}
     if args.get("print_env"):
         value["token"] = token
+        value["marker"] = {
+            "schema": 1,
+            "store": str(ctx.store.resolve()),
+            "session": token,
+        }
         value["note"] = (
-            "put this token in RAIL_SESSION for the process that should act as "
-            "the bot; never paste it into a conversation"
+            "write the marker as .rail-workspace.json in the workspace root and "
+            "put the token in RAIL_SESSION for the process that should act as "
+            "the bot; never paste the token into a conversation"
         )
     return value
 
@@ -376,6 +517,7 @@ def bot_close(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
             "bot close needs a bot or --all",
             {"reason": "seat_required"},
         )
+    task = _named(args.get("task"))
     live = query.live_seats(ctx.index)
     if seat not in live:
         raise WriteRefused(
@@ -390,7 +532,263 @@ def bot_close(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
                 f"bot {identity.name!r} may not close {seat!r}",
                 {"reason": "close_denied", "seat": seat},
             )
+    if task is not None:
+        _check_task_closer(ctx, identity, seat)
+        closed = close_sessions(ctx.store, seat=seat, task=task)
+        if closed == 0:
+            raise WriteRefused(
+                "NOT_FOUND",
+                f"no live task session for bot {seat!r} on task {task!r}",
+                {"reason": "task_session_missing", "seat": seat, "task": task},
+            )
+        return {"seat": seat, "task": task, "closed": closed}
     return {"seat": seat, "closed": close_sessions(ctx.store, seat=seat)}
+
+
+def _check_task_closer(ctx: Context, identity: Any, seat: str) -> None:
+    """A task session closes for its own bot, a master or the human."""
+    if identity.kind == "human" or identity.name == seat:
+        return
+    master = master_role(ctx.pack.operating.roles)
+    if (
+        identity.kind == "seat"
+        and identity.role is not None
+        and master is not None
+        and identity.role.name == master.name
+    ):
+        return
+    raise WriteRefused(
+        "PERMISSION_DENIED",
+        f"bot {identity.name!r} may not close task sessions of {seat!r}",
+        {"reason": "close_denied", "seat": seat},
+    )
+
+
+def bot_whoami(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
+    """The resolved identity a harness may print: bot, task, mode and pointer."""
+    identity = ctx.identity
+    seat = identity.seat
+    if seat is None or identity.kind != "seat":
+        return {
+            "kind": identity.kind,
+            "name": identity.name,
+            "store": str(ctx.store.resolve()),
+        }
+    session = (
+        session_by_id(ctx.store, identity.session)
+        if identity.session is not None
+        else None
+    )
+    return {
+        "kind": "seat",
+        "bot": seat.seat,
+        "role": seat.role,
+        "anchor": seat.anchor,
+        "task": identity.task,
+        "workspace": seat.workspace,
+        "pointer": None if session is None else session.pointer,
+        "store": str(ctx.store.resolve()),
+        "expires": None if session is None else _iso(session.expires),
+    }
+
+
+def bot_journal_add(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
+    """Write one cross-task journal note into the caller bot's own folder."""
+    _check_journal_writer(ctx)
+    if "bot-memory" not in ctx.pack.presets:
+        raise WriteRefused(
+            "VALIDATION_FAILED",
+            "this pack declares no bot-memory preset",
+            {"reason": "bot_presets_missing", "preset": "bot-memory"},
+        )
+    title = _text(args.get("title"), "title")
+    text = _named(args.get("text"))
+    return docs_handler.add(
+        ctx,
+        {
+            "preset": "bot-memory",
+            "title": title,
+            "rel": [],
+            "set": [f"bot={ctx.identity.name}"],
+            "body_file": None,
+            "body_text": text,
+            "tag": [],
+            "key": args.get("key"),
+            "confirm": None,
+        },
+        actor,
+    )
+
+
+def bot_journal_show(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
+    """One journal entry, or the caller bot's journal list."""
+    owner = _journal_owner(ctx)
+    slug = _named(args.get("slug"))
+    if slug is not None:
+        row = ctx.index.conn.execute(
+            "SELECT path, preset FROM docs WHERE slug = ? AND preset = 'bot-memory' "
+            "ORDER BY path LIMIT 1",
+            (slug,),
+        ).fetchone()
+        if row is None:
+            raise WriteRefused(
+                "NOT_FOUND",
+                f"no journal entry {slug!r} for bot {owner!r}",
+                {"reason": "journal_unknown", "slug": slug, "bot": owner},
+            )
+        scope = scoped_document(ctx, path=row[0], preset=row[1])
+        if (
+            scope is None
+            or scope.kind != "bot"
+            or scope.bot != owner
+            or row[1] != "bot-memory"
+        ):
+            raise WriteRefused(
+                "NOT_FOUND",
+                f"no journal entry {slug!r} for bot {owner!r}",
+                {"reason": "journal_unknown", "slug": slug, "bot": owner},
+            )
+        return show_document(
+            ctx,
+            {"slug": slug, "path": row[0], "body_chars": args.get("body_chars") or 4000},
+            actor,
+        )
+    limit = args.get("limit")
+    if limit is None:
+        limit = _ITEM_HEAD
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+        raise WriteRefused(
+            "VALIDATION_FAILED", "limit must be a positive whole number", {"param": "limit"}
+        )
+    limit = min(limit, _ITEM_HEAD)
+    rows = ctx.index.conn.execute(
+        "SELECT d.slug, d.title, d.updated, d.path, d.preset FROM docs d "
+        "JOIN fields f ON f.path = d.path AND f.key = 'bot' "
+        "WHERE d.preset = 'bot-memory' AND f.value_json = ? "
+        "AND NOT EXISTS (SELECT 1 FROM relations r "
+        "WHERE r.src_path = d.path AND r.rel = 'about') "
+        "ORDER BY d.updated DESC, d.slug LIMIT ?",
+        (json.dumps(owner), limit),
+    ).fetchall()
+    items = [
+        {"slug": slug, "title": title or slug, "updated": updated}
+        for slug, title, updated, path, preset in rows
+        if read_row_refusal(ctx, slug, path=path, preset=preset) is None
+    ]
+    return {"bot": owner, "items": items, "total": len(items)}
+
+
+def _check_journal_writer(ctx: Context) -> None:
+    identity = ctx.identity
+    if identity.kind != "seat" or identity.seat is None:
+        raise WriteRefused(
+            "PERMISSION_DENIED",
+            "a journal belongs to one bot; run this from that bot's session",
+            {"reason": "journal_bot_only"},
+        )
+
+
+def _journal_owner(ctx: Context) -> str:
+    identity = ctx.identity
+    seat = identity.view_as or identity.seat
+    if seat is None:
+        raise WriteRefused(
+            "PERMISSION_DENIED",
+            "a journal belongs to one bot; run this from that bot's session",
+            {"reason": "journal_bot_only"},
+        )
+    return seat.seat
+
+
+def bot_handoff(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
+    """The master or human writes one durable handoff into a bot's inbox."""
+    identity = ctx.identity
+    if identity.kind != "human":
+        master = master_role(ctx.pack.operating.roles)
+        if (
+            identity.kind != "seat"
+            or identity.role is None
+            or master is None
+            or identity.role.name != master.name
+        ):
+            raise WriteRefused(
+                "PERMISSION_DENIED",
+                "only the master or the human writes into a bot inbox",
+                {"reason": "handoff_denied"},
+            )
+    bot = _text(args.get("bot"), "bot")
+    target = query.live_seats(ctx.index).get(bot)
+    if target is None:
+        raise WriteRefused(
+            "NOT_FOUND",
+            f"no live bot {bot!r}",
+            {"reason": "seat_unknown", "seat": bot},
+        )
+    if target.workspace not in ("external", "hosted"):
+        raise WriteRefused(
+            "PERMISSION_DENIED",
+            f"bot {bot!r} has no inbox; a bot handoff needs an external or "
+            "hosted grant",
+            {"reason": "write_out_of_reach", "bot": bot, "preset": "bot-handoff"},
+        )
+    text = _text(args.get("text"), "text")
+    reply = _named(args.get("reply"))
+    relations: list[str] = []
+    if reply is not None:
+        _check_open_handoff(ctx, bot, reply)
+        relations.append(f"resolves={reply}")
+    title = text.strip().splitlines()[0].strip()[:80] or f"handoff to {bot}"
+    if "bot-handoff" not in ctx.pack.presets:
+        raise WriteRefused(
+            "VALIDATION_FAILED",
+            "this pack declares no bot-handoff preset",
+            {"reason": "bot_presets_missing", "preset": "bot-handoff"},
+        )
+    return docs_handler.add(
+        ctx,
+        {
+            "preset": "bot-handoff",
+            "title": title,
+            "rel": relations,
+            "set": [f"bot={bot}"],
+            "body_file": None,
+            "body_text": text,
+            "tag": [],
+            "key": args.get("key"),
+            "confirm": None,
+        },
+        actor,
+    )
+
+
+def _check_open_handoff(ctx: Context, bot: str, reply: str) -> None:
+    row = ctx.index.conn.execute(
+        "SELECT path, preset FROM docs WHERE slug = ? ORDER BY path LIMIT 1",
+        (reply,),
+    ).fetchone()
+    if row is None or row[1] != "bot-handoff":
+        raise WriteRefused(
+            "NOT_FOUND",
+            f"no open handoff {reply!r} in bot {bot!r}'s inbox",
+            {"reason": "reply_unknown", "slug": reply, "bot": bot},
+        )
+    scope = scoped_document(ctx, path=row[0], preset=row[1])
+    if scope is None or scope.kind != "bot" or scope.bot != bot:
+        raise WriteRefused(
+            "NOT_FOUND",
+            f"no open handoff {reply!r} in bot {bot!r}'s inbox",
+            {"reason": "reply_unknown", "slug": reply, "bot": bot},
+        )
+    resolved = ctx.index.conn.execute(
+        "SELECT 1 FROM relations WHERE dst = ? AND rel = 'resolves' LIMIT 1",
+        (reply,),
+    ).fetchone()
+    if resolved is not None:
+        raise WriteRefused(
+            "CONFLICT",
+            f"handoff {reply!r} is already answered",
+            {"reason": "handoff_already_resolved", "slug": reply, "bot": bot},
+        )
 
 
 def _check_opener(
@@ -463,6 +861,58 @@ def _check_task_open(ctx: Context, target: Any, task: str) -> None:
             "close that session before opening the task again",
             {"reason": "task_claimed", "task": task, "seat": holder.seat},
         )
+
+
+def _check_pointer(target: Any, task: str | None, pointer: str | None) -> None:
+    """Refuse a pointer a grant mode cannot carry or a session cannot bind."""
+    if pointer is None:
+        return
+    if target.workspace == "none":
+        raise WriteRefused(
+            "VALIDATION_FAILED",
+            f"bot {target.seat!r} has grant mode 'none'; it carries no workspace pointer",
+            {"reason": "workspace_pointer_unavailable", "seat": target.seat},
+        )
+    if task is None:
+        raise WriteRefused(
+            "VALIDATION_FAILED",
+            "a workspace pointer names one task's working directory; pass --task",
+            {"reason": "workspace_pointer_needs_task", "seat": target.seat},
+        )
+
+
+def _ensure_task_dir(ctx: Context, task: str) -> None:
+    """Create ``tasks/<task>/`` for an external or hosted task session.
+
+    The folder is created by a directory only; every file in it still arrives
+    through ``store.write.commit``. ``none`` sessions never call this.
+    """
+    template = ctx.manifest.task_placement.get("bot-brief")
+    if template is None:
+        return
+    try:
+        brief = expected_path(
+            PlacementContext(
+                manifest=ctx.manifest,
+                pack=ctx.pack,
+                index=ctx.index,
+            ),
+            PlacementRequest(
+                primitive="note",
+                preset="bot-brief",
+                slug=f"{task}-brief",
+                created=now_iso(),
+                relations={"about": [task]},
+                item=task,
+            ),
+            allow_existing=True,
+        )
+    except PlacementError as error:
+        raise WriteRefused(error.write_code, error.message, error.details) from None
+    folder = PurePosixPath(brief).parent
+    if str(folder) in ("", "."):
+        return
+    (ctx.store / folder).mkdir(parents=True, exist_ok=True)
 
 
 def _grant_mode(value: Any, role: Role) -> str:
@@ -740,10 +1190,68 @@ def bot_show(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
         "skills": pins,
         "budget": {"chars": role.sees.chars, "docs": role.sees.docs},
         "workspace": role.workspace,
+        "mode": target.workspace,
         "session": session,
         **({"queue_head": head} if _card_anchor_readable(ctx, target) else {}),
+        **(
+            {
+                "items": _assigned_items(ctx, target),
+                "tasks": _task_sessions(ctx.store, target.seat),
+            }
+            if _card_anchor_readable(ctx, target)
+            else {}
+        ),
         "problems": problems,
     }
+
+
+def _assigned_items(ctx: Context, target: Any) -> list[dict[str, Any]]:
+    """The items linked ``owned_by`` this bot, bounded and read-filtered."""
+    rows = ctx.index.conn.execute(
+        "SELECT src FROM relations WHERE dst = ? AND rel = 'owned_by' ORDER BY rowid",
+        (target.seat,),
+    ).fetchall()
+    found: list[dict[str, Any]] = []
+    for (slug,) in rows:
+        row = ctx.index.conn.execute(
+            "SELECT path, preset, title, status FROM docs WHERE slug = ? ORDER BY path LIMIT 1",
+            (slug,),
+        ).fetchone()
+        if row is None:
+            continue
+        if read_row_refusal(ctx, slug, path=row[0], preset=row[1]) is not None:
+            continue
+        found.append(
+            {"slug": slug, "title": row[2] or slug, "status": row[3], "preset": row[1]}
+        )
+        if len(found) >= _ITEM_HEAD:
+            break
+    return found
+
+
+def _task_sessions(store: Any, seat: str) -> list[dict[str, Any]]:
+    """The bot's live task sessions, with the pointer each one recorded."""
+    now = time.time()
+    found: list[dict[str, Any]] = []
+    for _, session in iter_sessions(store):
+        if session.seat != seat or session.task is None:
+            continue
+        if session.expires is not None and now >= session.expires:
+            continue
+        found.append(
+            {
+                "task": session.task,
+                "pointer": session.pointer,
+                "expires": _iso(session.expires),
+            }
+        )
+    return sorted(found, key=lambda item: item["task"])[:_ITEM_HEAD]
+
+
+def _iso(expires: float | None) -> str | None:
+    if expires is None:
+        return None
+    return datetime.fromtimestamp(expires, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _card_anchor_readable(ctx: Context, target: Any) -> bool:

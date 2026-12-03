@@ -105,6 +105,8 @@ class Identity:
     human: bool = False
     lead: bool = False
     session: str | None = None
+    task: str | None = None
+    pointer: str | None = None
 
     def may(self, key: str) -> bool:
         """Whether the identity may use the ``can`` key (a write tool family)."""
@@ -257,6 +259,8 @@ def _seat(context: Context, token: str) -> Identity:
         role=role,
         lead=role.anchor.kind == "project",
         session=found.id,
+        task=found.task,
+        pointer=found.pointer,
     )
 
 

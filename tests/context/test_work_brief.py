@@ -290,6 +290,7 @@ def test_reviewer_brief_redacts_candidate_diff_outside_code_read_reach(
 
     require_git_identity()
     doc = result_pack_document()
+    doc.setdefault("presets", {})["bot-profile"] = {"primitive": "actor", "tags": []}
     doc["presets"]["phase"] = {"primitive": "item", "tags": ["phase"], "container": True}
     doc["operating"] = {
         "version": 2,

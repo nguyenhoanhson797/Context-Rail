@@ -85,6 +85,8 @@ _WRITE_TABLE = frozenset(
         "execution record",
         "check",
         "do",
+        "bot journal add",
+        "bot handoff",
     }
 )
 _ITEM_TOOLS = {
@@ -366,6 +368,18 @@ def tools_for(context: Context) -> frozenset[str]:
         return reads | frozenset(ATTESTED_TOOLS)
     if identity.kind == "seat" and identity.role is not None:
         tools = reads | role_tools(identity.role)
+        scoped = {"bot whoami"}
+        if identity.seat is not None and identity.seat.workspace in (
+            "external",
+            "hosted",
+        ):
+            scoped.add("bot journal show")
+            if identity.role.workspace == "write":
+                scoped.add("bot journal add")
+        master = master_role(context.pack.operating.roles)
+        if master is not None and master.name == identity.role.name:
+            scoped.add("bot handoff")
+        tools |= scoped
         if identity.lead:
             tools |= {"approve"}
             tools |= _delegated_tool_names(context)
@@ -459,14 +473,16 @@ def authorize_role(
         )
     if tool.permission == "read":
         return None
+    role = identity.role
+    reach = context.reach
+    if tool.name in ("bot journal add", "bot handoff"):
+        return _check_bot_tool_write(context, role, reach, tool.name, params)
     if tool.name not in _WRITE_TABLE:
         return _refuse(
             "tool_not_for_seats",
             f"{tool.name!r} has no bot rule; it is refused rather than guessed",
             reach_hint(context.reach, identity.name),
         )
-    role = identity.role
-    reach = context.reach
     targets: Targets | None = None
     if tool.name in ("add", "update"):
         targets = targets_for(tool.name, params, context)
@@ -505,6 +521,37 @@ def authorize_role(
     if tool.name in _ITEM_TOOLS:
         return _check_item(context, tool.name, role, reach, targets)
     return _check_document(context, tool.name, role, reach, targets, identity.name)
+
+
+def _check_bot_tool_write(
+    context: Context,
+    role: Any,
+    reach: ReachSet | None,
+    tool_name: str,
+    params: Mapping[str, Any],
+) -> dict[str, Any] | None:
+    """Authorize the journal and handoff sugar as the scoped add it is."""
+    preset = "bot-memory" if tool_name == "bot journal add" else "bot-handoff"
+    if tool_name == "bot journal add":
+        bot = context.identity.name
+    else:
+        bot = _text(params.get("bot"))
+    synthetic = {
+        "preset": preset,
+        "set": [f"bot={bot}"] if bot is not None else [],
+        "rel": (),
+    }
+    targets = targets_for("add", synthetic, context)
+    if targets.scope is None:
+        return _refuse(
+            "bot_presets_missing",
+            f"this pack does not place {preset!r} in a bot workspace",
+            None,
+            preset=preset,
+        )
+    if reach is None:
+        return _refuse("method_not_in_role", "the bot has no reach", None)
+    return _check_scope_write(context, role, reach, targets)
 
 
 def _check_link(
