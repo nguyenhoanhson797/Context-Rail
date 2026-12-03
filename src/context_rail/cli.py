@@ -19,6 +19,7 @@ from context_rail import __version__
 from context_rail.gateway.tools import (
     ALIASES,
     GROUP_SUMMARIES,
+    LEGACY_GROUPS,
     LEGACY_TO_SURFACE,
     REMOVED_COMMANDS,
     REMOVED_FLAGS,
@@ -338,7 +339,10 @@ def _expand_legacy(argv: list[str]) -> list[str]:
     ):
         return argv
     if legacy is None:
-        return argv
+        group = LEGACY_GROUPS.get(argv[index])
+        if group is None:
+            return argv
+        return argv[:index] + [group] + argv[index + 1 :]
     surface = LEGACY_TO_SURFACE[legacy]
     rest = argv[index + len(legacy.split()) :]
     if legacy == "sync" and "--install" in rest:
@@ -370,7 +374,8 @@ def main(argv: list[str] | None = None) -> int:
     raw = list(sys.argv[1:] if argv is None else argv)
     raw, lens = _split_bot_lens(raw)
     args = _expand_legacy(raw)
-    removed = _removed_command(args)
+    # The head rewrite renames a removed command's group, so match the raw argv first.
+    removed = _removed_command(raw) or _removed_command(args)
     if removed is not None:
         from context_rail.core.result import fail
 

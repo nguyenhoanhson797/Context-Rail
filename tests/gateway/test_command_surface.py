@@ -63,6 +63,18 @@ def test_the_loop_group_keeps_one_meaning() -> None:
     assert "work" in GROUP_SUMMARIES
 
 
+def test_the_old_group_heads_reach_their_groups() -> None:
+    """A bare old group head still parses, and a named subcommand wins."""
+    from context_rail.cli import _expand_legacy
+    from context_rail.core.tool_names import LEGACY_GROUPS
+
+    assert LEGACY_GROUPS == {"loop": "work", "seat": "bot", "agent": "bot"}
+    for old, current in LEGACY_GROUPS.items():
+        assert _expand_legacy([old]) == [current]
+        assert _expand_legacy([old, "--help"]) == [current, "--help"]
+    assert _expand_legacy(["loop", "result", "i"]) == ["work", "result", "i"]
+
+
 def test_every_alias_points_at_a_real_tool() -> None:
     canonical = {tool.name for tool in TOOLS}
     assert set(ALIASES.values()) <= canonical

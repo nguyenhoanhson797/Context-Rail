@@ -16,6 +16,7 @@ from context_rail.core.tool_names import (
     ALIAS_SUMMARIES,
     ALIASES,
     GROUP_SUMMARIES,
+    LEGACY_GROUPS,
     LEGACY_TO_SURFACE,
     REMOVED_COMMANDS,
     REMOVED_FLAGS,
@@ -27,6 +28,7 @@ from context_rail.core.tool_names import (
 
 __all__ = [
     "GROUP_SUMMARIES",
+    "LEGACY_GROUPS",
     "LEGACY_TO_SURFACE",
     "REMOVED_COMMANDS",
     "REMOVED_FLAGS",

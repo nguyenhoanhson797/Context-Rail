@@ -15,6 +15,7 @@ __all__ = [
     "ALIAS_SUMMARIES",
     "COMPAT_ALIASES",
     "GROUP_SUMMARIES",
+    "LEGACY_GROUPS",
     "LEGACY_TO_SURFACE",
     "REMOVED_COMMANDS",
     "REMOVED_FLAGS",
@@ -205,6 +206,13 @@ LEGACY_TO_SURFACE: dict[str, str] = {
     "loop execution": "work execution",
 }
 
+#: Old group heads kept for one release; each names the group that replaced it.
+LEGACY_GROUPS: dict[str, str] = {
+    "loop": "work",
+    "seat": "bot",
+    "agent": "bot",
+}
+
 _LAUNCHER_REPLACEMENT = (
     "the rail no longer launches agents: run the work in your own tool, read the "
     "context with `rail work brief <item>`, then record the commit with "
@@ -257,6 +265,10 @@ GROUP_SUMMARIES: dict[str, str] = {
     "serve": "Open an MCP or HTTP transport.",
     "bot": "See which bots hold which roles, and manage them.",
 }
+for _old, _group in LEGACY_GROUPS.items():
+    if _group not in GROUP_SUMMARIES:
+        raise ValueError(f"legacy group {_old!r} points outside the surface {_group!r}")
+del _old, _group
 
 #: Aliases whose surface wording differs from their canonical tool.
 ALIAS_SUMMARIES: dict[str, str] = {

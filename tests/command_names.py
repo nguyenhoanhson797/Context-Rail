@@ -77,7 +77,8 @@ def _resolves(command: str) -> bool:
     text = re.split(r" --", " ".join(tokens))[0].strip()
     text = _PLACEHOLDER.sub("", text).strip()
     text = text.replace("approve|reject", "").strip()
-    if text.endswith(" ...") and text.removesuffix(" ...").strip() in tool_names.GROUP_SUMMARIES:
+    known_heads = tool_names.GROUP_SUMMARIES.keys() | tool_names.LEGACY_GROUPS.keys()
+    if text.endswith(" ...") and text.removesuffix(" ...").strip() in known_heads:
         return True
     if "|" in text:
         parts = [part.strip() for part in text.split("|") if part.strip()]
