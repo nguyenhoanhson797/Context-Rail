@@ -90,8 +90,8 @@ One store, several sub-agents of your own tool, separate reviewer actors. Each
 sub-agent works in its own git worktree.
 
 ```bash
-rail loop brief task-a --role implementer        # give this to sub-agent A
-rail loop brief task-b --role implementer        # and this to sub-agent B
+rail work brief task-a --role implementer        # give this to sub-agent A
+rail work brief task-b --role implementer        # and this to sub-agent B
 rail --actor dev loop candidate task-a --commit <sha-a> --key cand-a
 rail --actor qa  loop review task-a --commit <sha-a> --verdict approve --key review-a
 rail --actor cto change move task-a done --expect <etag-a>
@@ -224,8 +224,8 @@ rail init --pack video
 rail change add scene "Opening" --set sequence=1
 rail do start-scene --item opening --etag <etag>
 rail change add shot "Establishing shot" --rel part_of=opening --set model=hero
-rail loop execution establishing-shot --action render --state running
-rail loop execution establishing-shot --action render --state succeeded --output renders/opening-01.mp4
+rail work execution establishing-shot --action render --state running
+rail work execution establishing-shot --action render --state succeeded --output renders/opening-01.mp4
 rail read show establishing-shot
 ```
 
@@ -241,12 +241,12 @@ local lead, `agent enable` replaces the grant/open/export steps. Use
 
 ```bash
 rail init --dir portfolio --pack portfolio
-rail --store portfolio/context-rail agent enable lead-1 --role portfolio-lead --anchor project
+rail --store portfolio/context-rail bot enable lead-1 --role portfolio-lead --anchor project
 rail --store portfolio/context-rail change add component "Billing API" --set store=../billing/context-rail
 rail --store portfolio/context-rail do start-component --item billing-api --etag <etag>
 rail --store portfolio/context-rail change add slice "Invoice webhook" --rel part_of=billing-api
-rail --store portfolio/context-rail seat grant billing-cto --role component-cto --anchor billing-api
-rail --store portfolio/context-rail seat open billing-cto --print-env   # export as RAIL_SESSION_PORTFOLIO
+rail --store portfolio/context-rail bot grant billing-cto --role component-cto --anchor billing-api
+rail --store portfolio/context-rail bot open billing-cto --print-env   # export as RAIL_SESSION_PORTFOLIO
 rail --store portfolio/context-rail --session-env RAIL_SESSION_PORTFOLIO next
 ```
 
@@ -261,7 +261,7 @@ effort per slice or component.
 Record what the tool reported; the rail never measures it.
 
 ```bash
-rail loop candidate <item> --commit <sha> --model <name> --harness <tool> \
+rail work candidate <item> --commit <sha> --model <name> --harness <tool> \
   --duration 5400 --usage tokens=152000 --usage requests=42
 rail ops measure usage --group-by item|model|harness|role|profile|skill
 rail ops measure versions --target-class skill --target workspace/skills/<name>.md \
@@ -269,7 +269,7 @@ rail ops measure versions --target-class skill --target workspace/skills/<name>.
 ```
 
 Unknown counters stay `unknown`, money is not a counter, and a budget only warns.
-To steer, put the measurement or comparison in `rail loop report` and let the
+To steer, put the measurement or comparison in `rail work report` and let the
 human decide. `rail ops rollback` restores an earlier version as a new one when
 the target and delegation allow; a protected target needs the human. Nothing is
 applied or rolled back automatically.

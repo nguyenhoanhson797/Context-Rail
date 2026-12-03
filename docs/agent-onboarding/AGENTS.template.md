@@ -38,11 +38,17 @@ children.
 
 ## Role mode
 
-Run `rail agent show` first. If it reports enabled, the CLI uses the store's
-local agent credential: run commands directly, with no `RAIL_SESSION` and no
-seat-open step. If it reports disabled, ask the owner once to run `rail agent
-enable <seat> --role <role> --anchor <anchor>` in a terminal or the local UI.
-Never ask for a token in chat. `--actor` is refused in role mode.
+Run `rail bot show` first (the old `rail agent show` still resolves). If it
+reports enabled, the CLI uses the store's local bot credential: run commands
+directly, with no `RAIL_SESSION` and no bot-open step. If it reports disabled,
+ask the owner once to run `rail bot enable <bot> --role <role> --anchor
+<anchor>` in a terminal or the local UI. Never ask for a token in chat.
+`--actor` is refused in role mode.
+
+Inside a task workspace, read `AGENTS.md`, `brief.md` and `memory/` from the
+folder, then use `rail task`, `rail task start` and `rail task submit`. The
+marker resolves the store, bot and task; `today` and `whoami` are for the
+chief/harness, not the worker.
 
 ## The protocol for every change
 
@@ -140,19 +146,19 @@ work):
 
 ```bash
 # Research / commitless path:
-rail loop brief <item> --role implementer          # the work order + compiled result shape
-rail loop result <item> --body-file result.md --outcome completed --key <key>
+rail work brief <item> --role implementer          # the work order + compiled result shape
+rail work result <item> --body-file result.md --outcome completed --key <key>
 rail check run <item>                              # when declared (incl. mode: result)
-rail loop review <item> --verdict approve --notes-file review.md --key <key>   # a different actor
+rail work review <item> --verdict approve --notes-file review.md --key <key>   # a different actor
 rail change move <item> done --expect <etag>
 
 # Code path (commit before candidate, then commit-bound result):
-rail loop candidate <item> --commit <sha> --key <key>
-rail loop result <item> --body-file result.md --commit <sha> --key <key>
+rail work candidate <item> --commit <sha> --key <key>
+rail work result <item> --body-file result.md --commit <sha> --key <key>
 rail check run <item>
-rail loop review <item> --commit <sha> --verdict approve --notes-file review.md --key <key>
+rail work review <item> --commit <sha> --verdict approve --notes-file review.md --key <key>
 rail change move <item> done --expect <etag>
-rail loop report <item> --report-file report.json  # diagnostic channel
+rail work report <item> --report-file report.json  # diagnostic channel
 ```
 
 - `brief` is bounded and role-scoped (`4000`-char selected-body contribution,
@@ -188,7 +194,7 @@ token meter or price table.
 
 To steer a change, measure first, then compare with
 `rail ops measure versions --target-class skill|profile --target <path> --before <n> --after <n>`,
-and propose the change with `rail loop report`. A human decides.
+and propose the change with `rail work report`. A human decides.
 `rail ops rollback` restores an earlier version as a new one when the target
 and delegation allow; a protected target needs the human. Measurement never
 applies or rolls back a change by itself.

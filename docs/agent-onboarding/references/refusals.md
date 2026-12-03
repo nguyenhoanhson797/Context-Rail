@@ -64,7 +64,7 @@ Never hand-edit the SQLite index and never delete the store to fix a view.
 | A result refuses | Body exceeds `256 KiB` (`262,144` bytes), missing/empty ordered `##` headings, or unrecorded `--commit` | Write all compiled sections cleanly, pass `--key`, and omit `--commit` for commitless work |
 | A candidate refuses | the commit is not on a git worktree of this project | Commit first; pass the full commit SHA |
 | A review refuses | the reviewer authored the result/candidate, or the commit/result is stale | Use a distinct reviewer actor; review the current result/commit with `--notes-file` |
-| `move ... done` refuses | result is missing/partial/stale, or candidate/review/checks are stale | Record a completed `rail loop result`, run fresh checks, obtain a separated `rail loop review`, then move |
+| `move ... done` refuses | result is missing/partial/stale, or candidate/review/checks are stale | Record a completed `rail work result`, run fresh checks, obtain a separated `rail work review`, then move |
 | `ops pack validate` fails | missing preset, template, field or operating reference | Fix the named key; `pack validate` is read-only |
 | `pack use` refuses | unmapped status, missing preset or an unsatisfiable required field | Add `--map OLD=NEW` or fix the target pack; never force |
 | `migrate` refuses a structural target | a legacy store has no work graph | Migrate into a flat layout first, then add structure |
@@ -78,7 +78,7 @@ A gate refusal names the gate and what is missing:
 |---|---|
 | `checks` | `rail check declare` then `rail check run` |
 | `acceptance` | a fresh human acceptance check |
-| `review` | a separated `rail loop review` |
+| `review` | a separated `rail work review` |
 | `human` | an explicitly named human verdict |
 | `children` | finish or drop every child item |
 

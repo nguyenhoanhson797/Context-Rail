@@ -93,7 +93,8 @@ command that produces it. `rail types` lists the pack's verbs.
 
 1. Read `details.gate`, `details.missing` and `details.command`.
 2. Run the command it names (`rail check declare ...`, `rail check run ...`,
-   `rail loop review ...`) or fix the child it names.
+   `rail work review ...`, or the old `rail loop review ...`) or fix the child
+   it names.
 3. `NO_FOCUS` means the pack needs a parent container: pass
    `--into <container>` or start one, or pass an explicit `--rel part_of=...`.
    `AMBIGUOUS_FOCUS` lists its candidates; choose one with `--into`.

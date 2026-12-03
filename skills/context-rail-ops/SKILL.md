@@ -139,10 +139,15 @@ approval. A label-only change never needs reapproval.
 | `progress_invalid` | error | fix the operating progress rule |
 | `execution_failed` | warning | inspect the run, or re-run it |
 | `execution_missing` | warning | run the action the operating model expects |
-| `seat_role_unknown` | error | restore the role in the pack, or `rail seat revoke <seat>` |
-| `seat_anchor_missing` | error | restore the anchor document, or `rail seat revoke <seat>` |
+| `seat_role_unknown` | error | restore the role in the pack, or `rail bot revoke <bot>` |
+| `seat_anchor_missing` | error | restore the anchor document, or `rail bot revoke <bot>` |
 | `role_skill_missing` | warning | add the skill note, or remove it from the role |
-| `session_stale` | warning | `rail seat close <seat>` |
+| `session_stale` | warning | `rail bot close <bot>` |
+| `master_missing` | error | grant the project master role to a live bot |
+| `hosted_workspace_stale` | warning | `rail bot render <bot>` |
+| `bot_artifact_unexpected` | warning | remove the rendered files, or grant the bot `--workspace hosted` |
+| `session_seat_revoked` | warning | `rail bot close <bot> --task <item>` |
+| `marker_tracked` | warning | `git rm --cached <marker>` |
 
 An invalid pack is a `pack validate` error, not a doctor cascade: the compiler
 refuses it before any check runs.

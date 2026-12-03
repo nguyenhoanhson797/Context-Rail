@@ -224,7 +224,7 @@ and retargets links; descendants follow through `repath`.
   model, effort, autonomy, runner or tools: the coding tool that runs the agent
   owns those.
 - A BA role is a profile with `recipe: implementer` and a BA prompt; record a
-  candidate against it with `rail loop candidate --profile ba` on BA items.
+  candidate against it with `rail work candidate --profile ba` on BA items.
 - Skills are Markdown notes with versions; `rollback` restores a retained one.
 
 ## Charter gates and rights

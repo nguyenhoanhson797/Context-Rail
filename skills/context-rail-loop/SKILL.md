@@ -7,7 +7,10 @@ description: 'Use when handing out, recording, verifying, or reviewing agent wor
 
 The rail does not run agents. Your coding tool does, with its own sub-agents,
 models and sandboxes (Claude Code, Codex, opencode, Droid, Cursor, Gemini CLI,
-or a person). The rail keeps the work order, the proof and the record. Whoever
+or a person). The canonical surface is `rail work ...`; the old
+`rail loop brief`, `rail loop result`, `rail loop candidate`, `rail loop review`,
+`rail loop report`, `rail loop triage` and `rail loop execution` spellings still
+resolve for one release. The rail keeps the work order, the proof and the record. Whoever
 leads the work keeps no state between sessions beyond the store and its memory
 notes. Register one item per separate assignment (individual shell reads inside
 an assignment do not need items; the rail never claims to detect unregistered
@@ -35,19 +38,19 @@ refuses.
 rail overview                                   # bounded starting page
 rail read map [<item>]                          # where this item sits in the whole picture
 
-rail loop brief <item> [--role implementer|reviewer] [--commit <sha>] [--max-chars N]
-rail loop result <item> --body-file <md> [--commit <sha>] [--outcome completed|partial|blocked|failed]
+rail work brief <item> [--role implementer|reviewer] [--commit <sha>] [--max-chars N]
+rail work result <item> --body-file <md> [--commit <sha>] [--outcome completed|partial|blocked|failed]
                  [--set <k=v>]... [--model <text>] [--harness <text>] [--key <k>]
-rail loop candidate <item> --commit <sha> [--base <sha>] [--model <text>] [--harness <text>]
+rail work candidate <item> --commit <sha> [--base <sha>] [--model <text>] [--harness <text>]
                     [--usage NAME=NUMBER]... [--duration SECONDS] [--key <k>]
 rail check run <item> [--worktree <path>]       # the declared checks (incl. mode: result)
-rail loop review <item> [--commit <sha>] [--result <id>] --verdict approve|reject
+rail work review <item> [--commit <sha>] [--result <id>] --verdict approve|reject
                  [--notes-file <md>] [--set <k=v>]... [--key <k>]
 rail change move <item> <status> --expect <etag>
 
-rail loop report [<item>] [--candidate <sha>] --report-file <json>
-rail loop triage [--limit N] [--report <id>] [--acknowledge]
-rail loop execution <item> --action <name> --state running|succeeded|failed|cancelled [--output <file>]... [--error <why>]
+rail work report [<item>] [--candidate <sha>] --report-file <json>
+rail work triage [--limit N] [--report <id>] [--acknowledge]
+rail work execution <item> --action <name> --state running|succeeded|failed|cancelled [--output <file>]... [--error <why>]
 rail read ledger [--item <slug>] [--since <iso>]
 rail ops measure usage --group-by item|model|harness|role|profile|skill
                    [--item <slug>] [--since <iso>] [--until <iso>] [--limit N]
@@ -56,8 +59,8 @@ rail ops measure usage --group-by item|model|harness|role|profile|skill
 - Every `--key` is an idempotency key: a retry returns the same record (even if
   the temporary body file disappeared after the first commit).
 - Every `--expect` is the etag just read: a stale write is refused.
-- Paths and final titles are derived: `loop result` has no `--path` or `--title`.
-- `loop triage --report <id> --acknowledge` records a deliberate
+- Paths and final titles are derived: `work result` has no `--path` or `--title`.
+- `work triage --report <id> --acknowledge` records a deliberate
   acknowledgement for one report below the recurrence threshold; it writes a
   `report.triaged` record and clears the doctor warning.
 
@@ -69,13 +72,13 @@ item's `taskId`:
 ```text
 plan    rail change add task "<title>" --rel part_of=<container>
 pick    rail next
-hand    rail loop brief <taskId>
+hand    rail work brief <taskId>
 work    ... any harness, any sub-agents ...
-report  rail loop result <taskId> --body-file <file> [--commit <sha>]
-        rail loop candidate <taskId> --commit <sha> --usage tokens=...  (code only)
-review  rail loop review <taskId> --result <id> --verdict approve
+report  rail work result <taskId> --body-file <file> [--commit <sha>]
+        rail work candidate <taskId> --commit <sha> --usage tokens=...  (code only)
+review  rail work review <taskId> --result <id> --verdict approve
 close   rail change move <taskId> <done-status>
-learn   rail loop report <taskId> --report-file <json>                (optional)
+learn   rail work report <taskId> --report-file <json>                (optional)
 ```
 
 Record proportionately:
@@ -91,22 +94,22 @@ Record proportionately:
 - Use the `task` preset for research, not `question`: a lead's `can.move` names
   the presets it can close (the portfolio lead's: `component, slice, release,
   task, bug, fix`), so a question cannot be closed by that lead.
-- `loop result` is the report step; `loop report` is optional findings for triage.
+- `work result` is the report step; `work report` is optional findings for triage.
 
 ## How one item goes
 
-1. **Brief.** `rail loop brief <item> --role implementer` prints the objective,
+1. **Brief.** `rail work brief <item> --role implementer` prints the objective,
    the selected scope, the compiled result shape and derived path, the Checks,
    the code area and how to record results. Hand it to your own sub-agent.
    Nothing in it names a tool or parses `pack.yaml`.
 2. **Work.** Your tool works in its own checkout or git worktree and commits
    when code changed. The rail never creates the worktree and never runs git
    writes for you.
-3. **Candidate (code work only).** `rail loop candidate <item> --commit <sha>`
+3. **Candidate (code work only).** `rail work candidate <item> --commit <sha>`
    records the commit, the files it changed and, when you pass them, the model,
    harness, usage and duration. For discovery, research, design or other
    commitless work, skip `candidate` and never fabricate a commit SHA.
-4. **Result.** `rail loop result <item> --body-file <md>` writes an immutable
+4. **Result.** `rail work result <item> --body-file <md>` writes an immutable
    workflow-shaped Markdown record under `records/`:
    - Body limit: `256 KiB` (`262,144` bytes) checked on raw input bytes; BOM/CRLF
      normalized to LF.
@@ -128,33 +131,42 @@ Record proportionately:
    result via file-only freshness). A Check is fresh only while its inputs and
    result binding still match.
 6. **Review.** A different actor reads
-   `rail loop brief <item> --role reviewer [--commit <sha>]` (bounded with up
+   `rail work brief <item> --role reviewer [--commit <sha>]` (bounded with up
    to `4000` chars of the selected result body, `5` history entries, and `20`
    lead summaries; full bodies stay on authorized `read show`) and records
-   `rail loop review <item> [--commit <sha>] [--result <id>] --verdict approve|reject --notes-file <md>`.
+   `rail work review <item> [--commit <sha>] [--result <id>] --verdict approve|reject --notes-file <md>`.
    The author of a candidate or result cannot approve it, reviewer notes never
    count as producer evidence, and the charter may require a different model.
 7. **Move.** Merge or integrate in git yourself, then
    `rail change move <item> done`. The gate reads the records: current completed
    producer result bound to item content and work cycle, fresh Checks, the
    separated review, acceptance and any human verdict.
-8. **Report.** `rail loop report <item> --report-file <json>` is the diagnostic
+8. **Report.** `rail work report <item> --report-file <json>` is the diagnostic
    channel (target class, expectation, observation, impact, evidence) when
    something in the rail or environment needs attention, even when nothing
    happened.
 
-## Role mode and adoption
+## Bots, workspaces and adoption
 
-When the pack declares roles, every caller acts through a seat. For one local
-agent, the owner runs `rail agent enable <seat> --role <role> --anchor <anchor>`
+When the pack declares roles, every caller acts through a **bot** (the old name
+is `seat`; `rail seat ...` and `rail agent ...` still resolve). For one local
+agent, the owner runs `rail bot enable <bot> --role <role> --anchor <anchor>`
 once and the CLI uses that credential automatically; no token is exported. For
-several agents or a remote store, open one with `rail seat open <seat>
---print-env` and export the printed `RAIL_SESSION`. The seat's role decides
-which commands it may call and which items and paths it may reach (`can.result`
-and `sees.parts` `results` are role-scoped). A seat cannot
-record a result, candidate or review for an item outside its write reach, and
-independence compares the acting seat and its profile with the seat and
-profile that produced the candidate or result.
+several bots or a remote store, open one with `rail bot open <bot>
+--print-env` (the old `rail seat open <bot> --print-env` spelling still works)
+and export the printed `RAIL_SESSION`. The bot's role decides which commands it
+may call and which items and paths it may reach (`can.result` and `sees.parts`
+`results` are role-scoped). A bot cannot record a result, candidate or review
+for an item outside its write reach, and independence compares the acting bot
+and its profile with the bot and profile that produced the candidate or result.
+
+In a **task workspace**, `rail task` replaces `rail work brief`: the worker runs
+`rail task` → `rail task start` → work → `rail task submit`, and reads
+`brief.md`/`memory/` in its folder instead of asking for them again. `today`,
+`whoami` and the `work` verbs remain available to the chief/harness and to power
+users; the generic evidence rules below still apply. A handoff is a durable
+document, not a live message: native messaging and sub-agents stay in the
+harness.
 
 Existing stores adopt shipped result contracts explicitly when an agent runs
 `rail ops upgrade --confirm "UPGRADE store"` with the human's chat approval
@@ -203,7 +215,7 @@ active scene). The queue is focus-first and the brief's headline names it.
 | `AMBIGUOUS_FOCUS: N containers are active` | Two containers match; pass `--into <id>` or finish one |
 | `NO_FOCUS: a 'story' needs a parent 'sprint'` | Start the container, or pass `--rel part_of=<container>` |
 | A review from the candidate's author | Separation rule; use a different actor or profile |
-| A candidate that touches code outside the producer's reach (role mode) | Widen the seat's reach as a human, or split the change |
+| A candidate that touches code outside the producer's reach (role mode) | Widen the bot's reach as a human, or split the change |
 | A commit the rail cannot read | Run it from the checkout that holds the commit, or pass a sha |
 
 ## Failure and retry
@@ -233,9 +245,10 @@ active scene). The queue is focus-first and the brief's headline names it.
 
 ## Human touchpoints
 
-In a role-mode store, `rail agent show` enabled means these commands act as the
-local agent directly; if it is disabled, ask the owner once to run
-`rail agent enable <seat> --role <role> --anchor <anchor>`.
+In a role-mode store, `rail bot show` enabled means these commands act as the
+local bot directly; if it is disabled, ask the owner once to run
+`rail bot enable <bot> --role <role> --anchor <anchor>`. The old
+`rail agent show` / `rail agent enable` spellings still resolve.
 
 | When | Command | What to look for |
 |---|---|---|

@@ -46,7 +46,7 @@ def test_the_portable_agents_file_teaches_the_safe_protocol() -> None:
         "AMBIGUOUS_FOCUS",
         "human-only",
         "immutable",
-        "rail loop result",
+        "rail work result",
         "rail ops measure usage",
         "rail ops measure versions",
     ):
@@ -102,7 +102,7 @@ def test_the_capability_reference_covers_the_full_power_surface() -> None:
 def test_playbooks_name_only_real_pack_presets() -> None:
     text = _read("docs/agent-onboarding/references/playbooks.md")
     assert "rail change add render" not in text
-    assert "rail loop execution" in text
+    assert "rail work execution" in text
 
 
 def test_the_harness_reference_covers_the_common_harnesses() -> None:

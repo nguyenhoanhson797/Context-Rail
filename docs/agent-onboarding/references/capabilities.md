@@ -159,9 +159,9 @@ Identity resolution in role mode:
    no fallback to `RAIL_SESSION`) resolves to its seat. The token is stored only
    as a SHA-256 hash under the local directory (never in the store tree).
 2. With no explicit session variable, a non-terminal caller uses the store's
-   local agent credential written by `rail agent enable`. It is a normal session
-   for one live seat, so the role and reach rules apply. `rail agent show` reports
-   whether it is enabled; `rail agent disable` closes and removes it.
+   local agent credential written by `rail bot enable`. It is a normal session
+   for one live seat, so the role and reach rules apply. `rail bot show` reports
+   whether it is enabled; `rail bot disable` closes and removes it.
 3. A terminal human with no token is the human. `ui serve` is human-only; the
    UI's per-run channel is the other human proof.
 4. An agent carrying the human's exact chat words for `ops upgrade`, `ops
@@ -267,17 +267,20 @@ Code:     Brief → Work/commit → Candidate → Result --commit → Verify →
 
 | Step | Guarantee |
 |---|---|
-| `loop brief` | a bounded, role-scoped work order for one item (4000-char selected result body, 5 history entries, 20 summaries); names no tool and starts nothing |
-| `loop candidate` | records the commit your tool made for code work: changed files, optional model, harness, usage and duration |
+| `work brief` | a bounded, role-scoped work order for one item (4000-char selected result body, 5 history entries, 20 summaries); names no tool and starts nothing |
+| `work candidate` | records the commit your tool made for code work: changed files, optional model, harness, usage and duration |
 | `ops measure usage` | rolls recorded effort up by item, model, harness, role, profile or skill over a window; unknown counters stay apart and no price is derived |
 | `ops measure versions` | compares two versions of a skill or profile from their recorded attempts; observational only |
-| `loop result` | records one immutable workflow-shaped Markdown result (`256 KiB` / `262,144` bytes max, `--key` idempotency, nullable commit); one registered item per assignment |
+| `work result` | records one immutable workflow-shaped Markdown result (`256 KiB` / `262,144` bytes max, `--key` idempotency, nullable commit); one registered item per assignment |
 | `check run --worktree` | runs the item's checks in any git worktree and binds the result to the commit (or current result record for `mode: result`) |
-| `loop review` | a different actor's verdict (structured Markdown `--notes-file` when contract-enabled) on the current result / candidate; the author cannot approve its own work |
+| `work review` | a different actor's verdict (structured Markdown `--notes-file` when contract-enabled) on the current result / candidate; the author cannot approve its own work |
 | `move ... done` | the charter's gates read the result, candidate, check and review records; a stale commit or attempt refuses |
-| `loop report` | one diagnostic report per item/candidate: target, expectation, observation, impact, evidence |
-| `loop execution` | record one attempt (`running`, then `succeeded`, `failed` or `cancelled`) of a pack-declared execution action, such as a video render; the engine records it and never runs it |
+| `work report` | one diagnostic report per item/candidate: target, expectation, observation, impact, evidence |
+| `work execution` | record one attempt (`running`, then `succeeded`, `failed` or `cancelled`) of a pack-declared execution action, such as a video render; the engine records it and never runs it |
 | `read digest` | counts, waits, reversible decisions, quality, usage |
+
+The old `loop brief`, `loop candidate`, `loop result`, `loop review`,
+`loop report` and `loop execution` names still resolve to the `work` tools.
 
 Effort is what the tool reported on `candidate` or in a result's leading `---`
 block, never a live measurement. Unknown counters stay apart from known sums,

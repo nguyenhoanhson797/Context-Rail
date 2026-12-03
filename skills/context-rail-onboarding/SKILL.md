@@ -120,16 +120,16 @@ rail read status
 rail overview
 ```
 
-On a role-mode store, run `rail agent show` first. If it is enabled, these
-commands run as the local agent with no token. If it is disabled, ask the owner
-once to run `rail agent enable <seat> --role <role> --anchor <anchor>` in a
-terminal or the local UI, then continue.
+On a role-mode store, run `rail bot show` first (the old `rail agent show`
+still works). If it is enabled, these commands run as the local bot with no
+token. If it is disabled, ask the owner once to run `rail bot enable <bot>
+--role <role> --anchor <anchor>` in a terminal or the local UI, then continue.
 
 Read the compiled surface, never `pack.yaml`:
 
 ```powershell
 rail types                  # what kinds of work exist, their workflows and use lines
-rail next                   # the operating queue, or one seat's card
+rail next                   # the operating queue, or one bot's card
 rail read show <slug>       # the item, its workflow and its proof
 rail why <slug>             # the missing proof and the command that produces it
 rail explain <name>         # one preset, workflow or action in full

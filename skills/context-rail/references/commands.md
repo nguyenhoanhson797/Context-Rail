@@ -11,7 +11,7 @@ need an explicitly named human: `--actor human` or `RAIL_ACTOR=human`.
 (`approval.agents: true`, the default); `approval.agents: false` requires a human
 signature. A charter may instead delegate named operational actions to one lead;
 the delegate then runs only those actions, and each use is recorded. A role-mode
-store refuses `--actor`: open a seat session instead.
+store refuses `--actor`: open a bot session instead.
 `--session-env NAME` (`^[A-Z_][A-Z0-9_]*$`) reads the session token for that call
 (and pins `rail --session-env NAME serve mcp`) from `NAME` instead of
 `RAIL_SESSION`; if the name is malformed (`session_env_invalid`) or that variable
@@ -71,84 +71,150 @@ a skill copied into each profile.
 plus the next steps. Add `--confirmer NAME` with the `--confirm` phrase to
 record the charter approval in the same call; otherwise approve separately.
 
-## Roles and seats
+## Bots and workspaces
 
 ```text
-rail agent enable <seat> --role ROLE --anchor SLUG|project [--profile NAME]
-rail agent show
-rail agent disable
+rail bot enable <bot> --role ROLE --anchor SLUG|project [--profile NAME]
+rail bot show [<bot>]
+rail bot disable
 
-rail seat list [--all]
-rail seat grant <seat> --role ROLE --anchor SLUG|project [--profile NAME] [--key KEY]
-rail seat revoke <seat> [--key KEY]
-rail seat open <seat> [--ttl-hours N] [--print-env]
-rail seat close [<seat> | --all]
-rail seat show [<seat>]
-rail <seat> [command ...]
+rail bot list [--all]
+rail bot grant <bot> --role ROLE --anchor SLUG|project [--profile NAME]
+                [--workspace none|external|hosted] [--key KEY]
+rail bot revoke <bot> [--key KEY]
+rail bot open <bot> [--task ITEM] [--workspace-path PATH]
+                    [--ttl-hours N] [--print-env]
+rail bot close [<bot> | --all] [--task ITEM]
+rail bot whoami
+rail bot render <bot> [--force] [--key KEY]
+rail bot journal add <title> [--text TEXT] [--key KEY]
+rail bot journal show [<slug>] [--body-chars N] [--limit N]
+rail bot handoff <bot> --text TEXT [--reply SLUG] [--key KEY]
+rail <bot> [command ...]
+
+rail today [--limit N]
+rail task [<item>] [--limit N]
+rail task start [<item>] [--key KEY]
+rail task submit [<item>] [--commit SHA] --body-file FILE
+                  [--outcome completed|partial|blocked|failed] [--key KEY]
+rail task review [<item>] [--commit SHA] [--result ID] --verdict approve|reject
+                  [--notes-file FILE] [--key KEY]
+rail task block [<item>] --reason TEXT [--key KEY]
+rail task note [<item>] "<title>" --text TEXT [--key KEY]
+rail task brief [<item>] [--text TEXT | --body-file FILE] [--key KEY]
+rail task assign [<item>] --bot BOT [--key KEY]
+rail task handoff [<item>] --text TEXT [--reply SLUG] [--key KEY]
 ```
 
-A role is declared in a pack's version-2 `operating.roles`; a seat binds one
-role to one anchor (`project` or a container).
+A role is declared in a pack's version-2 `operating.roles`; a **bot** binds one
+role to one anchor (`project` or a container). `seat` is the old name. The
+compatibility spellings `rail seat list`, `rail seat grant`, `rail seat revoke`,
+`rail seat open`, `rail seat close`, `rail seat show`, `rail <seat>`,
+`rail agent enable`, `rail agent show` and `rail agent disable` still resolve.
 
-- `agent enable` is the one-step local path: it grants the seat if needed, resets
+- `bot enable` is the one-step local path: it grants the bot if needed, resets
   its sessions and writes a local credential. The CLI and MCP server use it for
-  non-terminal callers; the agent runs commands directly with no `RAIL_SESSION`.
-  It is human-only; `agent show` reports it and `agent disable` removes it. The
+  non-terminal callers; the bot runs commands directly with no `RAIL_SESSION`.
+  It is human-only; `bot show` reports it and `bot disable` removes it. The
   credential is a local bearer token, not a human signature; use explicit
   sessions for a shared or remote store.
-- `seat grant` is human-only for a `human: true` role and for the first grant
-  when no granting seat exists. A live seat may grant only inside its
-  `can.grant` and write reach. `seat revoke` closes the target's sessions and
-  every seat it granted.
-- `seat open` writes a session. `--print-env` includes its one-time token in the
-  JSON result; export it as `RAIL_SESSION` in the environment that runs the
-  agent, never by pasting it into a conversation. Sessions expire after
-  `--ttl-hours` (default 12).
-- `rail <seat> ...` is a lens. The seat's own session may read and write; another
-  seat's session gives a read-only view only when the target anchor is inside
+- `bot grant` is human-only for a `human: true` role and for the first grant
+  when no granting bot exists. A live bot may grant only inside its
+  `can.grant` and write reach. `bot revoke` closes the target's sessions and
+  every bot it granted. The mode defaults to `none`; `external` and `hosted`
+  are explicit opt-ins and must fit the role's `workspace` ceiling.
+- `bot open` writes a session. `--print-env` includes its one-time token and
+  the workspace-marker payload in the JSON result; export the token as
+  `RAIL_SESSION` in the environment that runs the bot, never by pasting it into
+  a conversation. Sessions expire after `--ttl-hours` (default 12). One live
+  task session is the claim: a second `--task` for the same item refuses with
+  `task_claimed` naming the holder.
+- Bot names keep the reserved-word rule: a name may not start with a command,
+  alias or fixed name, and `bot` and `seat` are reserved, so a bot can never
+  shadow a command.
+- `bot render` refreshes a hosted bot's `tasks/<task>/AGENTS.md` files and
+  `bots/<bot>/skills/<name>/SKILL.md` copies. Unedited copies refresh; an
+  edited copy refuses the batch. `--force` is human-only.
+- `rail <bot> ...` is a lens. The bot's own session may read and write; another
+  bot's session gives a read-only view only when the target anchor is inside
   the caller's read reach; a terminal with no session gets a read-only view.
-- A caller with no session, no local agent credential and no terminal has read
+- A caller with no session, no local bot credential and no terminal has read
   tools and an empty reach. In role mode `--actor` is refused.
 - Human-only actions (`ops migrate`, `ops upgrade`, `ops pack use`, `ops
   delegate`, a `human: true` grant, the first grant) need a terminal human or the
   UI channel; a session caller is never human. Two exceptions are recorded with
-  their signer: `approve` lets a project-anchored lead seat sign when the charter
-  allows it, and a charter `delegation` block lets that seat run the named
+  their signer: `approve` lets a project-anchored lead bot sign when the charter
+  allows it, and a charter `delegation` block lets that bot run the named
   operational actions while the approval is current.
 - A pack without roles stays in compat mode: name-based `--actor` behaviour is
-  unchanged, and `seat` commands plus the lens refuse with "this pack declares
+  unchanged, and the bot commands plus the lens refuse with "this pack declares
   no roles" and point at `ops pack use`.
 - `rail ops pack create --roles` writes a draft with operating version 2 and
   starter roles, without selecting it; it refuses a version-1 source and an
   extending pack without its own `operating` block.
 - In a role-mode store, run `ops pack use` yourself in a terminal (or through
   the UI); `--actor` is refused and a session is never human. A project-anchored
-  lead seat may sign `approve` with its own session; other seats cannot.
-- MCP in role mode lists read tools plus the write tools the seat's role holds;
+  lead bot may sign `approve` with its own session; other bots cannot.
+- MCP in role mode lists read tools plus the write tools the bot's role holds;
   a legacy store and the human still see the whole table.
 
-## Checks, reports and the loop
+### The bot day
+
+`rail today` is the bot-scope delta for the chief/harness: assigned tasks in
+queue order, the spawn command, open handoff pointers and stale task folders.
+It lists no identity, brief, skills or memory. The chief picks a task and runs
+`rail bot open <bot> --task <item> --print-env`.
+
+A worker inside a task workspace does not need `today`: the marker resolves the
+store, bot and task, and `rail task` returns the current step, the evidence that
+step needs, the waiting or blocked reason, the exact next command and pointers
+to `brief.md`/`memory/`. The normal day is `rail task` → `rail task start` →
+work → `rail task submit`. `rail bot whoami` is a diagnostic for a harness, not
+the first step.
+
+The three workspace modes:
+
+- `none` (default) — identity, session and records only; no rendered workspace
+  and no task documents. Use it when the harness already has a bot system.
+- `external` — the harness owns the working directory; the rail places durable
+  task documents and the bot's documents, and renders no `AGENTS.md`.
+- `hosted` — the rail renders `tasks/<task>/AGENTS.md` and the bot's skill
+  copies; point the bot at that task folder and open one session per task.
+
+A harness writes the printed marker payload
+(`{"schema": 1, "store": "<absolute store>", "session": "<token>"}`) as
+`.rail-workspace.json` in the workspace root; the rail reads it, never writes
+it. `--workspace-path` is recorded evidence only. A task handoff is open until
+a later handoff answers it with `--reply`; live coordination stays in native
+messaging. Spawning, sub-agents, model choice, worktrees and live messages stay
+with the harness.
+
+## Checks, reports and the work loop
 
 ```text
 rail check declare <slug> --spec-file FILE --expect ETAG|absent [--target ITEM]
                     [--confirm "APPROVE <slug>"]
 rail check run <target> [--worktree PATH] [--verdict pass|fail]
                  [--evidence RECORD] [--confirm PHRASE]
-rail loop brief <item> [--role implementer|reviewer] [--commit SHA] [--max-chars N]
-rail loop result <item> --body-file FILE [--commit SHA] [--outcome completed|partial|blocked|failed]
+rail work brief <item> [--role implementer|reviewer] [--commit SHA] [--max-chars N]
+rail work result <item> --body-file FILE [--commit SHA] [--outcome completed|partial|blocked|failed]
                  [--set KEY=VALUE]... [--model TEXT] [--harness TEXT] [--key KEY]
-rail loop candidate <item> --commit SHA [--base SHA] [--profile NAME] [--model TEXT]
+rail work candidate <item> --commit SHA [--base SHA] [--profile NAME] [--model TEXT]
                     [--harness TEXT] [--usage NAME=NUMBER|unknown]... [--duration SECONDS]
                     [--key KEY]
-rail loop review <item> [--commit SHA] [--result RECORD_ID] --verdict approve|reject
+rail work review <item> [--commit SHA] [--result RECORD_ID] --verdict approve|reject
                  [--notes-file FILE] [--set KEY=VALUE]... [--model TEXT] [--harness TEXT]
                  [--key KEY]
-rail loop report [item] [--candidate SHA] --report-file FILE
-rail loop triage [--limit N] [--report ID] [--acknowledge]
-rail loop execution <target> --action NAME --state running|succeeded|failed|cancelled
+rail work report [item] [--candidate SHA] --report-file FILE
+rail work triage [--limit N] [--report ID] [--acknowledge]
+rail work execution <target> --action NAME --state running|succeeded|failed|cancelled
                     [--output FILE]... [--error WHY]
 rail gate [--warnings-as-errors]
 ```
+
+The old `loop` group spellings (`brief`, `result`, `candidate`, `review`,
+`report`, `triage`, `execution`) still resolve to the same tools for one
+release; `loop` now names the modeled run in the execute-loops surface.
 
 `rail check declare` accepts JSON specs with `mode`: `cmd`, `exists`,
 `environment`, `evidence`, `review`, `human`, `result`, or `store`. An
@@ -163,7 +229,7 @@ sibling repo):
  "store": "<rel-path>", "item": "<child-slug>", "category": "done"}
 ```
 
-`loop result` writes the workflow-shaped Markdown record; its body may open
+`work result` writes the workflow-shaped Markdown record; its body may open
 with a leading `---` effort block (`duration_s`,
 `usage: {tokens: ..., requests: ...}`, `model`, `harness`). `unknown` is
 allowed for an unreported counter, money is not a counter, and
@@ -233,10 +299,16 @@ Every former flat command name is still accepted: `status`, `digest`,
 `rename`, `relocate`, `check`, `verify`, `brief`, `result`, `candidate`, `review`,
 `report`, `triage`, `ci`, `doctor`, `reindex`, `migrate`, `upgrade`,
 `rollback`, `pack`, `measure`, `sync`, `adapters sync`, `mcp serve` and
-`ui serve`. The grouped names above are the documented surface. The `seat`
-commands and the `rail <seat>` lens exist only in a store whose pack declares
-roles; a legacy store keeps the name-based behaviour and refuses them with the
-`pack use` hint.
+`ui serve`.
+
+The old spellings still resolve: `rail loop brief`, `rail loop result`,
+`rail loop candidate`, `rail loop review`, `rail loop report`, `rail loop triage`,
+`rail loop execution`, `rail seat list`, `rail seat grant`, `rail seat revoke`,
+`rail seat open`, `rail seat close`, `rail seat show`, `rail agent enable`,
+`rail agent show` and `rail agent disable`. The grouped names above are the
+documented surface. The bot commands and the `rail <bot>` lens exist only in a
+store whose pack declares roles; a legacy store keeps the name-based behaviour
+and refuses them with the `pack use` hint.
 
 ## Error codes seen most
 
@@ -248,7 +320,7 @@ roles; a legacy store keeps the name-based behaviour and refuses them with the
 | `INVALID_STATE` | A candidate or brief for a non-leaf item, immutable record, unapproved charter |
 | `BUSINESS_RULE_VIOLATED` | A charter gate is not satisfied |
 | `PERMISSION_DENIED` | The role, reach or identity does not allow the call |
-| `SESSION_REQUIRED` | A role-mode caller has no session; enable the local agent or open a seat session |
+| `SESSION_REQUIRED` | A role-mode caller has no session; enable the local bot or open a bot session |
 | `NO_FOCUS` | The pack needs a parent container and none matches; pass `--into` or `--rel part_of=...` |
 | `AMBIGUOUS_FOCUS` | Several containers match; `error.details.candidates` names them, pass `--into <id>` |
 | `INVALID_FOCUS` | The `--into` slug is not a declared hierarchy container |

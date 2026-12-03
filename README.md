@@ -74,12 +74,21 @@ rebuilds it from the files.
   tests, and a human records approval before the build starts. Lessons are short
   and structural changes are proposed, never auto-applied.
 - **Separated builder and reviewer.** A role binds an agent to one project or
-  container, with a declared reach and workspace. Role mode uses a session seat
-  (or one local agent credential bound with `rail agent enable`), refuses
-  `--actor`, and checks every write against that reach. The reviewer is
-  a different actor; the gate refuses self-review and a same-model review when
-  the charter requires another model. The code area is review evidence, not a
-  sandbox: a diff outside it is a review question the reviewer must see.
+  container, with a declared reach and workspace. Role mode uses a bot session
+  (or one local credential bound with `rail bot enable`); `seat` is the old
+  name. It refuses `--actor` and checks every write against that reach. The
+  reviewer is a different actor; the gate refuses self-review and a same-model
+  review when the charter requires another model. The code area is review
+  evidence, not a sandbox: a diff outside it is a review question the reviewer
+  must see.
+- **A durable task workspace.** A bot grant chooses `none` (the default),
+  `external` or `hosted`. `hosted` renders `tasks/<task>/AGENTS.md` and skill
+  copies; `external` keeps the harness's own directory and places the task's
+  brief, memory and handoffs; `none` uses the rail only for identity and
+  evidence. The harness runs `rail today`, opens one task session per item, and
+  the worker runs `rail task`, `rail task start` and `rail task submit`. The
+  workspace marker resolves the store, bot and task from the working directory,
+  and a handoff is a durable document rather than a chat message.
 - **A relay across models and tools.** State lives in Git, not chat history.
   Plan with one model, implement with another, review with a third. Each
   candidate and result can record the model and harness that produced it; the
@@ -120,20 +129,21 @@ and an Item that needs consent asks for your own words on its sheet.
 > Working alone? `rail init --solo` binds one human as the project owner and
 > skips the approval ceremony. The quality gates still apply.
 
-### Run one governed loop
+### Run one governed work loop
 
 ```bash
-rail loop brief <task>                          # the work order: objective, checks, code area, result shape
+rail work brief <task>                          # the work order: objective, checks, code area, result shape
 # ... your coding tool does the work and commits ...
-rail loop candidate <task> --commit <sha>       # code changes only
-rail loop result <task> --body-file <result.md> --commit <sha>
+rail work candidate <task> --commit <sha>       # code changes only
+rail work result <task> --body-file <result.md> --commit <sha>
 rail check run <task>                           # the declared checks
-rail loop review <task> --verdict approve --notes-file <review.md>
+rail work review <task> --verdict approve --notes-file <review.md>
 rail change move <task> done --expect <etag>
 ```
 
+The old `rail loop brief|candidate|result|review|report` spellings still work.
 For research or discovery, skip `candidate` and leave the commit out of
-`rail loop result`; never fabricate a commit. The result body is capped at
+`rail work result`; never fabricate a commit. The result body is capped at
 256 KiB, needs its ordered `##` sections, and can open with a small effort block
 naming `duration_s`, `usage`, `model` and `harness`. See the
 [loop skill](skills/context-rail-loop/SKILL.md) for the exact contract.
@@ -193,7 +203,7 @@ placement, preset or operating block does.
 ## Learn more
 
 - [How Context Rail works](https://github.com/nguyenhoanhson797/Context-Rail/blob/master/docs/how-it-works.md): architecture, operating model, commands, surfaces
-- [Roles and seats](https://github.com/nguyenhoanhson797/Context-Rail/blob/master/docs/how-it-works.md#roles-and-seats): sessions, reach and the compat rule
+- [Bots and workspaces](https://github.com/nguyenhoanhson797/Context-Rail/blob/master/docs/how-it-works.md#bots-and-workspaces): task folders, sessions, reach and the compat rule
 - [The six building blocks](https://github.com/nguyenhoanhson797/Context-Rail/blob/master/docs/building-blocks.md): the visual model and two worked examples
 - [User guide](https://github.com/nguyenhoanhson797/Context-Rail/blob/master/docs/context-rail-v3-guide.html): diagrams and a zero-to-daily walkthrough
 - [Interactive engine graph](https://github.com/nguyenhoanhson797/Context-Rail/blob/master/docs/context-rail-v3-engine-graph.html)

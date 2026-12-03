@@ -52,61 +52,128 @@ Global options go **before** the command (`rail --store path read status`).
 `change add` takes positional arguments: `rail change add <preset> "<title>"`.
 Exit codes: `0` success, `1` refusal, `2` infrastructure failure.
 
-## Role mode and seats
+## Bots and workspaces
 
 A pack's version-2 `operating` block may declare roles: a lead on the project,
-a level lead per sprint/scene/phase, an implementer and a reviewer. A seat binds
-one agent to one role on one anchor. Roles live in the approved pack, so
-changing one needs re-approval.
+a level lead per sprint/scene/phase, an implementer and a reviewer. A **bot**
+binds one agent to one role on one anchor — the whole project or one container.
+`seat` is the old name; `rail seat ...` and `rail agent ...` still resolve as
+compatibility spellings. Roles live in the approved pack, so changing one needs
+re-approval.
 
-For one local agent, bind the store to its seat once; every later command runs
-as that seat without a token or an environment variable:
+For one local agent, bind the store to its bot once; every later command runs
+as that bot without a token or an environment variable:
 
 ```powershell
-rail agent enable sprint-1 --role sprint-lead --anchor sprint-3
+rail bot enable sprint-1 --role sprint-lead --anchor sprint-3
 rail read map
 rail change move <item> <status> --expect <etag>
-rail agent show
-rail agent disable
+rail bot show
+rail bot disable
 ```
 
-For several agents or a shared/remote store, use explicit sessions:
+For several bots or a shared/remote store, use explicit sessions:
 
 ```powershell
-rail seat list
-rail seat grant sprint-1 --role sprint-lead --anchor sprint-3
-rail seat open sprint-1 --print-env    # prints RAIL_SESSION for that seat's agent
-rail sprint-1 next                      # read the store as that seat
-rail seat close sprint-1
+rail bot list
+rail bot grant sprint-1 --role sprint-lead --anchor sprint-3 --workspace external
+rail bot open sprint-1 --print-env      # prints RAIL_SESSION and the marker payload
+rail sprint-1 next                      # read the store as that bot
+rail bot close sprint-1
 ```
 
-- `rail agent enable` is the one human step. It grants the seat if needed and
+The grant's `--workspace` is the three-mode choice; it defaults to `none`:
+
+- **none** — identity and evidence only. The bot gets its profile actor and a
+  session; the harness owns the context. No skills, journal, inbox or task
+  folder are rendered, and the bot creates no task documents.
+- **external** — the harness keeps its own working directory. The rail places
+  the task's durable documents (brief, work memory, handoffs) and the bot's
+  documents, and renders no `AGENTS.md`.
+- **hosted** — for a harness with no bot system. The rail renders
+  `tasks/<task>/AGENTS.md` (identity, brief summary, write protocol, skills
+  index) and `bots/<bot>/skills/<name>/SKILL.md`, and the harness points the
+  bot at the task folder. `rail bot render <bot>` refreshes those copies;
+  hand edits are preserved unless a human forces the rewrite.
+
+The **daily flow** is the bot delta, not a second workspace:
+
+```text
+chief/harness:  rail today → pick → rail bot open <bot> --task <item> --print-env
+worker:         rail task → rail task start → work → rail task submit
+master:         rail bot grant, rail task assign, rail task brief, rail task handoff
+```
+
+- `rail today` is a bounded bot-scope read: assignments in queue order, the
+  spawn command, open handoff pointers and stale task folders. It omits
+  identity, the brief, skills and memory.
+- `rail task [<item>]` returns the current step, the evidence it needs, the
+  waiting or blocked reason, the exact next command and pointers to
+  `brief.md`/`memory/`. It never repeats the brief or the bot's identity.
+- A task-bound worker does not need `today` or `whoami`: it reads its workspace
+  files and asks `rail task`. `rail bot whoami` is a diagnostic for a harness,
+  not the first step.
+- `rail task start`, `rail task submit --commit <sha> --body-file <file>`,
+  `rail task review`, `rail task block`, `rail task note`, `rail task brief`,
+  `rail task assign` and `rail task handoff` are the bot's working vocabulary.
+  `task submit` writes the candidate and result in one commit when both are
+  owed, or the result alone when an in-flight candidate exists.
+- One live task session is the claim on a task. A second open for the same task
+  refuses with `task_claimed` naming the holder; `rail bot close` or
+  `rail bot revoke` frees it, and a successor opens afterwards. Two tasks under
+  one bot run concurrently, each in its own folder and session.
+- A handoff is open until a later handoff answers it with `--reply`;
+  `today`/`task` list open pointers only. Use native messages for live
+  coordination and a handoff only when the message must survive the session or
+  cross harnesses.
+
+**Harness shapes.** A hosted harness points the bot at
+`context-rail/tasks/<task>/AGENTS.md` and opens one session per task. An
+external harness keeps its own workspaces, grants `--workspace external`, opens
+one session per task and writes the printed `.rail-workspace.json` payload
+(`{"schema": 1, "store": ..., "session": ...}`) into its workspace root; the
+recorded `--workspace-path` is evidence only, never a path the engine reads. A
+none harness keeps its own bot system and uses the rail only for identity and
+evidence. In every mode the marker lets a `rail` call resolve cwd → store, bot
+and task without environment variables; the rail prints the payload and never
+writes it.
+
+**Native orchestration stays native.** Spawning, sub-agents, model choice,
+planning, live messaging and worktrees belong to the harness. A bot's
+sub-agents share its session; the records carry the bot id and the effort
+block can carry model/harness metadata. The rail models no sub-agents and no
+chat bus.
+
+- Bot names keep the reserved-word rule: a name may not start with a command,
+  alias or fixed name, and `bot` and `seat` are reserved, so a bot can never
+  shadow a command.
+- `rail bot enable` is the one human step. It grants the bot if needed and
   writes a local credential; the CLI and MCP server use it for non-terminal
-  callers. `rail agent show` tells you whether it is enabled. The credential is
-  local to the store, so any process that can read the store's local directory
-  can act as the seat; use explicit sessions when that is not acceptable.
+  callers. The credential is local to the store, so any process that can read
+  the store's local directory can act as the bot; use explicit sessions when
+  that is not acceptable.
 - In role mode the session token is the identity and `--actor` is refused. If
-  no local credential is enabled, `rail seat open <seat> --print-env` prints the
+  no local credential is enabled, `rail bot open <bot> --print-env` prints the
   one-time token; export it as `RAIL_SESSION` in the agent's environment.
-- A seat sees its anchor's subtree, the ancestors and shared notes its role
+- A bot sees its anchor's subtree, the ancestors and shared notes its role
   declares. Reads and writes outside that reach are refused; lists and digests
   report `omitted_outside_reach`.
-- A lens (`rail <seat> ...`) is read-only unless the session belongs to that
-  seat, and never widens the caller's reach.
-- Human-only actions need the human on a terminal or the UI channel, never an
-  agent session — unless the approved charter names the caller's lead seat in
+- A lens (`rail <bot> ...`, or the old `rail <seat> ...`) is read-only unless
+  the session belongs to that bot, and never widens the caller's reach.
+- Human-only actions need the human on a terminal or the UI channel, never a
+  bot session — unless the approved charter names the caller's lead bot in
   `delegation` and lists that exact action. Then the lead may run it, and a
   `delegation.used` record names the delegate and the human. `ops upgrade`, `ops
   adapters render` and `approve` also accept the human's exact chat words as
   `--user-approval` (plus `--approved-by` for the two operational actions); the
-  record marks the claim `verified: false`. The first seat grant
-  when no seat exists is human-only; after that a seat grants only inside its
+  record marks the claim `verified: false`. The first bot grant
+  when no bot exists is human-only; after that a bot grants only inside its
   `can.grant` and write reach. The human sets the block with `rail ops delegate
-  <seat> --action <id> --expect <charter-etag> --confirm "DELEGATE <seat>"`.
+  <bot> --action <id> --expect <charter-etag> --confirm "DELEGATE <bot>"`.
   `--force`, `ops pack use`, `ops migrate` and `init` stay human: they replace
   or create the boundary itself.
 - A pack without roles is compat mode: the name-based `--actor` behaviour is
-  unchanged and the seat commands refuse with the `ops pack use` hint.
+  unchanged and the bot commands refuse with the `ops pack use` hint.
 
 ## Onboarding a project — what each step generates
 
@@ -133,8 +200,9 @@ rail seat close sprint-1
   retired. `--force` replaces a hand-edited block (human only, typed phrase
   `FORCE ADAPTERS adapters`).
 - Every agent session starts with `rail overview` (coordinator) or
-  `rail loop brief <item> --role <role>`. The brief's role section names the role
-  ("You are acting as: <role>"), its profile rules and its skills.
+  `rail work brief <item> --role <role>`. The brief's role section names the role
+  ("You are acting as: <role>"), its profile rules and its skills. In a bot task
+  workspace, `rail task` replaces the brief and points at the task's own files.
 - An existing store keeps its copies of the shipped profiles and skills until an
   agent runs `rail ops upgrade` with the human's chat approval (or a human runs
   it): unedited copies are refreshed, new skills are seeded, retired copies are
@@ -203,16 +271,18 @@ cycle (`CYCLE_DETECTED`), a parent the pack does not accept, a stale etag
 `rail ops measure versions` compares two versions of a skill or profile.
 `rail ops rollback` restores an earlier version as a new one when the target and
 delegation allow. Measurement never applies or rolls back a change by itself:
-put the evidence in `rail loop report` and let the human decide.
+put the evidence in `rail work report` (the old `rail loop report` spelling
+still works) and let the human decide.
 
 ## Five command families
 
 | Family | Commands |
 |---|---|
 | Read | `overview`, `read status\|map\|digest\|find\|show\|ledger` |
-| Change | `change add\|update\|link\|move\|rename\|repath`, `check declare\|run`, `loop report\|triage\|execution` |
+| Change | `change add\|update\|link\|move\|rename\|repath`, `check declare\|run`, `work report\|triage\|execution` |
 | Gate | `approve`, `consent`, `ops pack use`, `gate` (typed phrase: `APPROVE <target>`, `USE PACK <name>`) |
-| Loop | `loop brief\|result\|candidate\|review\|report\|triage\|execution` |
+| Work | `work brief\|result\|candidate\|review\|report\|triage\|execution` (old `loop ...` still resolves) |
+| Bot | `bot list\|grant\|revoke\|open\|close\|show\|enable\|disable\|render\|whoami`, `bot journal`, `bot handoff`, `today`, `task ...` |
 | Operate | `ops doctor\|reindex\|migrate\|rollback`, `ops pack`, `ops sync`, `ops adapters`, `ops measure`, `serve mcp\|ui\|daemon` |
 
 `consent` records a human's explicit go-ahead for one item, in their own words,
@@ -248,8 +318,9 @@ Exact flags: `references/commands.md` in this skill.
 | `AMBIGUOUS_FOCUS` | Two containers match the focus; pass `--into <id>` or finish one |
 | `NO_FOCUS` on `add` | The pack needs a parent; start the container or pass `--rel part_of=<container>` |
 | `approval_mismatch` after a pack upgrade | The semantic digest changed; reapprove `pack:<name>` then the charter |
-| `SESSION_REQUIRED` in a role-mode store | Ask the owner once for `rail agent enable <seat> --role <role> --anchor <anchor>`, or open a session with `rail seat open <seat> --print-env` and export `RAIL_SESSION` |
-| `--actor` is refused in a role-mode store | The seat is the identity; enable the local agent, use `RAIL_SESSION`, or run on a terminal |
+| `SESSION_REQUIRED` in a role-mode store | Ask the owner once for `rail bot enable <bot> --role <role> --anchor <anchor>`, or open a session with `rail bot open <bot> --print-env` (old `seat grant`/`seat open` still resolve) and export `RAIL_SESSION` |
+| `--actor` is refused in a role-mode store | The bot is the identity; enable the local bot, use `RAIL_SESSION`, or run on a terminal |
+| `task_claimed` | Another live session holds that task; close it with `rail bot close <bot> --task <item>`, then open the successor |
 | A check is `stale` | Re-run `rail check run`; a stale pass is not a pass |
 
 ## Invariants worth knowing before changing anything

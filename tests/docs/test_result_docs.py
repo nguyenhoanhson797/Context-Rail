@@ -139,7 +139,7 @@ def test_customized_guidance_and_profiles_remain_protected_during_adoption(
 
 def test_public_docs_and_skills_document_result_records_and_limits() -> None:
     expected_common = (
-        "rail loop result",
+        "rail work result",
         "256 KiB",
         "4000",
     )
@@ -153,7 +153,7 @@ def test_public_docs_and_skills_document_result_records_and_limits() -> None:
         "skills/context-rail/references/commands.md",
     ):
         text = _read(rel)
-        assert "rail loop result" in text or "loop result" in text, rel
+        assert "rail work result" in text or "work result" in text, rel
 
     loop_skill = _read("skills/context-rail-loop/SKILL.md")
     for phrase in (
@@ -181,7 +181,7 @@ def test_public_docs_and_skills_document_result_records_and_limits() -> None:
     assert "result" in refusals_doc.lower()
 
     prompts_doc = _read("docs/agent-onboarding/references/prompts.md")
-    assert "rail loop result" in prompts_doc
+    assert "rail work result" in prompts_doc
     assert "notes-file" in prompts_doc
 
     # Public operator skills (except pack-authoring) use compiled reads, never pack.yaml.
@@ -206,9 +206,9 @@ def test_public_docs_and_skills_document_result_records_and_limits() -> None:
     assert "measure usage" in coord
     assert "`task` preset" in coord
 
-    # AGENTS.md command inventory includes loop result and preserves invariants.
+    # AGENTS.md command inventory includes work result and preserves invariants.
     agents_md = _read("AGENTS.md")
-    assert "rail loop brief|candidate|result|review|report" in agents_md
+    assert "rail work brief|candidate|result|review|report" in agents_md
     assert "never launches an agent" in agents_md
 
     # Engine-graph HTML guide includes loop result in #loop and matches len(TOOLS).

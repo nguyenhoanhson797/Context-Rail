@@ -182,12 +182,12 @@ that way is the one to use:
 The pattern is the same everywhere:
 
 ```bash
-rail loop brief <item> --role implementer      # the work order, bounded and tool-neutral
+rail work brief <item> --role implementer      # the work order, bounded and tool-neutral
 # the sub-agent works in its own git worktree and commits
-rail loop candidate <item> --commit <sha> --model <name> --harness <tool>
+rail work candidate <item> --commit <sha> --model <name> --harness <tool>
 rail check run <item> --worktree <path>
-rail loop brief <item> --role reviewer         # hand this to a different sub-agent
-rail loop review <item> --commit <sha> --verdict approve
+rail work brief <item> --role reviewer         # hand this to a different sub-agent
+rail work review <item> --commit <sha> --verdict approve
 ```
 
 `--model` and `--harness` are optional labels you pass so the ledger can

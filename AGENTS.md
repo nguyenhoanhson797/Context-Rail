@@ -69,18 +69,19 @@ repository.
 ## Engine rules (from the design; do not break them)
 
 - The engine never launches an agent and never runs git writes for agent work.
-  Agents reach it through `rail loop brief|candidate|result|review|report`; no
-  engine code names a coding tool, a model or a runner.
+  Agents reach it through `rail work brief|candidate|result|review|report`;
+  the old `rail loop ...` spellings still resolve. No engine code names a
+  coding tool, a model or a runner.
 - Files are the truth. The SQLite index is a rebuildable cache under the
   worktree's git dir (or `<store>/.rail-local/` outside git), never in the repo
   tree.
 - Every store change goes through `context_rail.store.write.commit`. Nothing
   else writes store files.
-- A role-mode store may bind one local agent seat with `rail agent enable`. The
-  CLI and MCP server use that local credential for non-terminal callers when no
-  explicit session is set. It is local bearer proof, not a human signature; the
-  raw token lives only under the store's local directory and `agent disable`
-  removes it.
+- A role-mode store may bind one local agent bot with `rail bot enable` (the old
+  `rail agent enable` spelling still resolves). The CLI and MCP server use that
+  local credential for non-terminal callers when no explicit session is set. It
+  is local bearer proof, not a human signature; the raw token lives only under
+  the store's local directory and `bot disable` removes it.
 - Reads never run store commands and never hash source trees. The CLI transport
   may start the store's background daemon.
 - `context_rail.kernel` is pure: no file, git, process or index access, and no
@@ -88,7 +89,10 @@ repository.
 - Fail closed: an unknown manifest schema, pack version, key or policy field is
   refused, never guessed.
 - Primitive, relation and category names are fixed (see the plan's Global
-  Constraints). Engine logic never branches on tag names.
+  Constraints). The four bot-document presets (`bot-profile`, `bot-brief`,
+  `bot-handoff`, `bot-memory`) are fixed engine vocabulary too: a pack may
+  template and map them, never rename them. Engine logic never branches on tag
+  names.
 - Paths are derived: `rail.yaml` plus the work graph decides where a document or
   record lives. No caller supplies a path, a parent folder or a final title, and
   nothing but the resolver renders one.
@@ -115,8 +119,8 @@ repository.
 - Queue eligibility is workflow transitions (default) or declared actor actions
   (`require: action`). Completion counts declared `done`-category states;
   execution progress comes from execution records only and is never merged.
-- No engine logic branches on a pack name, a preset name or a tag name, and no
-  React module may branch on a pack name.
+- No engine logic branches on a pack name, a pack-defined preset or a tag name,
+  and no React module may branch on a pack name.
 - Quality belongs to the workflow: a status may name a charter gate and the
   checks it selects. The engine never branches on a gate name.
 - An approved charter authorizes its live project-anchored lead to run the fixed

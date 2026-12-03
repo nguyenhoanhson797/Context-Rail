@@ -58,12 +58,12 @@ def test_the_loop_skill_states_one_loop_and_the_recording_rule() -> None:
     for line in (
         "plan rail change add task",
         "pick rail next",
-        "hand rail loop brief <taskId>",
+        "hand rail work brief <taskId>",
         "work ... any harness, any sub-agents ...",
-        "report rail loop result <taskId> --body-file <file>",
-        "review rail loop review <taskId> --result <id> --verdict approve",
+        "report rail work result <taskId> --body-file <file>",
+        "review rail work review <taskId> --result <id> --verdict approve",
         "close rail change move <taskId> <done-status>",
-        "learn rail loop report <taskId> --report-file <json>",
+        "learn rail work report <taskId> --report-file <json>",
     ):
         assert line in flat, line
     for rule in (
@@ -73,6 +73,6 @@ def test_the_loop_skill_states_one_loop_and_the_recording_rule() -> None:
         "the parent creates the task, passes the brief, and records the answer "
         "as the accountable producer",
         "Use the `task` preset for research, not `question`",
-        "`loop result` is the report step; `loop report` is optional findings for triage.",
+        "`work result` is the report step; `work report` is optional findings for triage.",
     ):
         assert rule in flat, rule

@@ -61,15 +61,19 @@ reads what it produced, so the CLI, MCP, UI and every agent see one answer.
 | **Quality belongs to the workflow** | A status can name a charter gate and the checks it selects. A missing or stale check refuses the move and names the command that produces it. Check modes cover commands (`cmd`), files (`exists`), informational environment probes (`environment`), supplied proof (`evidence`), candidate `review`, completed result freshness (`result`), `human` sign-off, and `store` checks that prove a child store's committed item category without writing the child store or running git on reads (freshness checks the child's committed `HEAD` and item etag). |
 | **Approval is data** | `approve` records who signed it, its channel and the human it names. A charter may set `approval.agents: false` to require a human signature. Change the semantics (transition, placement, operating block) and the store reports `approval_mismatch` until it is reapproved. |
 | **Agents get a narrow surface** | They never parse `pack.yaml`; they ask `rail types`, `rail next`, `rail read show`, `rail why`, `rail explain`, and run declared verbs with `rail do`. |
-| **Your tool does the work** | The rail hands out a brief and records the candidate commit, the workflow-shaped Markdown `rail loop result` record, the check and the review. Your tool runs its own sub-agents in its own git worktrees and you merge in git; `gate` never runs Checks. |
+| **Your tool does the work** | The rail hands out a brief and records the candidate commit, the workflow-shaped Markdown `rail work result` record, the check and the review. Your tool runs its own sub-agents in its own git worktrees and you merge in git; `gate` never runs Checks. |
 | **Collisions are impossible to miss** | Every write carries the etag it read; a stale write is refused. Every retry carries a `--key` and gets the same record back. |
 
 ## The loop in one line
 
 ```text
-research: rail overview → approve → rail loop brief → work → rail loop result → checks → rail loop review → done
-code:     rail overview → approve → rail loop brief → work/commit → rail loop candidate → rail loop result --commit → checks → rail loop review → done
+research: rail overview → approve → rail work brief → work → rail work result → checks → rail work review → done
+code:     rail overview → approve → rail work brief → work/commit → rail work candidate → rail work result --commit → checks → rail work review → done
 ```
+
+The old `rail loop ...` spellings still resolve (including `rail loop brief`,
+`rail loop candidate`, `rail loop result` and `rail loop report`); the grouped
+surface uses `rail work ...` so `loop` is free for the modeled run.
 
 `rail gate` is a read-only governance check. Nothing executes until the charter
 is approved, or the charter binds `mode: solo` (one human owns the project;
@@ -150,7 +154,7 @@ In video, `render` runs are **execution records** on the approved shot, not a
 status or an item of their own: they show up in the progress view and the
 ledger, and are never merged with workflow completion. Context Rail does not
 run the render. Whoever does reports each attempt with
-`rail loop execution <shot> --action render --state running`, then
+`rail work execution <shot> --action render --state running`, then
 `--state succeeded --output <file>` or `--state failed --error "<why>"`. A new
 attempt can start only from the action's declared status (`approved`), and only
 the CTO and the human may record one.
@@ -217,7 +221,7 @@ and exits `0` / `1` / `2`. Global flags: `rail --store <path> --actor <who> --se
 | Inspect one item | `rail read show <slug>` |
 | Find broken references | `rail ops doctor` |
 | Check gates | `rail gate` |
-| Hand out work | `rail loop brief <item> --role implementer` |
+| Hand out work | `rail work brief <item> --role implementer` (old `rail loop brief`) |
 | See what work cost | `rail ops measure usage --group-by model` |
 | Approve a pack | `rail --actor human approve pack:<name> ...` |
 
@@ -230,11 +234,12 @@ The rail records effort; it never measures it. A candidate carries what the
 tool reported:
 
 ```bash
-rail loop candidate <item> --commit HEAD --model <name> --harness <tool> \
+rail work candidate <item> --commit HEAD --model <name> --harness <tool> \
   --duration 5400 --usage tokens=152000 --usage requests=42
 ```
 
-A result body may open with the same facts in a leading `---` block:
+`rail loop candidate` is the same tool under its old spelling. A result body may
+open with the same facts in a leading `---` block:
 
 ```yaml
 ---
@@ -284,7 +289,7 @@ never applies a change and never rolls one back.
 Measurement is not a decision. To change a skill or profile, compare two
 versions with
 `rail ops measure versions --target-class skill|profile --target <path> --before <n> --after <n>`,
-then file the proposal through `rail loop report` with the comparison as
+then file the proposal through `rail work report` with the comparison as
 evidence. A human decides. If the decision is to restore, `rail ops rollback`
 restores an earlier version as a new version; a protected target needs the
 human's typed phrase. Nothing measures, applies or rolls back automatically.
@@ -359,7 +364,7 @@ When a configured external tool is missing, out of date or broken, the brief
 never blocks a brief, a candidate or a review. Override a binary with
 `RAIL_GRAPHIFY_BIN` or `RAIL_GITNEXUS_BIN`.
 
-- **`loop brief`** writes a `code area` section into the work order and the
+- **`work brief`** writes a `code area` section into the work order and the
   candidate records `symbols_changed` with the files it changed.
 - **Review** gets the changed symbols, their impact, anything outside the
   predicted area and tests that reach the change without being declared checks.
@@ -410,6 +415,66 @@ rail --actor human ops migrate --source <old> --dir <project> --dry-run
 rail --actor human ops migrate --source <old> --dir <project>
 ```
 
+## Bots and workspaces
+
+A **bot** is the renamed **seat**: one role on one anchor, bound to a session.
+The rail never spawns it; a harness does. The bot keeps its identity in a
+profile actor and its work in a task folder, so context survives a harness
+restart or a worker change.
+
+```text
+bots/<bot>/profile.md                 the persona and actor document
+bots/<bot>/skills/<name>/SKILL.md     rendered copies of the role's skills
+bots/<bot>/journal/<slug>.md          optional cross-task lessons
+bots/<bot>/inbox/<slug>.md            handoffs addressed to the bot
+tasks/<task>/AGENTS.md                hosted only: identity, brief, protocol, skills
+tasks/<task>/brief.md                 the task brief, written by the master or human
+tasks/<task>/memory/<slug>.md         durable work memory
+tasks/<task>/handoffs/<slug>.md       master→task and task→master handoffs
+```
+
+A grant chooses one of three workspace modes; `none` is the default:
+
+- **none** — identity and evidence only. The profile is placed; the harness owns
+  the rest. Use it when the harness already has a bot system.
+- **external** — the harness keeps its working directory. The rail places the
+  durable task documents and the bot's documents, and renders no `AGENTS.md`.
+- **hosted** — the rail renders `tasks/<task>/AGENTS.md` and the bot's skill
+  copies; the harness points the bot at the task folder. `rail bot render`
+  refreshes the copies; edited copies are reported and `--force` is human-only.
+
+The daily reads are deltas, not a second workspace:
+
+```text
+chief/harness:  rail today → pick → rail bot open <bot> --task <item> --print-env
+worker:         rail task → rail task start → work → rail task submit
+master:         rail bot grant, rail task assign, rail task brief, rail task handoff
+```
+
+`rail today` lists assignments in queue order, the spawn command, open handoff
+pointers and stale task folders; it omits identity, the brief, skills and
+memory. `rail task` returns the current step, the evidence it needs, the
+waiting or blocked reason, the exact next command and pointers to `brief.md`
+and `memory/`. A worker in a task workspace does not need `today` or `whoami`:
+it reads its workspace files. `rail bot whoami` is a harness diagnostic, not
+the first step.
+
+One live task session is the claim. A second `rail bot open --task` for the
+same item refuses with `task_claimed` naming the holder; `rail bot close` or
+`rail bot revoke` frees it, and a successor opens afterwards. A handoff is open
+until a later handoff answers it with `--reply`; `today` and `task` list open
+pointers only. Use native messaging for live coordination and a handoff only
+when the message must survive the session or cross harnesses.
+
+A harness writes the printed marker payload
+(`{"schema": 1, "store": "<absolute store>", "session": "<token>"}`) as
+`.rail-workspace.json` in its workspace root. The rail reads the marker, never
+writes it, and never falls back past a found marker. The recorded
+`--workspace-path` is evidence only. Spawning, sub-agents, model choice,
+worktrees and live messages stay with the harness; the rail models no
+sub-agents and no chat bus. The old `rail seat ...` and `rail agent ...`
+spellings remain compatibility aliases for `rail bot ...`.
+
 ## Roles and seats
 
 A pack's `operating` block, version 2, can declare roles: a lead, one lead per hierarchy level
@@ -418,41 +483,43 @@ chooses. A **seat** binds one agent to one role on one anchor - the whole
 project or one container. Roles live in the approved pack, so widening a role
 changes the semantic digest and needs re-approval.
 
-For one local agent, bind its seat once and drop the token ceremony:
+The **bot** is the renamed **seat**. For one local agent, bind its bot once and
+drop the token ceremony:
 
 ```bash
-rail agent enable impl-1 --role implementer --anchor send-invoice
+rail bot enable impl-1 --role implementer --anchor send-invoice
 rail read map                           # the agent runs this directly
 rail change move <item> <status> --expect <etag>
-rail agent show
-rail agent disable
+rail bot show
+rail bot disable
 ```
 
-`agent enable` grants the seat if needed, resets that seat's sessions and
-writes a local credential under the store's local directory. The CLI and MCP
-server use it for non-terminal callers when no `RAIL_SESSION` is set, so every
-later command acts as that seat without an environment variable. The credential is a local bearer token: any
-process that can read the store's local directory can act as the seat. Use an
-explicit session for a shared or remote store.
+`bot enable` grants the bot if needed, resets that bot's sessions and writes a
+local credential under the store's local directory. The CLI and MCP server use
+it for non-terminal callers when no `RAIL_SESSION` is set, so every later
+command acts as that bot without an environment variable. The credential is a
+local bearer token: any process that can read the store's local directory can
+act as the bot. Use an explicit session for a shared or remote store.
 
 For several agents, or a remote environment, use explicit sessions:
 
 ```bash
-rail seat grant impl-1 --role implementer --anchor send-invoice
-rail seat list
-rail seat open impl-1 --print-env       # set RAIL_SESSION for that seat's process
-rail impl-1 next                        # read the store as that seat
-rail seat close impl-1
+rail bot grant impl-1 --role implementer --anchor send-invoice --workspace external
+rail bot list
+rail bot open impl-1 --print-env        # set RAIL_SESSION for that bot's process
+rail impl-1 next                        # read the store as that bot
+rail bot close impl-1
 ```
 
 In role mode the session token is the identity: `--actor` is refused. A
-tokenless caller that is not on a terminal and has no local agent credential
-has no seat and an empty reach. `rail seat open <seat> --print-env` prints the
+tokenless caller that is not on a terminal and has no local bot credential has
+no bot and an empty reach. `rail bot open <bot> --print-env` prints the
 one-time token in its JSON result; export it as `RAIL_SESSION` in the
 environment that runs the agent, never by pasting it into a conversation.
-A seat sees only its anchor's subtree, the ancestors and shared notes its role
-declares, and every write is checked against the same reach. `rail <seat> ...`
-is a read-only lens when the session belongs to another seat.
+A bot sees only its anchor's subtree, the ancestors and shared notes its role
+declares, and every write is checked against the same reach. `rail <bot> ...`
+is a read-only lens when the session belongs to another bot. The old
+`rail seat grant` and `rail seat open` spellings remain aliases.
 
 Human-only actions - using a pack, granting a `human: true` role, and the first
 grant when no seat exists yet - need the human on a terminal or through the UI,
@@ -556,8 +623,8 @@ its own pack, workflow, and history — whether the child repos are git submodul
 inside the master checkout or sibling folders next to it, and whether or not a
 child uses roles.
 
-The human grants each project's CTO a `component-cto` seat anchored on its
-`component`. That seat plans and moves its own slices up to `integrating`,
+The human grants each project's CTO a `component-cto` bot anchored on its
+`component`. That bot plans and moves its own slices up to `integrating`,
 declares and runs `store` checks bound to the child's committed items, and files
 reports; `portfolio-lead` verifies slices through `item_done` and ships each
 `release` through `release`.
@@ -566,8 +633,8 @@ For one local agent working in both stores, bind each store once and skip the
 environment variables:
 
 ```powershell
-rail --store child/context-rail agent enable cto-1 --role lead --anchor project
-rail --store master/context-rail agent enable auth-cto --role component-cto --anchor auth
+rail --store child/context-rail bot enable cto-1 --role lead --anchor project
+rail --store master/context-rail bot enable auth-cto --role component-cto --anchor auth
 rail --store ../master/context-rail next
 ```
 
@@ -577,8 +644,8 @@ a remote environment, give each store its own session variable with
 its master token in a named variable such as `RAIL_SESSION_PORTFOLIO`:
 
 ```powershell
-$env:RAIL_SESSION = (rail --store child/context-rail seat open cto-1 --print-env | ConvertFrom-Json).value.token
-$env:RAIL_SESSION_PORTFOLIO = (rail --store master/context-rail seat open auth-cto --print-env | ConvertFrom-Json).value.token
+$env:RAIL_SESSION = (rail --store child/context-rail bot open cto-1 --print-env | ConvertFrom-Json).value.token
+$env:RAIL_SESSION_PORTFOLIO = (rail --store master/context-rail bot open auth-cto --print-env | ConvertFrom-Json).value.token
 rail --store ../master/context-rail --session-env RAIL_SESSION_PORTFOLIO next
 ```
 

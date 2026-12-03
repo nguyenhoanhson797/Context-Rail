@@ -47,7 +47,7 @@ def test_harnesses_doc_allows_native_subagents() -> None:
 def test_loop_skill_teaches_the_record_loop() -> None:
     text = (ROOT / "skills/context-rail-loop/SKILL.md").read_text(encoding="utf-8")
 
-    for phrase in ("rail loop brief", "rail loop candidate", "rail loop review", "rail loop report"):
+    for phrase in ("rail work brief", "rail work candidate", "rail work review", "rail work report"):
         assert phrase in text, phrase
 
 
