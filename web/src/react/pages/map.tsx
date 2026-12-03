@@ -27,8 +27,23 @@ export interface MapNode {
   rollup: { complete: number; total: number } | null;
   markers: string[];
   attachments: number;
+  loops: string[];
   updated: string;
   etag: string;
+}
+
+export interface LoopLane {
+  slug: string;
+  title: string;
+  recipe: string;
+  state: string;
+  assignee: string | null;
+  step: { index: number; total: number; kind: string; met: boolean } | null;
+  complete: boolean;
+  stepsMet: number;
+  stepsTotal: number;
+  blockedTasks: number;
+  tasks: string[];
 }
 
 interface MapRead {
@@ -37,6 +52,7 @@ interface MapRead {
   where: Data;
   needs: Map<string, string[]>;
   neededBy: Map<string, string[]>;
+  loops: Map<string, LoopLane>;
 }
 
 export const MARKER_LABEL: Record<string, string> = {
@@ -75,10 +91,36 @@ function parseMap(value: unknown): MapRead {
       rollup: row.rollup ? { complete: Number(rollup.complete) || 0, total: Number(rollup.total) || 0 } : null,
       markers: Array.isArray(row.markers) ? row.markers.map((marker) => text(marker)) : [],
       attachments: Number(row.attachments) || 0,
+      loops: Array.isArray(row.loops) ? row.loops.map((slug) => text(slug)).filter(Boolean) : [],
       updated: text(row.updated),
       etag: text(row.etag),
     };
   });
+  const loops = new Map<string, LoopLane>();
+  for (const row of rows(data.loops)) {
+    const step = object(row.step);
+    const lane: LoopLane = {
+      slug: text(row.slug),
+      title: text(row.title, text(row.slug)),
+      recipe: text(row.recipe),
+      state: text(row.state),
+      assignee: text(row.assignee) || null,
+      step: row.step
+        ? {
+            index: Number(step.index) || 0,
+            total: Number(step.total) || 0,
+            kind: text(step.kind),
+            met: step.met === true,
+          }
+        : null,
+      complete: row.complete === true,
+      stepsMet: Number(row.steps_met) || 0,
+      stepsTotal: Number(row.steps_total) || 0,
+      blockedTasks: Number(row.blocked_tasks) || 0,
+      tasks: rows(row.tasks).map((task) => text(task.slug)).filter(Boolean),
+    };
+    if (lane.slug) loops.set(lane.slug, lane);
+  }
   const needs = new Map<string, string[]>();
   const neededBy = new Map<string, string[]>();
   for (const pair of Array.isArray(data.depends_on) ? data.depends_on : []) {
@@ -88,7 +130,7 @@ function parseMap(value: unknown): MapRead {
     neededBy.set(dst, [...(neededBy.get(dst) ?? []), src]);
   }
   const roots = Array.isArray(data.roots) ? data.roots.map((slug) => text(slug)) : [];
-  return { nodes, roots, where: object(data.where), needs, neededBy };
+  return { nodes, roots, where: object(data.where), needs, neededBy, loops };
 }
 
 function lastVisit(project: string): string {
@@ -492,6 +534,7 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
                 hits={hits}
                 changed={changed}
                 needs={data.needs}
+                loops={data.loops}
                 selected={selected}
                 theme={theme}
                 canMove={!busy && !moving}

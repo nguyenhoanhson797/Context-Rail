@@ -23,7 +23,7 @@ import {
 import '@xyflow/react/dist/style.css';
 import { ChevronDown, GitBranch, Target } from '../icons';
 import { cn } from '../ui';
-import { MARKER_LABEL, type MapNode } from './map';
+import { MARKER_LABEL, type LoopLane, type MapNode } from './map';
 
 const COL = 296;
 const ROW = 96;
@@ -33,6 +33,7 @@ const ROOT_GAP = 0.5;
 interface CardData extends Record<string, unknown> {
   node: MapNode;
   markers: string[];
+  loops: LoopLane[];
   children: number;
   open: boolean;
   hit: boolean;
@@ -50,6 +51,7 @@ export interface MapCanvasProps {
   hits: Set<string>;
   changed: Set<string>;
   needs: Map<string, string[]>;
+  loops: Map<string, LoopLane>;
   selected: string;
   theme: 'light' | 'dark' | 'system';
   canMove: boolean;
@@ -67,7 +69,7 @@ export default function MapCanvas(props: MapCanvasProps) {
 }
 
 const Card = memo(function Card({ data, selected }: NodeProps<CardNode>) {
-  const { node, markers, children, open, hit, toggle } = data;
+  const { node, markers, loops, children, open, hit, toggle } = data;
   const share = node.rollup?.total ? Math.round((node.rollup.complete / node.rollup.total) * 100) : 0;
   return (
     <div
@@ -89,6 +91,21 @@ const Card = memo(function Card({ data, selected }: NodeProps<CardNode>) {
         {node.status ? <span className={cn('rm-status', `cat-${node.category}`)}>{node.status}</span> : null}
       </div>
       <div className="rc-title" title={`${node.title} (${node.slug})`}>{node.title}</div>
+      {loops.length ? (
+        <div className="rc-loops">
+          {loops.map((lane) => (
+            <span className="rc-loop" key={lane.slug} title={`${lane.title} · ${lane.stepsMet}/${lane.stepsTotal} steps met`}>
+              <b>{lane.slug}</b>
+              {lane.step
+                ? ` ${lane.step.index}/${lane.step.total} ${lane.step.kind}`
+                : lane.complete
+                  ? ' done'
+                  : ` ${lane.state}`}
+              {lane.assignee ? <em>@{lane.assignee}</em> : null}
+            </span>
+          ))}
+        </div>
+      ) : null}
       <div className="rc-foot">
         {markers.filter((marker) => marker !== 'path').map((marker) => (
           <span className={cn('rm-mark', `mark-${marker}`)} key={marker}>
@@ -168,6 +185,7 @@ function Canvas({
   hits,
   changed,
   needs,
+  loops,
   selected,
   theme,
   canMove,
@@ -201,6 +219,9 @@ function Canvas({
           data: {
             node,
             markers: changed.has(slug) ? [...node.markers, 'changed'] : node.markers,
+            loops: node.loops
+              .map((name) => loops.get(name))
+              .filter((lane): lane is LoopLane => !!lane),
             children,
             open: children > 0 && isOpen(slug),
             hit: hits.has(slug),
@@ -208,7 +229,7 @@ function Canvas({
           },
         };
       }),
-    [positions, bySlug, kids, keep, isOpen, selected, canMove, changed, hits, toggle],
+    [positions, bySlug, kids, keep, isOpen, selected, canMove, changed, hits, loops, toggle],
   );
 
   const [shown, setShown, onNodesChange] = useNodesState<CardNode>(laidOut);

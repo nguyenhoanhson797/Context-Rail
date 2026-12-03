@@ -441,6 +441,24 @@
 .react-flow__node.drop-target .rc-card { border-color: var(--accent); border-style: dashed; background: var(--accent-soft); transform: scale(1.03); }
 .react-flow__node.dragging .rc-card { box-shadow: var(--shadow-drag); opacity: .92; }
 .rc-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+.rc-loops { display: flex; flex-wrap: wrap; gap: 4px; }
+.rc-loop {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-3);
+  font-size: var(--fs-2xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rc-loop b { color: var(--accent); font-weight: 650; }
+.rc-loop em { font-style: normal; color: var(--text-4); }
 .rc-kind { color: var(--text-4); font-size: var(--fs-2xs); font-weight: 650; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rc-title {
   display: -webkit-box;

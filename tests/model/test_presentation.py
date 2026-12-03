@@ -245,6 +245,62 @@ def test_a_screen_pin_must_reference_the_pack(
     assert message in caught.value.message
 
 
+def test_a_canvas_screen_needs_a_pack_with_loops(tmp_path: Path) -> None:
+    pack = _pack(tmp_path)
+    _write_surface(
+        tmp_path,
+        {
+            "version": 1,
+            "screens": [{"id": "roadmap", "kind": "canvas", "title": "Roadmap"}],
+        },
+    )
+
+    with pytest.raises(ModelError) as caught:
+        load_presentation("studio", tmp_path, pack)
+
+    assert caught.value.code == "VALIDATION_FAILED"
+    assert "canvas" in caught.value.message
+    assert "loop" in caught.value.message
+
+
+def test_a_canvas_screen_needs_a_pack_with_loops(tmp_path: Path) -> None:
+    pack = _pack(tmp_path)
+    _write_surface(
+        tmp_path,
+        {
+            "version": 1,
+            "screens": [{"id": "roadmap", "kind": "canvas", "title": "Roadmap"}],
+        },
+    )
+
+    with pytest.raises(ModelError) as caught:
+        load_presentation("studio", tmp_path, pack)
+
+    assert caught.value.code == "VALIDATION_FAILED"
+    assert "canvas" in caught.value.message
+    assert "loop" in caught.value.message
+
+
+def test_a_canvas_screen_loads_on_a_loop_pack(tmp_path: Path) -> None:
+    from helpers import loop_pack_document
+
+    document = loop_pack_document("canvas-pack")
+    write_pack(tmp_path, "canvas-pack", document)
+    pack = load_pack("canvas-pack", tmp_path)
+    _write_surface(
+        tmp_path,
+        {
+            "version": 1,
+            "screens": [{"id": "roadmap", "kind": "canvas", "title": "Roadmap"}],
+        },
+        name="canvas-pack",
+    )
+
+    presentation = load_presentation("canvas-pack", tmp_path, pack)
+
+    assert presentation.screens[0].kind == "canvas"
+
+
 def test_a_partial_surface_keeps_neutral_defaults_for_the_rest(
     tmp_path: Path,
 ) -> None:

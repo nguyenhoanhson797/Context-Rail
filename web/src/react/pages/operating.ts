@@ -60,6 +60,7 @@ export const KIND_ROUTE: Record<string, string> = {
   workflow: 'workflow',
   execution: 'execution',
   pack: 'pack',
+  canvas: 'lens',
 };
 
 export function routeForScreen(screen: ScreenDef | null, legacy: string): string {

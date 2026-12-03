@@ -57,6 +57,7 @@ SCREEN_KINDS = (
     "workflow",
     "execution",
     "explorer",
+    "canvas",
 )
 #: Document keys a card, filter or column may always name.
 _UNIVERSAL_FIELDS = (
@@ -262,6 +263,12 @@ def _screens(raw: Any, pack: Pack) -> tuple[Screen, ...] | None:
         if kind not in SCREEN_KINDS:
             refuse(
                 f"{where}.kind must be one of " + ", ".join(SCREEN_KINDS)
+            )
+        if kind == "canvas" and not any(
+            preset.primitive == "loop" for preset in pack.presets.values()
+        ):
+            refuse(
+                f"{where}.kind canvas needs a pack that declares a loop preset"
             )
         title = string(body["title"], f"{where}.title")
         preset: str | None = None
