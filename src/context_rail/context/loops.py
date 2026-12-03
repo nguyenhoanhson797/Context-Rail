@@ -24,10 +24,14 @@ if TYPE_CHECKING:
 __all__ = [
     "LoopRow",
     "advance_problem",
+    "check_create_start",
     "check_loop_move",
     "check_membership",
     "check_recipe_change",
     "check_recipe_field",
+    "check_step_evidence",
+    "check_task_done",
+    "check_task_start",
     "completion_problems",
     "current_step",
     "loop_row",
@@ -262,6 +266,219 @@ def current_step(ctx: Context, row: LoopRow) -> RecipeStep | None:
     if recipe is None or row.step < 1 or row.step > len(recipe.steps):
         return None
     return recipe.steps[row.step - 1]
+
+
+def check_create_start(
+    ctx: Context,
+    slug: str,
+    preset: str,
+    target: str,
+    runs_in: list[str] | tuple[str, ...] = (),
+) -> None:
+    """A create that lands in an active status must already run in one live loop."""
+    if not _gates(ctx, preset):
+        return
+    if category_of(ctx.pack, target) != "active":
+        return
+    loops = [loop_row(ctx, name) for name in runs_in]
+    _require_one_live(slug, loops)
+
+
+def check_task_start(
+    ctx: Context, slug: str, preset: str, target: str, current: str | None
+) -> None:
+    """A leaf's first move into an active status needs exactly one live loop."""
+    if not _gates(ctx, preset):
+        return
+    if category_of(ctx.pack, target) != "active":
+        return
+    if current is not None and current != "not_started":
+        return
+    _require_one_live(slug, _task_loops(ctx, slug))
+
+
+def check_task_done(ctx: Context, slug: str, preset: str, target: str) -> None:
+    """A task reaches a done status only when every step of its loops is met."""
+    if not _gates(ctx, preset):
+        return
+    if category_of(ctx.pack, target) != "done":
+        return
+    problems = []
+    for row in _task_loops(ctx, slug):
+        if row.category in FINISHED_CATEGORIES:
+            continue
+        missing = completion_problems(ctx, row)
+        if missing:
+            problems.append({"loop": row.slug, "missing": missing})
+    if problems:
+        raise WriteRefused(
+            "BUSINESS_RULE_VIOLATED",
+            f"task {slug!r} still has unmet loop steps",
+            {
+                "reason": "loop_steps_unmet",
+                "task": slug,
+                "loops": problems,
+                "command": f"rail loop show {problems[0]['loop']}",
+            },
+        )
+
+
+def check_step_evidence(ctx: Context, task: str, kind: str) -> None:
+    """A task records candidate/result/review only at its live loop's step."""
+    if ctx.pack.version < 3:
+        return
+    preset = _item_preset(ctx, task)
+    if not _gates(ctx, preset):
+        return
+    loops = _task_loops(ctx, task)
+    live = [row for row in loops if row.category == "active"]
+    if len(live) > 1:
+        names = [row.slug for row in loops]
+        raise WriteRefused(
+            "CONFLICT",
+            f"task {task!r} runs in more than one live loop: " + ", ".join(names),
+            {"reason": "task_in_another_loop", "task": task, "loops": names},
+        )
+    if not live:
+        blocked = [row for row in loops if row.category == "blocked"]
+        if blocked:
+            step = current_step(ctx, blocked[0])
+            raise WriteRefused(
+                "INVALID_STATE",
+                f"loop {blocked[0].slug!r} is blocked; resume it before recording "
+                f"{kind} evidence",
+                {
+                    "reason": "loop_blocked",
+                    "task": task,
+                    "loop": blocked[0].slug,
+                    "step": None
+                    if step is None
+                    else {"index": blocked[0].step, "kind": step.kind},
+                    "command": f"rail change move {blocked[0].slug} <active status> --expect <etag>",
+                },
+            )
+        if loops:
+            raise WriteRefused(
+                "INVALID_STATE",
+                f"loop {loops[0].slug!r} is not live; start it before recording "
+                f"{kind} evidence",
+                {
+                    "reason": "loop_not_live",
+                    "task": task,
+                    "loops": [row.slug for row in loops],
+                    "command": f"rail loop start {loops[0].slug}",
+                },
+            )
+        raise WriteRefused(
+            "INVALID_STATE",
+            f"task {task!r} cannot record {kind} evidence outside a live loop",
+            {
+                "reason": "loop_required",
+                "task": task,
+                "command": f"rail loop add <loop> {task}",
+            },
+        )
+    row = live[0]
+    recipe = require_recipe(ctx, row.recipe)
+    if row.step < 1:
+        raise WriteRefused(
+            "INVALID_STATE",
+            f"loop {row.slug!r} has not started; start it with 'rail loop start'",
+            {"reason": "loop_not_started", "task": task, "loop": row.slug},
+        )
+    if row.step > len(recipe.steps):
+        raise WriteRefused(
+            "BUSINESS_RULE_VIOLATED",
+            f"every step of loop {row.slug!r} is complete; run 'rail loop done'",
+            {"reason": "loop_steps_complete", "task": task, "loop": row.slug},
+        )
+    step = recipe.steps[row.step - 1]
+    if step.kind != kind:
+        raise WriteRefused(
+            "BUSINESS_RULE_VIOLATED",
+            f"loop {row.slug!r} is on step {row.step} ({step.kind}); "
+            f"it cannot record {kind} evidence yet",
+            {
+                "reason": "loop_step_mismatch",
+                "task": task,
+                "loop": row.slug,
+                "step": {"index": row.step, "kind": step.kind},
+                "recording": kind,
+                "command": f"rail loop show {row.slug}",
+            },
+        )
+
+
+def _gates(ctx: Context, preset: str | None) -> bool:
+    """The start and step gates cover every executable leaf of a version 3 pack."""
+    if ctx.pack.version < 3:
+        return False
+    declared = ctx.pack.presets.get(preset or "")
+    return (
+        declared is not None
+        and declared.primitive == "item"
+        and declared.container is not True
+    )
+
+
+def _item_preset(ctx: Context, slug: str) -> str | None:
+    row = ctx.index.conn.execute(
+        "SELECT preset FROM docs WHERE slug = ? AND primitive = 'item' "
+        "AND broken = 0 ORDER BY path LIMIT 1",
+        (slug,),
+    ).fetchone()
+    return None if row is None else row[0]
+
+
+def _task_loops(ctx: Context, task: str) -> list[LoopRow]:
+    names = ctx.index.conn.execute(
+        "SELECT l.slug FROM relations r "
+        "JOIN docs l ON l.slug = r.dst AND l.primitive = 'loop' AND l.broken = 0 "
+        "WHERE r.src = ? AND r.rel = 'runs_in' ORDER BY l.slug",
+        (task,),
+    ).fetchall()
+    return [loop_row(ctx, name) for (name,) in names if name != task]
+
+
+def _require_one_live(slug: str, loops: list[LoopRow]) -> None:
+    live = [row for row in loops if row.category == "active"]
+    if len(live) == 1:
+        return
+    if len(live) > 1:
+        names = [row.slug for row in loops]
+        raise WriteRefused(
+            "CONFLICT",
+            f"task {slug!r} runs in more than one live loop: " + ", ".join(names),
+            {"reason": "task_in_another_loop", "task": slug, "loops": names},
+        )
+    if loops:
+        row = loops[0]
+        state = "blocked" if row.category == "blocked" else "not live"
+        command = (
+            f"rail change move {row.slug} <active status> --expect <etag>"
+            if row.category == "blocked"
+            else f"rail loop start {row.slug}"
+        )
+        detail = (
+            f"its loop {row.slug!r} is {state}"
+            if len(loops) == 1
+            else "its loops are " + state
+        )
+        commands = [command]
+    else:
+        detail = "it runs in no loop"
+        commands = [f"rail loop add <loop> {slug}", "rail loop start <loop>"]
+    raise WriteRefused(
+        "INVALID_STATE",
+        f"task {slug!r} cannot start without exactly one live loop: {detail}",
+        {
+            "reason": "loop_required",
+            "task": slug,
+            "loops": [row.slug for row in loops],
+            "commands": commands,
+        },
+    )
+
 
 
 def step_state(

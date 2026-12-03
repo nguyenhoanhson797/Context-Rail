@@ -11,6 +11,7 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from context_rail.context import loops as loop_context
 from context_rail.context.budget import item_budget
 from context_rail.core.util import now_iso
 from context_rail.gateway.handlers.common import checkout, profile_document, skill_pins
@@ -79,6 +80,7 @@ def _payload(
             "INVALID_STATE", "the charter is not approved", {"reason": "approval_missing"}
         )
     _require_workable(ctx, slug)
+    loop_context.check_step_evidence(ctx, slug, "work")
     root, _git_dir = checkout(ctx, action="recording a candidate")
     commit = _resolve(root, rev, "commit")
     explicit_base = _resolve(root, given_base, "base") if given_base is not None else None

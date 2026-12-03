@@ -805,6 +805,214 @@ def nested_pack_document(
     return document
 
 
+LOOP_RESULT_SECTIONS = ("Summary", "Findings", "Decisions", "Evidence", "Next steps")
+LOOP_TASK_PLACEMENT = {
+    "bot-brief": "tasks/{about.slug}/brief.md",
+    "bot-memory": "tasks/{about.slug}/memory/{slug}.md",
+    "bot-handoff": "tasks/{about.slug}/handoffs/{slug}.md",
+}
+LOOP_RECIPES: dict[str, list[dict[str, Any]]] = {
+    "simple": [
+        {"kind": "plan", "preset": "plan-note"},
+        {"kind": "work"},
+        {"kind": "review"},
+    ],
+    "work-only": [{"kind": "work"}],
+}
+
+
+def loop_pack_document(
+    name: str = "loops",
+    *,
+    recipes: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
+) -> dict[str, Any]:
+    """A version 3 pack with a loop workflow, a batch preset and recipes."""
+    document = nested_pack_document(name)
+    document["version"] = 3
+    document["statuses"] = {
+        "todo": "not_started",
+        "doing": "active",
+        "blocked": "blocked",
+        "review": "active",
+        "done": "done",
+        "dropped": "dropped",
+    }
+    document["initial"] = "todo"
+    document["transitions"] = {
+        "todo": ["doing", "dropped"],
+        "doing": ["blocked", "done", "dropped"],
+        "blocked": ["doing", "dropped"],
+        "review": ["done", "doing"],
+        "done": [],
+        "dropped": [],
+    }
+    document["workflows"] = {
+        "loop": {
+            "initial": "todo",
+            "transitions": {
+                "todo": ["doing", "dropped"],
+                "doing": ["blocked", "done", "dropped"],
+                "blocked": ["doing", "dropped"],
+                "done": [],
+                "dropped": [],
+            },
+        }
+    }
+    document["presets"].update(
+        {
+            "batch": {
+                "primitive": "loop",
+                "workflow": "loop",
+                "tags": ["batch"],
+                "template": "templates/item.md",
+            },
+            "plan-note": {"primitive": "note", "tags": []},
+            "review-result": {
+                "primitive": "record",
+                "tags": ["review"],
+                "required": ["workflow_name"],
+                "template": "templates/review-result.md",
+            },
+            "bot-brief": {"primitive": "note", "tags": []},
+            "bot-memory": {"primitive": "note", "tags": []},
+            "bot-handoff": {"primitive": "note", "tags": []},
+        }
+    )
+    document["presets"]["result"]["template"] = "templates/result.md"
+    document["results"] = {
+        "produce": {"preset": "result", "sections": list(LOOP_RESULT_SECTIONS)},
+        "review": {
+            "preset": "review-result",
+            "sections": ["Summary", "Findings", "Evidence", "Verdict"],
+        },
+    }
+    document["operating"] = {
+        "version": 3,
+        "unit": "task",
+        "hierarchy": [{"preset": "goal"}],
+        "queue": {"presets": ["task"]},
+        "progress": {
+            "group": "goal",
+            "of": ["task"],
+            "complete": {"category": "done"},
+        },
+        "recipes": dict(recipes or LOOP_RECIPES),
+    }
+    return document
+
+
+def init_loop_store(
+    tmp_path: Path, document: dict[str, Any] | None = None
+) -> Path:
+    """Initialize an approved store on a version 3 loop pack with task placement."""
+    store = init_pack_store(
+        tmp_path,
+        loop_pack_document() if document is None else document,
+        layout={
+            "result": "records/results/{about.slug}/{id}.md",
+            "review-result": "records/reviews/{about.slug}/{id}.md",
+        },
+    )
+    manifest = store / "rail.yaml"
+    data = yaml.safe_load(manifest.read_text(encoding="utf-8"))
+    data["task"] = dict(LOOP_TASK_PLACEMENT)
+    manifest.write_text(
+        yaml.safe_dump(data, sort_keys=False), encoding="utf-8", newline="\n"
+    )
+    approved = approve_picture(store)
+    assert approved["ok"] is True, approved
+    return store
+
+
+def loop_ok(
+    store: Path, tool: str, args: dict[str, Any], **kwargs: Any
+) -> dict[str, Any]:
+    """Invoke a gateway tool for a loop-store test and assert success."""
+    from context_rail.gateway.gateway import invoke
+
+    result = invoke(tool, args, store=store, **kwargs)
+    assert result["ok"] is True, result
+    return result["value"]
+
+
+def loop_new(store: Path, title: str = "Batch one", recipe: str = "simple") -> str:
+    """Create a draft loop and return its slug."""
+    return loop_ok(
+        store,
+        "loop new",
+        {"preset": "batch", "title": title, "recipe": recipe},
+        actor="cto",
+    )["loop"]
+
+
+def loop_task(store: Path, title: str = "Task one") -> str:
+    """Create a leaf task and return its slug."""
+    return loop_ok(store, "add", {"preset": "task", "title": title}, actor="cto")[
+        "slug"
+    ]
+
+
+def loop_plan_note(store: Path, loop: str) -> None:
+    """Write the plan note a ``plan`` step needs, about the loop."""
+    loop_ok(
+        store,
+        "add",
+        {"preset": "plan-note", "title": f"{loop} plan", "rel": [f"about={loop}"]},
+        actor="cto",
+    )
+
+
+def loop_brief(store: Path, task: str) -> None:
+    """Write a task brief as the master."""
+    loop_ok(
+        store,
+        "add",
+        {
+            "preset": "bot-brief",
+            "title": f"{task} brief",
+            "rel": [f"about={task}"],
+        },
+        actor="cto",
+    )
+
+
+def git_change_commit(root: Path) -> str:
+    """Commit one changed source file in ``root`` and return the new sha."""
+    (root / "src").mkdir(exist_ok=True)
+    (root / "src" / "app.py").write_text("VALUE = 2\n", encoding="utf-8", newline="\n")
+    run_git(root, "add", "src/app.py")
+    run_git(root, "commit", "-m", "change")
+    return run_git(root, "rev-parse", "HEAD").stdout.strip()
+
+
+def loop_submit(store: Path, task: str, tmp_path: Path, commit: str) -> None:
+    """Record one candidate and its result for ``task`` at the work step."""
+    body = tmp_path / f"{task}-result.md"
+    body.write_text(
+        result_body(LOOP_RESULT_SECTIONS), encoding="utf-8", newline="\n"
+    )
+    loop_ok(store, "candidate", {"item": task, "commit": commit}, actor="impl")
+    loop_ok(
+        store,
+        "result",
+        {"item": task, "commit": commit, "body_file": str(body)},
+        actor="impl",
+    )
+
+
+def loop_review(
+    store: Path, task: str, commit: str, tmp_path: Path, actor: str = "rev"
+) -> None:
+    """Record one approving review of ``task``'s result."""
+    notes = write_review_notes_for_test(store, task, tmp_path)
+    loop_ok(
+        store,
+        "review",
+        {"item": task, "commit": commit, "verdict": "approve", "notes_file": str(notes)},
+        actor=actor,
+    )
+
+
 def copy_pack_templates(store: Path, name: str) -> None:
     """Copy the built-in Markdown templates into a store-local pack."""
 

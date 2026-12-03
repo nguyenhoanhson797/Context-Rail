@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from context_rail.context import loops as loop_context
 from context_rail.gateway.handlers import checks as checks_handler
 from context_rail.gateway.handlers.common import checkout, preset_for
 from context_rail.gateway.handlers.independence import independence_refusal
@@ -57,6 +58,7 @@ def _record_review(
     ctx: Context, args: dict[str, Any], actor: str, key: str | None
 ) -> dict[str, Any]:
     slug = _required(args.get("item"), "item")
+    loop_context.check_step_evidence(ctx, slug, "review")
     verdict = _required(args.get("verdict"), "verdict")
     if verdict not in _VERDICTS:
         raise WriteRefused(

@@ -114,6 +114,14 @@ def add(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
         slug = unique_slug(index, slugify(title))
         if preset.name == "skill":
             _skill_identity(fields, slug)
+        if preset.primitive == "item" and preset.container is not True:
+            loop_context.check_create_start(
+                ctx,
+                slug,
+                preset.name,
+                ctx.pack.workflow_for(preset.name).initial,
+                relations.get("runs_in", ()),
+            )
         stamp = now_iso()
         try:
             rel = expected_path(
@@ -689,6 +697,14 @@ def move(
                 ctx, doc, target, starting=bool(engine_fields)
             )
         else:
+            loop_context.check_task_start(
+                ctx,
+                doc.slug,
+                doc.preset or "",
+                target,
+                category_of(ctx.pack, doc.status or ""),
+            )
+            loop_context.check_task_done(ctx, doc.slug, doc.preset or "", target)
             _require_gate(ctx, doc, target, actor)
         front = doc_frontmatter(doc)
         front["status"] = target

@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from context_rail.context import loops as loop_context
 from context_rail.gateway.handlers.common import (
     parse_set_values,
     prepare_document_fields,
@@ -194,6 +195,7 @@ def _prepare(
 
     item_row = _resolve_item(ctx, slug)
     item_path, workflow_name = item_row
+    loop_context.check_step_evidence(ctx, slug, "work")
 
     compiled_protocol = (getattr(ctx.model, "results", {}) or {}).get(workflow_name)
     if compiled_protocol is None:
