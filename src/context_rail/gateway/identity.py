@@ -23,7 +23,7 @@ from context_rail.model.roles import Role
 from context_rail.model.seats import HUMAN
 from context_rail.store import query
 from context_rail.store.location import PathEscape, find_store
-from context_rail.store.sessions import Session, resolve_session
+from context_rail.store.sessions import Session, resolve_session, stale_session
 from context_rail.store.write import WriteRefused
 
 if TYPE_CHECKING:
@@ -238,6 +238,12 @@ def _legacy(
 def _seat(context: Context, token: str) -> Identity:
     found = resolve_session(context.store, token)
     if found is None:
+        stale = stale_session(context.store, token)
+        if stale is not None:
+            raise _invalid(
+                f"bot {stale.seat!r} has no live session; re-open it with "
+                f"'rail bot open {stale.seat} --print-env'"
+            )
         raise _invalid("the session is unknown, expired or closed")
     live = query.live_seats(context.index)
     seat = live.get(found.seat)

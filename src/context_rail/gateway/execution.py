@@ -74,11 +74,31 @@ def caller_actor_env() -> str | None:
 
 
 def caller_session() -> str | None:
-    """The caller's session token: the one a daemon was told, else this process's."""
+    """The caller's session token: the one a daemon was told, else this process's.
+
+    Without a pinned caller (a direct in-process call) the environment wins,
+    then the workspace marker around the working directory.
+    """
     held = _CALLER_SESSION.get()
     if held is not None:
         return held[0]
-    return _named(os.environ.get("RAIL_SESSION"))
+    token = _named(os.environ.get("RAIL_SESSION"))
+    if token is not None:
+        return token
+    return workspace_session()
+
+
+def workspace_session() -> str | None:
+    """The session a ``.rail-workspace.json`` around the working directory names."""
+    from pathlib import Path
+
+    from context_rail.core.locate import WorkspaceMarkerError, find_marker
+
+    try:
+        marker = find_marker(Path.cwd())
+    except (WorkspaceMarkerError, OSError):
+        return None
+    return None if marker is None else marker.session
 
 
 @contextlib.contextmanager

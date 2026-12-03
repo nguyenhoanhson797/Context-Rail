@@ -39,7 +39,7 @@ def build_server(
     it with every call. A store that declares roles and has no session is read
     only, and the actor name is never sent: role mode refuses one.
     """
-    pinned_session = session if session is not None else _environment_session()
+    pinned_session = session if session is not None else _environment_session(store)
     scoped = roles_declared(store)
     pinned_actor = (
         None if pinned_session is not None or scoped else resolve_server_actor(actor)
@@ -151,10 +151,20 @@ def _result(envelope: dict) -> types.CallToolResult:
     )
 
 
-def _environment_session() -> str | None:
-    """The session token this server was started with, when it carries one."""
+def _environment_session(store: Path | None = None) -> str | None:
+    """The session token this server was started with, when it carries one.
+
+    An explicit store pins the session to the environment; otherwise a
+    workspace marker around the working directory may name it.
+    """
     token = os.environ.get("RAIL_SESSION")
-    return token.strip() if isinstance(token, str) and token.strip() else None
+    if isinstance(token, str) and token.strip():
+        return token.strip()
+    if store is not None:
+        return None
+    from context_rail.gateway.execution import workspace_session
+
+    return workspace_session()
 
 
 def run_stdio(

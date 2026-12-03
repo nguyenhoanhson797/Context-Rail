@@ -27,7 +27,7 @@ def test_skeleton_writes_the_manifest_and_pinned_folders(tmp_path: Path) -> None
     assert result["state"] == "written"
     assert result["written"] == ["rail.yaml", ".gitignore"]
     assert (store / "rail.yaml").is_file()
-    assert (store / ".gitignore").read_bytes() == b".rail-local/\n"
+    assert (store / ".gitignore").read_bytes() == b".rail-local/\n.rail-workspace.json\n"
     assert (store / "items").is_dir()
     assert (store / "workspace" / "skills").is_dir()
 

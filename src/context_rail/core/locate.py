@@ -11,7 +11,9 @@ so nothing here imports outside the standard library.
 
 from __future__ import annotations
 
+import json
 import os
+from dataclasses import dataclass
 from pathlib import Path
 
 from context_rail.core.slug import sha256_hex, slugify
@@ -20,9 +22,13 @@ __all__ = [
     "AGENT_TOKEN",
     "GIT_SUBDIR",
     "LOCAL_DIR",
+    "MARKER_NAME",
     "ROOT_KEY",
     "PathEscape",
     "StoreLocationError",
+    "WorkspaceMarker",
+    "WorkspaceMarkerError",
+    "find_marker",
     "find_store",
     "head_sha",
     "local_dir",
@@ -33,6 +39,8 @@ LOCAL_DIR = ".rail-local"
 AGENT_TOKEN = "agent.token"
 GIT_SUBDIR = "context-rail"
 ROOT_KEY = "_root"
+MARKER_NAME = ".rail-workspace.json"
+_MARKER_FIELDS = frozenset({"schema", "store", "session"})
 
 
 class PathEscape(Exception):
@@ -43,10 +51,94 @@ class StoreLocationError(PathEscape):
     """A ``.git`` marker exists but does not name a usable git directory."""
 
 
-def find_store(start: Path) -> Path | None:
-    """The store containing ``start``, or None when no ancestor holds one."""
+class WorkspaceMarkerError(PathEscape):
+    """A workspace marker exists but is invalid or names no usable store."""
+
+    def __init__(self, message: str, *, reason: str, marker: Path) -> None:
+        super().__init__(message)
+        self.reason = reason
+        self.marker = marker
+
+
+@dataclass(frozen=True)
+class WorkspaceMarker:
+    """One validated ``.rail-workspace.json`` and what it names."""
+
+    path: Path
+    store: Path
+    session: str
+
+
+def find_marker(start: Path) -> WorkspaceMarker | None:
+    """The nearest workspace marker at or above ``start``, validated fail closed."""
     current = Path(start).resolve()
     for directory in (current, *current.parents):
+        path = directory / MARKER_NAME
+        if path.is_file():
+            return _read_marker(path, directory)
+    return None
+
+
+def _read_marker(path: Path, directory: Path) -> WorkspaceMarker:
+    """Parse one marker; any unknown field or shape is refused, never guessed."""
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise WorkspaceMarkerError(
+            f"workspace marker {path} is not readable JSON",
+            reason="marker_invalid",
+            marker=path,
+        ) from exc
+    if not isinstance(raw, dict) or set(raw) != _MARKER_FIELDS:
+        raise WorkspaceMarkerError(
+            f"workspace marker {path} must hold exactly schema, store and session",
+            reason="marker_fields",
+            marker=path,
+        )
+    schema = raw["schema"]
+    if isinstance(schema, bool) or schema != 1:
+        raise WorkspaceMarkerError(
+            f"workspace marker {path} has an unsupported schema",
+            reason="marker_schema",
+            marker=path,
+        )
+    store, session = raw["store"], raw["session"]
+    if not isinstance(store, str) or not store.strip():
+        raise WorkspaceMarkerError(
+            f"workspace marker {path} names no store",
+            reason="marker_invalid",
+            marker=path,
+        )
+    if not isinstance(session, str) or not session.strip():
+        raise WorkspaceMarkerError(
+            f"workspace marker {path} names no session",
+            reason="marker_invalid",
+            marker=path,
+        )
+    target = Path(store)
+    if not target.is_absolute():
+        target = directory / target
+    target = target.resolve()
+    if not (target / "rail.yaml").is_file():
+        raise WorkspaceMarkerError(
+            f"workspace marker {path} names a missing store at {target}",
+            reason="marker_store_missing",
+            marker=path,
+        )
+    return WorkspaceMarker(path=path, store=target, session=session)
+
+
+def find_store(start: Path) -> Path | None:
+    """The store containing ``start``, or None when no ancestor holds one.
+
+    A workspace marker at or above ``start`` names the store outright; an
+    invalid marker refuses instead of falling through to an ancestor store.
+    """
+    current = Path(start).resolve()
+    for directory in (current, *current.parents):
+        marker = directory / MARKER_NAME
+        if marker.is_file():
+            return _read_marker(marker, directory).store
         if (directory / "rail.yaml").is_file():
             return directory
         nested = directory / GIT_SUBDIR

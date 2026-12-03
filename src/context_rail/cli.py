@@ -546,15 +546,34 @@ def session_env_refusal(env_name: str | None) -> dict[str, Any] | None:
 def caller_session(env_name: str | None = None, store: str | Path | None = None) -> str | None:
     """The session token this call carries.
 
-    An explicit environment variable wins. A non-terminal caller with no token
-    falls back to the store's local agent credential, so one human setup step is
-    enough for every later command. A terminal stays the human.
+    An explicit environment variable wins. Without one, a workspace marker
+    decides even on a terminal, so a call from inside a bot's workspace acts as
+    that bot; ``--store`` opts out and keeps the terminal human. A non-terminal
+    caller with no token falls back to the store's local agent credential, so
+    one human setup step is enough for every later command.
     """
     target = "RAIL_SESSION" if env_name is None else env_name
     token = (os.environ.get(target) or "").strip() or None
-    if token is not None or env_name is not None or _terminal():
+    if token is not None or env_name is not None:
         return token
+    if store is None:
+        marker = _marker_session()
+        if marker is not None:
+            return marker
+    if _terminal():
+        return None
     return _local_agent_session(store)
+
+
+def _marker_session() -> str | None:
+    """The session a workspace marker around the working directory names."""
+    from context_rail.core.locate import WorkspaceMarkerError, find_marker
+
+    try:
+        marker = find_marker(Path.cwd())
+    except (WorkspaceMarkerError, OSError):
+        return None
+    return None if marker is None else marker.session
 
 
 def _local_agent_session(store: str | Path | None) -> str | None:
@@ -562,16 +581,17 @@ def _local_agent_session(store: str | Path | None) -> str | None:
     from context_rail.core.locate import (
         AGENT_TOKEN,
         StoreLocationError,
+        WorkspaceMarkerError,
         find_store,
         local_dir,
     )
 
-    found = find_store(Path(store) if store is not None else Path.cwd())
-    if found is None:
-        return None
     try:
+        found = Path(store) if store is not None else find_store(Path.cwd())
+        if found is None:
+            return None
         token = (local_dir(found) / AGENT_TOKEN).read_text(encoding="utf-8").strip()
-    except (OSError, StoreLocationError):
+    except (OSError, StoreLocationError, WorkspaceMarkerError):
         return None
     return token or None
 
@@ -588,7 +608,7 @@ def _isatty(stream: Any) -> bool:
 
 def _daemon_store(option: str | None) -> Path | None:
     """The store a direct call would open, or None when it would open none."""
-    from context_rail.core.locate import find_store
+    from context_rail.core.locate import PathEscape, find_store
 
     try:
         if option is None:
@@ -597,7 +617,7 @@ def _daemon_store(option: str | None) -> Path | None:
         # which is what a direct call opens.
         store = Path.cwd() / option
         return store if (store / "rail.yaml").is_file() else None
-    except OSError:
+    except (OSError, PathEscape):
         return None
 
 

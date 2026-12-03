@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
+
+import pytest
 
 from context_rail.core import locate, slug, util
 from context_rail.store import location
@@ -39,9 +42,13 @@ def test_old_import_paths_resolve_to_the_same_objects() -> None:
     for name in (
         "local_dir",
         "find_store",
+        "find_marker",
         "worktree_git_dir",
         "PathEscape",
         "StoreLocationError",
+        "WorkspaceMarker",
+        "WorkspaceMarkerError",
+        "MARKER_NAME",
         "LOCAL_DIR",
         "GIT_SUBDIR",
         "ROOT_KEY",
@@ -78,3 +85,36 @@ def test_find_store_walks_up_to_a_nested_store(tmp_path: Path) -> None:
     deep = store / "items" / "task"
     assert locate.find_store(deep) == store
     assert locate.find_store(tmp_path) == store
+
+
+def test_find_store_follows_a_workspace_marker_and_refuses_an_invalid_one(
+    tmp_path: Path,
+) -> None:
+    store = make_store(tmp_path / "project", 3)
+    workspace = tmp_path / "workspace"
+    deep = workspace / "src" / "nested"
+    deep.mkdir(parents=True)
+    marker = workspace / locate.MARKER_NAME
+    payload = {"schema": 1, "store": str(store), "session": "token-" + "a" * 24}
+    marker.write_text(json.dumps(payload), encoding="utf-8", newline="\n")
+
+    assert locate.find_store(deep) == store.resolve()
+    found = locate.find_marker(deep)
+    assert found is not None and found.store == store.resolve()
+    assert found.session == payload["session"]
+
+    marker.write_text(
+        json.dumps({**payload, "bot": "impl-a"}), encoding="utf-8", newline="\n"
+    )
+    with pytest.raises(locate.WorkspaceMarkerError) as raised:
+        locate.find_store(deep)
+    assert raised.value.reason == "marker_fields"
+
+    marker.write_text(
+        json.dumps({"schema": 1, "store": str(tmp_path / "missing"), "session": "x"}),
+        encoding="utf-8",
+        newline="\n",
+    )
+    with pytest.raises(locate.WorkspaceMarkerError) as raised:
+        locate.find_marker(deep)
+    assert raised.value.reason == "marker_store_missing"

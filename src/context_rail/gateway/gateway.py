@@ -77,7 +77,7 @@ from context_rail.model.policy import Charter, parse_charter
 from context_rail.model.primitives import BOT_PRESETS
 from context_rail.store.doc import Doc, parse_doc
 from context_rail.store.index import Index
-from context_rail.store.location import PathEscape, find_store
+from context_rail.store.location import PathEscape, WorkspaceMarkerError, find_store
 from context_rail.store.query import QueryError
 from context_rail.store.write import WriteRefused
 
@@ -1085,7 +1085,7 @@ def _open_upgrade_context(
 
 def _open_context(store: Path | str | None, actor: str, actor_named: bool = True) -> Context:
     """The store the call runs against, with its validated manifest and pack."""
-    found = Path(store) if store is not None else find_store(Path.cwd())
+    found = _locate_store(store)
     if found is None or not (found / "rail.yaml").is_file():
         raise WriteRefused("NOT_FOUND", "no store found")
     manifest = load_manifest(found)
@@ -1097,6 +1097,21 @@ def _open_context(store: Path | str | None, actor: str, actor_named: bool = True
         actor=actor,
         actor_named=actor_named,
     )
+
+
+def _locate_store(store: Path | str | None) -> Path | None:
+    """The explicit store, or the one the working directory resolves, fail closed."""
+    if store is not None:
+        return Path(store)
+    try:
+        return find_store(Path.cwd())
+    except WorkspaceMarkerError as exc:
+        code = "NOT_FOUND" if exc.reason == "marker_store_missing" else "VALIDATION_FAILED"
+        raise WriteRefused(
+            code,
+            str(exc),
+            {"reason": exc.reason, "marker": str(exc.marker)},
+        ) from exc
 
 
 def _require_terminal_human_in_role_store(
@@ -1166,7 +1181,7 @@ def _open_manifest_only(
     store: Path | str | None, actor: str, actor_named: bool
 ) -> Context:
     """A context with a manifest and no pack, for a call that repairs the pack."""
-    found = Path(store) if store is not None else find_store(Path.cwd())
+    found = _locate_store(store)
     if found is None or not (found / "rail.yaml").is_file():
         raise WriteRefused("NOT_FOUND", "no store found")
     return Context(

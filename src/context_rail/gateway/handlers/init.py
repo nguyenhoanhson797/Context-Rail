@@ -19,7 +19,7 @@ if TYPE_CHECKING:  # the gateway imports this module only when init is invoked
     from context_rail.gateway.gateway import Context
 
 BASE_FOLDERS = ("packs", "templates", "workspace/skills")
-GITIGNORE = b".rail-local/\n"
+GITIGNORE = b".rail-local/\n.rail-workspace.json\n"
 
 
 def load_pack_or_not_found(name: str, store: Path) -> Pack:

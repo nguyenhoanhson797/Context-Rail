@@ -160,7 +160,7 @@ def test_init_writes_manifest_folders_and_gitignore(tmp_path):
         "templates",
         ".rail-local",
     }
-    assert (store / ".gitignore").read_bytes() == b".rail-local/\n"
+    assert (store / ".gitignore").read_bytes() == b".rail-local/\n.rail-workspace.json\n"
 
 
 def test_init_refuses_an_existing_store_even_when_malformed(tmp_path):

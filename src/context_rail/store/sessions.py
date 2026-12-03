@@ -36,6 +36,7 @@ __all__ = [
     "open_session",
     "resolve_session",
     "session_by_id",
+    "stale_session",
 ]
 
 SESSIONS_DIR = "sessions"
@@ -151,6 +152,21 @@ def session_by_id(store: Path, session_id: str) -> Session | None:
         if session.id == session_id:
             return session
     return None
+
+
+def stale_session(store: Path, token: str) -> Session | None:
+    """The session file for ``token`` even when it has expired, for diagnostics.
+
+    Closing removes the file, so a closed session has nothing left to name; an
+    expired file remains until a write-side cleanup removes it.
+    """
+    if not isinstance(token, str) or _TOKEN.fullmatch(token) is None:
+        return None
+    session_id = _token_id(token)
+    session = _load(_folder(store) / f"{session_id}.json")
+    if session is None or session.id != session_id:
+        return None
+    return session
 
 
 def drop_expired_sessions(store: Path, *, now: float | None = None) -> int:
