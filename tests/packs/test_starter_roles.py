@@ -162,6 +162,20 @@ def test_budgets_follow_the_role_kind(tmp_path: Path) -> None:
     assert (roles["reviewer"].sees.chars, roles["reviewer"].sees.docs) == (16000, 20)
 
 
+def test_starter_roles_link_runs_in_for_a_loop_pack(tmp_path: Path) -> None:
+    from helpers import loop_pack_document
+
+    document = loop_pack_document("loop-roles")
+    document["presets"]["bot-profile"] = {"primitive": "actor", "tags": []}
+    write_pack(tmp_path, "loop-roles", document)
+    pack = load_pack("loop-roles", tmp_path)
+
+    roles = parse_roles(starter_roles(pack), pack)
+
+    assert "runs_in" in roles["lead"].can.methods["link"]
+    assert "runs_in" in roles["goal-lead"].can.methods["link"]
+
+
 def test_pack_create_roles_writes_a_valid_draft(tmp_path: Path) -> None:
     store = init_store(tmp_path)
 

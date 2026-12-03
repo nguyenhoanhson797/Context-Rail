@@ -116,6 +116,9 @@ def _level_lead(
     if shared:
         read.append({"preset": shared})
     moves = {name: _statuses(pack, name) for name in [preset, *leaves]}
+    link = ["part_of", "depends_on"]
+    if any(item.primitive == "loop" for item in pack.presets.values()):
+        link.append("runs_in")
     return {
         "anchor": {"level": preset},
         "reach": {"read": read, "write": ["anchor"], "code": dict(_CODE_READ)},
@@ -123,7 +126,7 @@ def _level_lead(
             "add": leaves,
             "update": [preset, *leaves],
             "move": moves,
-            "link": ["part_of", "depends_on"],
+            "link": link,
             "rename": leaves,
             "check": leaves,
             "verify": leaves,
