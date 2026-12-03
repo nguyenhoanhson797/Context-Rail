@@ -205,7 +205,7 @@ def test_a_v1_pack_may_not_declare_operating(tmp_path: Path) -> None:
     "mutations",
     [
         pytest.param((("operating.mood", "light"),), id="unknown-key"),
-        pytest.param((("operating.version", 3),), id="unknown-version"),
+        pytest.param((("operating.version", 4),), id="unknown-version"),
         pytest.param((("operating.unit", "ghost"),), id="unknown-unit"),
         pytest.param((("operating.unit", "note"),), id="unit-not-an-item"),
         pytest.param(

@@ -22,6 +22,7 @@ from context_rail.model.operating import (
     OperatingSpec,
     ProgressPolicy,
     QueuePolicy,
+    Recipe,
     operating_as_dict,
     parse_operating,
 )
@@ -77,6 +78,7 @@ class OperatingModel:
     unit_workflow: str | None = None
     unit_label: str | None = None
     roles: dict[str, Role] = field(default_factory=dict)
+    recipes: dict[str, Recipe] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, Any]:
         payload: dict[str, Any] = {
@@ -125,6 +127,24 @@ class OperatingModel:
         if self.roles:
             payload["roles"] = {
                 name: role_as_dict(role) for name, role in self.roles.items()
+            }
+        if self.recipes:
+            payload["recipes"] = {
+                name: {
+                    "steps": [
+                        {
+                            "kind": step.kind,
+                            "target": step.target,
+                            "preset": step.preset,
+                            "select": step.select,
+                            "checks": list(step.checks),
+                            "name": step.name,
+                            "gate": step.gate,
+                        }
+                        for step in recipe.steps
+                    ]
+                }
+                for name, recipe in self.recipes.items()
             }
         return payload
 
@@ -341,6 +361,7 @@ def compile_operating(pack: Pack, raw: Any = None) -> OperatingModel:
         semantic_digest=digest,
         unit_workflow=workflow,
         roles=spec.roles,
+        recipes=spec.recipes,
     )
 
 
@@ -537,6 +558,7 @@ def compile_project(
         unit_workflow=operating.unit_workflow,
         unit_label=unit_label,
         roles=operating.roles,
+        recipes=operating.recipes,
     )
     presentation_fingerprint = presentation_hash(shown)
     full = sha256_hex(

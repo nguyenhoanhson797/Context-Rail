@@ -40,7 +40,10 @@ __all__ = [
     "PROGRESS_KEYS",
     "QUEUE_KEYS",
     "QUEUE_REQUIREMENTS",
+    "RECIPE_STEP_KINDS",
+    "RECIPE_STEP_TARGETS",
     "SUPPORTED_OPERATING_VERSIONS",
+    "TEST_PLAN_SELECTIONS",
     "CompleteRule",
     "ExecutionPolicy",
     "FocusPolicy",
@@ -48,14 +51,18 @@ __all__ = [
     "OperatingSpec",
     "ProgressPolicy",
     "QueuePolicy",
+    "Recipe",
+    "RecipeStep",
     "operating_as_dict",
     "parse_operating",
 ]
 
-OPERATING_VERSION = 2
-#: Version 1 stays valid for every pack written before roles; only 2 may declare them.
-SUPPORTED_OPERATING_VERSIONS = (1, 2)
+OPERATING_VERSION = 3
+#: Version 1 stays valid for every pack written before roles; only 2 may declare
+#: them, and only 3 may declare recipes.
+SUPPORTED_OPERATING_VERSIONS = (1, 2, 3)
 _ROLES_VERSION = 2
+_RECIPES_VERSION = 3
 OPERATING_KEYS = (
     "version",
     "unit",
@@ -65,6 +72,7 @@ OPERATING_KEYS = (
     "progress",
     "execution",
     "roles",
+    "recipes",
 )
 HIERARCHY_KEYS = ("preset", "order", "required")
 FOCUS_KEYS = ("preset", "category", "order", "resolve")
@@ -78,6 +86,8 @@ FOCUS_SCOPES = ("priority", "only")
 #: Ordering keys that need no declaration because the engine already knows them.
 ORDER_KEYS = ("sequence", "created", "updated", "title", "slug")
 _NAME = re.compile(r"^[A-Za-z0-9_.-]+$")
+_RECIPE_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+_GATE_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
 
 @dataclass(frozen=True)
@@ -133,6 +143,53 @@ class ExecutionPolicy:
     actions: tuple[str, ...] = ()
 
 
+RECIPE_STEP_KINDS = ("plan", "test_plan", "work", "review", "human", "gate")
+TEST_PLAN_SELECTIONS = ("code_touch", "all", "named")
+#: What each step kind's evidence is attached to.
+RECIPE_STEP_TARGETS = {
+    "plan": "loop",
+    "test_plan": "loop",
+    "work": "task",
+    "review": "task",
+    "human": "step",
+    "gate": "task",
+}
+_STEP_KEYS = ("kind", "preset", "select", "checks", "name", "gate")
+
+
+@dataclass(frozen=True)
+class RecipeStep:
+    """One validated recipe step; only its kind's fields are present."""
+
+    kind: str
+    preset: str | None = None
+    select: str | None = None
+    checks: tuple[str, ...] = ()
+    name: str | None = None
+    gate: str | None = None
+
+    @property
+    def target(self) -> str:
+        """Whether this step's evidence belongs to the loop, a task or itself."""
+        return RECIPE_STEP_TARGETS[self.kind]
+
+
+@dataclass(frozen=True)
+class Recipe:
+    """One named, ordered evidence ladder."""
+
+    name: str
+    steps: tuple[RecipeStep, ...]
+
+    @property
+    def work_index(self) -> int:
+        """The index of the single ``work`` step."""
+        for index, step in enumerate(self.steps):
+            if step.kind == "work":
+                return index
+        raise AssertionError("a validated recipe always has one work step")
+
+
 @dataclass(frozen=True)
 class OperatingSpec:
     """A validated ``operating`` block, exactly as the pack declared it."""
@@ -145,15 +202,25 @@ class OperatingSpec:
     progress: ProgressPolicy | None
     execution: ExecutionPolicy
     roles: dict[str, Role] = field(default_factory=dict)
+    recipes: dict[str, Recipe] = field(default_factory=dict)
 
 
 def operating_as_dict(spec: OperatingSpec) -> dict[str, Any]:
-    """The spec as plain data; ``roles`` appears only when roles are declared."""
-    payload = asdict(replace(spec, roles={}))
+    """The spec as plain data; roles and recipes appear only when declared."""
+    payload = asdict(replace(spec, roles={}, recipes={}))
     del payload["roles"]
+    del payload["recipes"]
     if spec.roles:
         payload["roles"] = {
             name: role_as_dict(role) for name, role in spec.roles.items()
+        }
+    if spec.recipes:
+        payload["recipes"] = {
+            name: [
+                {key: value for key, value in asdict(step).items() if value is not None}
+                for step in recipe.steps
+            ]
+            for name, recipe in spec.recipes.items()
         }
     return payload
 
@@ -174,14 +241,22 @@ def parse_operating(raw: Any, pack: Pack) -> OperatingSpec:
         refuse(
             f"operating.roles needs operating version {_ROLES_VERSION}, not {version}"
         )
+    if version == _RECIPES_VERSION and pack.version < 3:
+        refuse("operating version 3 needs pack version 3")
+    if "recipes" in data and version < _RECIPES_VERSION:
+        refuse(
+            f"operating.recipes needs operating version {_RECIPES_VERSION}, "
+            f"not {version}"
+        )
 
     hierarchy = _hierarchy(data.get("hierarchy", []), pack)
-    unit = _unit(data.get("unit"), pack)
+    unit = _unit(data.get("unit"), pack, version)
     focus = _focus(data.get("focus"), pack, hierarchy)
     queue = _queue(data.get("queue"), pack)
     progress = _progress(data.get("progress"), pack, unit, hierarchy, queue)
     execution = _execution(data.get("execution"), pack)
     roles = parse_roles(data["roles"], pack) if "roles" in data else {}
+    recipes = _recipes(data.get("recipes"), pack, version)
     return OperatingSpec(
         version=version,
         unit=unit,
@@ -191,10 +266,135 @@ def parse_operating(raw: Any, pack: Pack) -> OperatingSpec:
         progress=progress,
         execution=execution,
         roles=roles,
+        recipes=recipes,
     )
 
 
-def _unit(raw: Any, pack: Pack) -> str | None:
+def _recipes(raw: Any, pack: Pack, version: int) -> dict[str, Recipe]:
+    """The recipe catalog: fixed step kinds, ordered, fail closed."""
+    if raw is None:
+        return {}
+    if version < _RECIPES_VERSION:
+        refuse(
+            f"operating.recipes needs operating version {_RECIPES_VERSION}, "
+            f"not {version}"
+        )
+    body = mapping(raw, "operating.recipes")
+    recipes: dict[str, Recipe] = {}
+    for name, steps in body.items():
+        if not isinstance(name, str) or not _RECIPE_NAME.fullmatch(name):
+            refuse(f"operating.recipes has an invalid recipe name {name!r}")
+        recipes[name] = _recipe(name, steps, pack)
+    return recipes
+
+
+def _recipe(name: str, raw: Any, pack: Pack) -> Recipe:
+    where = f"operating.recipes.{name}"
+    if not isinstance(raw, list):
+        refuse(f"{where} must be a list of steps")
+    if not raw:
+        refuse(f"{where} is empty")
+    steps: list[RecipeStep] = []
+    for position, entry in enumerate(raw):
+        spot = f"{where}[{position}]"
+        body = mapping(entry, spot)
+        unknown = sorted(set(body) - set(_STEP_KEYS))
+        if unknown:
+            refuse(f"{spot} has unknown key(s): " + ", ".join(unknown))
+        if "kind" not in body:
+            refuse(f"{spot} is missing kind")
+        kind = string(body["kind"], f"{spot}.kind")
+        if kind not in RECIPE_STEP_KINDS:
+            refuse(f"{spot} has unknown step kind {kind!r}")
+        extra = sorted(set(body) - set(_step_keys(kind)))
+        if extra:
+            refuse(
+                f"{spot} field(s) are not valid for a {kind} step: "
+                + ", ".join(extra)
+            )
+        steps.append(_step(kind, body, pack, spot))
+    _check_recipe_order(name, tuple(steps), where)
+    return Recipe(name=name, steps=tuple(steps))
+
+
+def _step_keys(kind: str) -> tuple[str, ...]:
+    if kind == "plan":
+        return ("kind", "preset")
+    if kind == "test_plan":
+        return ("kind", "select", "checks")
+    if kind == "human":
+        return ("kind", "name")
+    if kind == "gate":
+        return ("kind", "gate")
+    return ("kind",)
+
+
+def _step(kind: str, body: dict[str, Any], pack: Pack, where: str) -> RecipeStep:
+    if kind == "plan":
+        if "preset" not in body:
+            refuse(f"{where} plan step is missing preset")
+        preset = string(body["preset"], f"{where}.preset")
+        declared = pack.presets.get(preset)
+        if declared is None:
+            refuse(f"{where} plan step names unknown preset {preset!r}")
+        if declared.primitive != "note":
+            refuse(f"{where} plan preset {preset!r} is not a note preset")
+        return RecipeStep(kind=kind, preset=preset)
+    if kind == "test_plan":
+        if "select" not in body:
+            refuse(f"{where} test_plan step is missing select")
+        select = string(body["select"], f"{where}.select")
+        if select not in TEST_PLAN_SELECTIONS:
+            refuse(
+                f"{where} select must be one of "
+                + ", ".join(TEST_PLAN_SELECTIONS)
+            )
+        checks: tuple[str, ...] = ()
+        if select == "named":
+            if "checks" not in body:
+                refuse(f"{where} named test_plan step is missing checks")
+            checks = string_list(body["checks"], f"{where}.checks")
+        elif "checks" in body:
+            refuse(f"{where} checks are only valid with select: named")
+        return RecipeStep(kind=kind, select=select, checks=checks)
+    if kind == "human":
+        if "name" not in body:
+            refuse(f"{where} human step is missing name")
+        return RecipeStep(kind=kind, name=string(body["name"], f"{where}.name"))
+    if kind == "gate":
+        if "gate" not in body:
+            refuse(f"{where} gate step is missing gate")
+        gate = string(body["gate"], f"{where}.gate")
+        if not _GATE_NAME.fullmatch(gate):
+            refuse(f"{where} names unknown gate {gate!r}")
+        return RecipeStep(kind=kind, gate=gate)
+    return RecipeStep(kind=kind)
+
+
+def _check_recipe_order(
+    name: str, steps: tuple[RecipeStep, ...], where: str
+) -> None:
+    work = [index for index, step in enumerate(steps) if step.kind == "work"]
+    if len(work) != 1:
+        refuse(f"{where} must declare exactly one work step")
+    work_index = work[0]
+    plans = [index for index, step in enumerate(steps) if step.kind == "plan"]
+    test_plans = [
+        index for index, step in enumerate(steps) if step.kind == "test_plan"
+    ]
+    if len(plans) > 1:
+        refuse(f"{where} declares more than one plan step")
+    if len(test_plans) > 1:
+        refuse(f"{where} declares more than one test_plan step")
+    for index in (*plans, *test_plans):
+        if index > work_index:
+            refuse(f"{where} must place plan and test_plan before work")
+    for index, step in enumerate(steps):
+        if step.kind == "review" and index < work_index:
+            refuse(f"{where} must place review after work")
+
+
+def _unit(raw: Any, pack: Pack, version: int) -> str | None:
     if raw is None:
         return None
     name = string(raw, "operating.unit")
@@ -203,6 +403,8 @@ def _unit(raw: Any, pack: Pack) -> str | None:
         refuse(f"operating.unit names unknown preset {name!r}")
     if preset.primitive != "item":
         refuse(f"operating.unit preset {name!r} is not an item preset")
+    if version >= _RECIPES_VERSION and preset.container is True:
+        refuse(f"operating.unit preset {name!r} is a container")
     return name
 
 

@@ -341,6 +341,8 @@ def _resolve_extends(pack: Pack, store: Path, *, seen: tuple[str, ...]) -> Pack:
         _template_packs=template_packs,
     )
     _check_loop_version(merged.presets, merged.version)
+    if merged.version >= 3:
+        _check_active_initial(merged.presets, merged.workflows, merged.statuses)
     return merged
 
 
@@ -558,6 +560,8 @@ def _parse_pack(text: str, requested_name: str) -> Pack:
     )
     presets = _presets(data["presets"], workflows, version=version)
     _check_loop_version(presets, version)
+    if version >= 3:
+        _check_active_initial(presets, workflows, statuses)
     policy = _policy(data["policy"])
     actions = parse_actions(data.get("actions", {}), statuses, presets, workflows)
 
@@ -772,6 +776,24 @@ def _check_loop_version(presets: dict[str, Preset], version: int) -> None:
         _refuse(
             "loop presets need pack version 3: " + ", ".join(loops)
         )
+
+
+def _check_active_initial(
+    presets: dict[str, Preset],
+    workflows: dict[str, Workflow],
+    statuses: dict[str, str],
+) -> None:
+    """A version 3 executable leaf may not be born in an active state."""
+    for preset in presets.values():
+        if preset.primitive != "item" or preset.container is True:
+            continue
+        workflow = workflows[preset.workflow]
+        if statuses.get(workflow.initial) == "active":
+            _refuse(
+                f"preset {preset.name!r} starts in active status "
+                f"{workflow.initial!r}; a version 3 executable leaf must start "
+                "outside an active state"
+            )
 
 
 def _preset(
