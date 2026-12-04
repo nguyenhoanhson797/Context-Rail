@@ -656,7 +656,6 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
       {approval ? (
         <LoopApproval
           lane={approval}
-          read={read}
           mutate={mutate}
           onClose={() => setApproval(null)}
           onRecorded={() => void load()}

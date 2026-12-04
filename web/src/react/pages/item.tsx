@@ -497,7 +497,6 @@ export function ItemSheet({
       {stepApproval && loopLane && read ? (
         <LoopApproval
           lane={loopLane}
-          read={read}
           mutate={mutate}
           onClose={() => setStepApproval(false)}
           onRecorded={() => { setLoopReload((value) => value + 1); void refresh?.(); }}

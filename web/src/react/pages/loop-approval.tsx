@@ -1,79 +1,49 @@
 /* The one place a human records consent from the map: the loop lane's human
    step opens this confirm dialog, the human types their exact words, and the
    gateway writes the consent. Nothing is pre-filled or auto-generated. */
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { X } from '../icons';
-import { object, rows, text, type Data } from '../contracts';
 import { useModalFocus, useOverlayEscape } from '../overlays';
 import { stepText, type LoopLane } from './loop-model';
 
 interface ResultFile {
   id: string;
   title: string;
-  digest: string;
 }
 
 export interface LoopApprovalProps {
   lane: LoopLane;
-  read: (tool: string, args?: Record<string, string>) => Promise<Data>;
-  mutate: (tool: string, args: Record<string, unknown>) => Promise<Data>;
+  mutate: (tool: string, args: Record<string, unknown>) => Promise<unknown>;
   onClose: () => void;
   onRecorded: () => void;
 }
 
-export function LoopApproval({ lane, read, mutate, onClose, onRecorded }: LoopApprovalProps) {
+function currentResults(lane: LoopLane): ResultFile[] {
+  const found: ResultFile[] = [];
+  for (const step of lane.stepsDetail) {
+    for (const file of step.files) {
+      if (file.preset !== 'result' || file.state !== 'current' || !file.slug) continue;
+      if (found.some((entry) => entry.id === file.slug)) continue;
+      found.push({ id: file.slug, title: file.title });
+    }
+  }
+  return found;
+}
+
+export function LoopApproval({ lane, mutate, onClose, onRecorded }: LoopApprovalProps) {
   const ref = useRef<HTMLDivElement>(null);
   useOverlayEscape(30, onClose);
   useModalFocus(ref, '[data-first]');
   const step = lane.step;
   const afterWork = step?.afterWork === true;
-  const [etag, setEtag] = useState('');
-  const [results, setResults] = useState<ResultFile[]>([]);
+  const results = afterWork ? currentResults(lane) : [];
   const [signer, setSigner] = useState('human');
   const [words, setWords] = useState('');
-  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    let live = true;
-    const load = async () => {
-      setLoading(true);
-      setLoadError('');
-      try {
-        const shown = await read('show', { slug: lane.slug });
-        const loopEtag = text(object(object(shown).doc).etag);
-        if (!loopEtag) throw new Error('the loop read did not return its etag');
-        const found: ResultFile[] = [];
-        if (afterWork) {
-          for (const task of lane.tasks) {
-            const scoped = await read('map', { item: task.slug });
-            for (const row of rows(object(scoped).attachments)) {
-              if (text(row.preset) !== 'result') continue;
-              const id = text(row.slug);
-              if (!id || found.some((entry) => entry.id === id)) continue;
-              const detail = await read('show', { slug: id });
-              const doc = object(object(detail).doc);
-              found.push({ id, title: text(row.title, id), digest: text(doc.digest) });
-            }
-          }
-        }
-        if (!live) return;
-        setEtag(loopEtag);
-        setResults(found);
-      } catch (failure) {
-        if (live) setLoadError(failure instanceof Error ? failure.message : String(failure));
-      } finally {
-        if (live) setLoading(false);
-      }
-    };
-    void load();
-    return () => { live = false; };
-  }, [afterWork, lane, read]);
-
   const missingResults = afterWork && !results.length;
-  const ready = !!etag && !!words.trim() && !!signer.trim() && !loading && !busy && !missingResults;
+  const ready = !!lane.etag && !!words.trim() && !!signer.trim() && !busy && !missingResults;
 
   async function record() {
     if (!ready || !step) return;
@@ -84,7 +54,7 @@ export function LoopApproval({ lane, read, mutate, onClose, onRecorded }: LoopAp
         item: lane.slug,
         on_behalf_of: signer.trim(),
         text: words.trim(),
-        expect: etag,
+        expect: lane.etag,
         step: step.name || step.kind,
         ...(afterWork ? { result: results.map((entry) => entry.id) } : {}),
       });
@@ -112,9 +82,6 @@ export function LoopApproval({ lane, read, mutate, onClose, onRecorded }: LoopAp
               {step && !step.met && step.missing[0] ? <em>{step.missing[0]}</em> : null}
             </div>
 
-            {loading ? <p className="faint">Reading the loop and its current result...</p> : null}
-            {loadError ? <p role="alert" className="rm-approve-error">{loadError}</p> : null}
-
             {afterWork ? (
               <div className="rm-approve-results">
                 <span className="rm-approve-label">Current result</span>
@@ -122,7 +89,6 @@ export function LoopApproval({ lane, read, mutate, onClose, onRecorded }: LoopAp
                   <div className="rm-approve-result" key={entry.id}>
                     <b>{entry.title}</b>
                     <code>{entry.id}</code>
-                    <span>{entry.digest ? `body ${entry.digest.slice(0, 16)}...` : 'digest unavailable'}</span>
                   </div>
                 )) : <p className="rm-approve-error">No current completed result to approve. Record the work result first.</p>}
               </div>
