@@ -588,12 +588,14 @@ function Canvas({
       >
         <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} />
         <Controls showInteractive={false} />
-        <MiniMap
-          pannable
-          zoomable
-          nodeClassName={(node) => `rc-mini ${String(node.className ?? '')}`}
-          nodeBorderRadius={6}
-        />
+        {expandedLoop ? null : (
+          <MiniMap
+            pannable
+            zoomable
+            nodeClassName={(node) => `rc-mini ${String(node.className ?? '')}`}
+            nodeBorderRadius={6}
+          />
+        )}
         <Panel position="top-left" className="rc-tools">
           {expandedLoop ? (
             <button type="button" className="rf-chip on" onClick={() => selectLoop(expandedLoop)}>
