@@ -506,7 +506,7 @@ def bot_open(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
         value["note"] = (
             "write the marker as .rail-workspace.json in the workspace root and "
             "put the token in RAIL_SESSION for the process that should act as "
-            "the bot; never paste the token into a conversation"
+            "the bot; never paste it into a conversation"
         )
     return value
 
