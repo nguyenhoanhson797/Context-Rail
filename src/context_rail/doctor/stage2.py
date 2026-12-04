@@ -19,7 +19,7 @@ from context_rail.model.errors import ModelError
 from context_rail.model.manifest import Manifest
 from context_rail.model.pack import Pack, load_pack, pack_policy_digest
 from context_rail.store import query
-from context_rail.store.approval import protected_snapshot
+from context_rail.store.approval import approval_state
 from context_rail.store.index import Index
 from context_rail.store.location import worktree_git_dir
 from context_rail.store.sync import intent_path
@@ -228,10 +228,10 @@ def _pack_policy(
     changed = query.pack_change_for(ix, target)
     if changed is not None:
         try:
-            current = protected_snapshot(context, pack_name=pack.name)
+            state = approval_state(context, target)
         except ModelError:
             return []
-        if changed["data"].get("candidate_snapshot") == current:
+        if state["state"] == "approved":
             return []
         return [
             _issue(

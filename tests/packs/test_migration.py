@@ -83,6 +83,17 @@ def test_an_explicit_map_carries_both_status_and_workflow(tmp_path: Path) -> Non
     # A pack switch changes the protected set, so the human approves the new picture.
     approved = approve_picture(store)
     assert approved["ok"], approved
+    pack_approved = invoke(
+        "approve",
+        {
+            "target": "pack:single",
+            "confirm": "APPROVE pack:single",
+            "confirmer": "validator",
+        },
+        store=store,
+        actor="human",
+    )
+    assert pack_approved["ok"], pack_approved
     report = invoke("doctor", {}, store=store, actor="human")
     assert report["ok"], report
     assert report["value"]["issues"] == []
