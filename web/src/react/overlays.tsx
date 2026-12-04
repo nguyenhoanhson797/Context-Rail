@@ -2,9 +2,9 @@
    The legacy layer (web/src/overlays/layer.js) and its CSS (web/src/styles/overlays.css)
    are the source of truth: these components reproduce its class names, structure, labels
    and keyboard behavior so the React front end renders the same overlay pixels. */
-import { createElement, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { createElement, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { Command as CommandNode, Info as InfoNode, Maximize2 as Maximize2Node, Minimize2 as Minimize2Node, SearchX as SearchXNode, Wrench as WrenchNode } from 'lucide';
-import { Lock, Terminal, X } from './icons';
+import { Lock, X } from './icons';
 
 type Node = readonly [string, Record<string, string | number>, (readonly [string, Record<string, string | number>])[]?];
 
@@ -187,7 +187,7 @@ export function CommandPalette({ query, onQueryChange, groups, onClose, onRun }:
           }
         }}>
         <div className="pal-in"><CommandIcon size={17} />
-          <input id="pal-in" value={query} onChange={event => onQueryChange(event.target.value)} placeholder="Read a tool, jump to a task, doc or page..." autoComplete="off" role="combobox" aria-expanded="true" aria-haspopup="listbox" aria-autocomplete="list" aria-controls="pal-list" aria-activedescendant={active >= 0 ? 'pi-' + active : undefined} aria-label="Command menu" />
+          <input id="pal-in" value={query} onChange={event => onQueryChange(event.target.value)} placeholder="Jump to a task, doc or page..." autoComplete="off" role="combobox" aria-expanded="true" aria-haspopup="listbox" aria-autocomplete="list" aria-controls="pal-list" aria-activedescendant={active >= 0 ? 'pi-' + active : undefined} aria-label="Command menu" />
         </div>
         <div className="pal-list" id="pal-list" ref={list} role="listbox" aria-label="Commands">
           {flat.length ? groups.map(group => (
@@ -197,7 +197,7 @@ export function CommandPalette({ query, onQueryChange, groups, onClose, onRun }:
               {group.more ? renderItem(group.more) : null}
             </div>
           )) : (
-            <div className="empty-state sm"><div className="glyph"><SearchXIcon size={18} /></div><h2 className="es-h">Nothing matches</h2><p>Try a tool name like task_add, a task id or a page.</p></div>
+            <div className="empty-state sm"><div className="glyph"><SearchXIcon size={18} /></div><h2 className="es-h">Nothing matches</h2><p>Try a task id, a document id or a page name.</p></div>
           )}
         </div>
         <div className="pal-f"><span><kbd>↑</kbd><kbd>↓</kbd>navigate</span><span><kbd>↵</kbd>select</span><span><kbd>Esc</kbd>close</span></div>
@@ -228,29 +228,6 @@ export function DocDrawer({ id, type, claim, full, onToggleFull, onClose, childr
       </div>
       <div className="drawer-b">{children}</div>
     </aside>
-  );
-}
-
-/* ---------- confirmation ---------- */
-export function ConfirmDialog({ title, body, ok = 'Run', busy, onRun, onClose }: { title: string; body: string; ok?: string; busy: boolean; onRun: () => void; onClose: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useOverlayEscape(40, onClose);
-  const onKeyDown = useModalFocus(ref, '');
-  return (
-    <>
-      <div className="scrim" style={{ zIndex: 80 }} onClick={onClose} />
-      <div className="modal-wrap" style={{ zIndex: 81 }} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
-        <div className="modal sm" ref={ref} role="alertdialog" aria-modal="true" aria-labelledby="mt-confirm" tabIndex={-1} data-focus-scope="confirm" onKeyDown={onKeyDown}>
-          <div className="modal-b" style={{ paddingTop: 18, gap: 10 }}>
-            <div className="row" style={{ gap: 12, alignItems: 'flex-start' }}>
-              <span className="ftype" style={{ '--c': 'var(--amber)', width: 34, height: 34 } as CSSProperties}><Terminal size={16} strokeWidth={1.8} /></span>
-              <div className="grow"><h2 id="mt-confirm" style={{ fontSize: 15, fontWeight: 600, margin: '4px 0 6px' }}>{title}</h2><p className="muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>{body}</p></div>
-            </div>
-          </div>
-          <div className="modal-f"><span className="sp" /><button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button><button type="button" className="btn btn-primary" disabled={busy} onClick={onRun}>{ok}</button></div>
-        </div>
-      </div>
-    </>
   );
 }
 

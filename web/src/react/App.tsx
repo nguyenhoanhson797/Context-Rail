@@ -59,12 +59,11 @@ const pages: Partial<Record<Route, import('react').ComponentType<PageProps>>> = 
 const labels: Record<Route, string> = { summary: 'Summary', overview: 'Overview', atlas: 'Atlas', outcomes: 'Outcomes', traceability: 'Traceability', impact: 'Impact', activity: 'Catch up', now: 'Now', board: 'Flow', roadmap: 'Plan', scope: 'Scope', catalog: 'Catalog', decisions: 'Records', rules: 'Rules', lens: 'Map', graph: 'Map', doctor: 'Health', pack: 'Rules', portfolio: 'Projects', settings: 'Settings', timeline: 'Plan', workflow: 'Rules', execution: 'Progress' };
 import { parseAddress, routeHash } from './router';
 import { crumbModel, trailOf, TRAIL_ROUTES } from './crumbs';
-import { ToolForm } from './ToolForm';
 
 import { DocumentNavigation } from './wikiLinks';
 import { G_NAV_KEYS, useRailKeyboard } from './keyboard';
 import { restorePreferences } from './preferences';
-import { CommandPalette, ConfirmDialog, DocDrawer, StatusGlyph, type PaletteGroup, type PaletteItem } from './overlays';
+import { CommandPalette, DocDrawer, StatusGlyph, type PaletteGroup, type PaletteItem } from './overlays';
 const address = () => parseAddress(location.hash);
 const routeIcons: Partial<Record<Route, typeof House>> = {summary:LayoutDashboard,now:House,board:SquareKanban,roadmap:RouteIcon,scope:Target,catalog:Folders,decisions:GitBranch,activity:History,doctor:Stethoscope,pack:FileText,settings:Settings,workflow:RouteIcon,execution:GitBranch,timeline:RouteIcon};
 /* The legacy palette order and its G-key labels (web/src/core/palette.js). */
@@ -72,12 +71,6 @@ const paletteRoutes: Route[] = ['board','roadmap','decisions','settings'];
 const navKeys = G_NAV_KEYS;
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 const MOD = isMac ? '⌘' : 'Ctrl';
-const CONFIRM_TEXT: Record<string, [string, string]> = {
-  done: ['Finish this task?', "Finishing runs the task's checks first: shell commands from the scope items, on this machine, for up to a few minutes. The task stays open if one fails."],
-  verify: ['Run the checks?', 'Verifying runs the scope checks that carry a cmd: line, on this machine.'],
-  scope_check_tick: ['Tick this check?', 'Ticking a cmd: check runs its command on this machine.'],
-};
-type ConfirmRequest = { title: string; body: string; ok: string; run: () => void };
 export default function App() {
   const [locationState, setLocationState] = useState(address);
   const [project, setProject] = useState(() => locationState.params.get('project') || '');
@@ -94,8 +87,6 @@ export default function App() {
   const [docFull, setDocFull] = useState(false);
   const [search, setSearch] = useState('');
   const [palette, setPalette] = useState(false);
-  const [activeTool, setActiveTool] = useState<Data|null>(null);
-  const [confirmation, setConfirmation] = useState<ConfirmRequest|null>(null);
   const [theme, setTheme] = useState<'light' | 'dark' | 'system'>(() => { try { const saved = localStorage.getItem('ctx-rail.react-theme'); if(saved === 'light' || saved === 'dark' || saved === 'system') return saved; const legacy=object(JSON.parse(localStorage.getItem('ctx-rail.ui') || 'null'));const selected=object(legacy.prefs).theme;return selected === 'light' || selected === 'dark' ? selected : 'system'; } catch { return 'system'; } });
   const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches);
   const dark = theme === 'dark' || (theme === 'system' && systemDark);
@@ -109,7 +100,6 @@ export default function App() {
   const refreshGuard = useRef(new RefreshGeneration());
   const registry = useQuery({ queryKey:['rail-global','projects'], queryFn:({signal}) => new RailClient('').request('/api/projects',{signal}), retry:false });
   const client = useMemo(() => new RailClient(projectValid(project) && project !== registry.data?.current ? project : ''), [project,registry.data?.current]);
-  const tools = useQuery({queryKey:['rail-global','tools'],queryFn:({signal})=>new RailClient('').request('/api/tools',{signal}),retry:false,enabled:palette});
   const known = !project || rows(registry.data?.projects).some(p => p.id === project && p.exists === true) || registry.data?.current === project;
   const invalid = !projectValid(project) || (registry.isSuccess && !known);
   /* The page gate reads the fast context document (/api/context): the snapshot
@@ -152,7 +142,7 @@ export default function App() {
   const docRequested=text(locationState.params.get('doc'));
   const understanding=useQuery({queryKey:readKey(project,'understanding'),queryFn:({signal})=>readPage('understanding',undefined,signal),enabled:((!!doc||!!docRequested&&docValid(docRequested))||trailRoute)&&!invalid&&!busy,retry:false,staleTime:Infinity});
   useEffect(() => {
-    const update = () => { const next=address(); setLocationState(next); setProject(next.params.get('project') || ''); setMnav(false); setDoc(''); setNotice(''); setActiveTool(null); setPalette(false); setConfirmation(null); };
+    const update = () => { const next=address(); setLocationState(next); setProject(next.params.get('project') || ''); setMnav(false); setDoc(''); setNotice(''); setPalette(false); };
     window.addEventListener('hashchange',update); return () => window.removeEventListener('hashchange',update);
   }, []);
   useEffect(() => { restorePreferences(); },[]);
@@ -161,7 +151,7 @@ export default function App() {
   useEffect(() => { try { localStorage.setItem('ctx-rail.react-sidebar',collapsed?'collapsed':'expanded'); } catch { /* preferences only */ } },[collapsed]);
   useEffect(() => { if(typeof matchMedia!=='function') return; const media=matchMedia('(max-width: 900px)');const change=()=>{setNarrow(media.matches);if(!media.matches) setMnav(false);};change();media.addEventListener?.('change',change);return()=>media.removeEventListener?.('change',change); },[]);
   useEffect(() => { main.current?.focus({preventScroll:true}); },[locationState.route]);
-  useEffect(() => { setActiveTool(null); setPalette(false); setSearch(''); setConfirmation(null); setDocFull(false); },[project]);
+  useEffect(() => { setPalette(false); setSearch(''); setDocFull(false); },[project]);
   /* A project switch supersedes whatever refresh is still in flight: the
      answer it is waiting for belongs to a project the reader has left. */
   useEffect(() => { refreshGuard.current.begin(); },[project]);
@@ -186,7 +176,7 @@ export default function App() {
   const toggleTheme=useCallback(()=>setTheme(dark?'light':'dark'),[dark]);
   /* The `[` key and the palette item act on whichever sidebar this width shows: the drawer on a phone, the icon rail on a desktop. */
   const toggleSidebar=useCallback(()=>{ if(typeof matchMedia==='function'&&matchMedia('(max-width: 900px)').matches) setMnav(v=>!v); else setCollapsed(v=>!v); },[]);
-  const dialogOpen=palette||!!doc||!!activeTool||!!confirmation;
+  const dialogOpen=palette||!!doc;
   useRailKeyboard({navigate,togglePalette,toggleTheme,toggleSidebar,dialogOpen,paletteOpen:palette,sidebarOpen:mnav});
   const mutate = useCallback(async(tool:string,args:Record<string,unknown>,confirm=false):Promise<Data> => {
     if(writeLock.current) throw new Error('Another change is still running');
@@ -219,13 +209,6 @@ export default function App() {
     }
     return result!;
   },[busy,project,client,queryClient]);
-  const requestConfirm = useCallback((tool:string,args:Record<string,unknown>,then?:(problem?:string)=>void) => {
-    const [title,body]=CONFIRM_TEXT[tool]||[`Run ${tool}?`,'This tool runs commands on this machine.'];
-    setConfirmation({ title, body, ok:'Run', run: () => {
-      setConfirmation(null);
-      void mutate(tool,args,true).then(()=>then?.(),problem=>then?.(problem instanceof Error?problem.message:String(problem)));
-    }});
-  },[mutate]);
   /* The one refresh (web/src/react/refresh.ts): the shell's Reload, the
      offline bar's Try again and every screen's own Reload go through it, so
      a reload always leaves the whole view - the snapshot's task list, cursor,
@@ -238,7 +221,6 @@ export default function App() {
      Back/Forward all show the same trail - and a parent the store does not
      state is never named. */
   const trail=useMemo(()=>trailOf(route,locationState.params,crumbModel(understanding.data,snapshot.data)),[route,locationState.params,understanding.data,snapshot.data]);
-  const confirmTools=Array.isArray(tools.data?.confirm)?tools.data.confirm.filter((v):v is string=>typeof v==='string'):[];
   const closeDoc=useCallback(() => { setDoc(''); const next=address();next.params.delete('doc');history.replaceState(null,'','#'+next.route+(next.params.size?'?'+next.params:''));setLocationState(next); },[]);
   const switchProject=(id:string)=>{if(busy) return;const q=new URLSearchParams(locationState.params); if(id)q.set('project',id);else q.delete('project');location.hash=route+(q.size?'?'+q:'');};
   const projectName=text(snapshot.data?.project.name,'Context Rail');
@@ -271,13 +253,11 @@ export default function App() {
   const slotRoutes = slots.map((slot) => slot.route);
   const navRoutes: Route[] = [...slotRoutes, 'now', 'lens', 'activity', 'doctor', 'settings'];
   const navItem=(r:Route,title?:string)=>{const Icon=routeIcons[r]??FileText;const label=title??screenTitleForRoute(snapshot.data,r,labels[r]);const selectedDoc=locationState.params.get('doc');const params:Record<string,string>=selectedDoc?{doc:selectedDoc}:{};return <button type="button" key={r} className={`sitem rail-nav-link ${route===r?'on':''}`} aria-current={route===r?'page':undefined} onClick={()=>navigate(r,params)}><Icon className="i" strokeWidth={1.8} size={16}/><span className="trunc">{label}</span></button>;};
-  /* ---------- command palette items (Navigate, Read a tool, Docs) ---------- */
+  /* ---------- command palette items (Navigate, Docs) ---------- */
   /* A group that shows only its first matches says so and offers the rest: a
      truncated list must never hide work without a way to reach it. */
   const NAV_LIMIT = 8;
   const NAV_LIMIT_QUERY = 6;
-  const TOOL_LIMIT = 8;
-  const TOOL_LIMIT_QUERY = 14;
   const DOC_LIMIT = 40;
   const query=search.trim().toLowerCase();
   const match=(...parts:unknown[])=>!query||parts.some(part=>String(part??'').toLowerCase().includes(query));
@@ -302,11 +282,6 @@ export default function App() {
     const navAll=[...pages,...extras];
     const nav=isExpanded('Navigate')?navAll:navAll.slice(0,query?NAV_LIMIT_QUERY:NAV_LIMIT);
     if(nav.length) list.push({name:'Navigate',items:nav,more:pagination('Navigate',nav.length,navAll.length,'pages')});
-    /* The human UI only runs reads. Work-state writes belong to agents
-       through the gateway; a palette entry must never be a second write path. */
-    const toolAll=rows(tools.data?.tools).filter(t=>!t.writes&&!t.writes_when).filter(t=>match(t.name,t.cli_name,t.help)).map((t):PaletteItem => ({ key:'tool-'+text(t.name), name:text(t.name), sub:text(t.help), icon:<Search size={15}/>, run:()=>setActiveTool(t) }));
-    const toolItems=isExpanded('Read a tool')?toolAll:toolAll.slice(0,query?TOOL_LIMIT_QUERY:TOOL_LIMIT);
-    if(toolItems.length) list.push({name:'Read a tool',items:toolItems,more:pagination('Read a tool',toolItems.length,toolAll.length,'reads')});
     if(query) {
       const statuses=snapshot.data?.statuses?.length?snapshot.data.statuses:['todo','in-progress','blocked','done'];
       /* Search every work item the snapshot carries, labeled by its pack
@@ -412,8 +387,6 @@ export default function App() {
     {routeErrors.length>0&&<div className="offline-bar" role="alert"><TriangleAlert size={15}/><span><b>{crumbTitle(route)+" could not load."}</b> {routeErrors.join(" ")}{readTimes[project+"|"+route]&&(" Last good read "+new Date(readTimes[project+"|"+route]).toLocaleTimeString()+".")}</span><span className="sp"/><button type="button" className="btn btn-sm btn-secondary" onClick={()=>void refresh()}>Try again</button></div>}
     <main id="main" ref={main} tabIndex={-1} className="content">{notice&&<div role="alert" className="offline-bar rail-error">{notice}</div>}<div className={route==='settings'?'rail-settings-wrap rail-main':'rail-main rail-screen'}>{invalid?<ErrorState error="This project is invalid or not registered. No project data was requested."/>:registry.isError?<ErrorState error={registry.error.message} retry={()=>void registry.refetch()}/>:snapshot.isError?<ErrorState error={snapshot.error.message} retry={()=>void snapshot.refetch()}/>:!snapshot.data?<Loading/>:Page?<Page snapshot={snapshot.data} project={project} params={locationState.params} navigate={navigate} openDoc={openDoc} read={readPage} mutate={mutate} busy={busy} refresh={()=>refresh()} request={(path,init)=>client.request(path,init)} theme={theme} setTheme={setTheme} health={health.data} healthError={health.isError ? health.error.message : undefined}/>:<><PageHeading title="Page not found" description="This address does not name a screen in Context Rail." action={<Button onClick={()=>navigate('board')}>Go to Flow</Button>}/></>}</div></main></div>
     {doc&&snapshot.data&&<DocDrawer id={doc} type="" claim="" full={docFull} onToggleFull={()=>setDocFull(value=>!value)} onClose={closeDoc}><ItemSheet id={doc} snapshot={snapshot.data} document={docData} openDoc={openDoc} mutate={mutate} busy={busy} loading={documentQuery.isPending} error={documentQuery.isError?documentQuery.error.message:''} retry={documentQuery.isError&&isNetworkError(documentQuery.error)?()=>void documentQuery.refetch():undefined} read={readPage} refresh={()=>refresh()} /></DocDrawer>}
-    {activeTool&&<ToolForm tool={activeTool} confirmTools={confirmTools} busy={busy} hidden={!!confirmation} onClose={()=>setActiveTool(null)} mutate={mutate} onConfirm={requestConfirm}/>}
-    {confirmation&&<ConfirmDialog title={confirmation.title} body={confirmation.body} ok={confirmation.ok} busy={busy} onRun={confirmation.run} onClose={()=>setConfirmation(null)}/>}
     {overlay==='progress'&&snapshot.data?<ProgressSheet snapshot={snapshot.data} onClose={closeOverlay}/>:null}
     {overlay==='health'?<HealthSheet health={health.data} onClose={closeOverlay}/>:null}
     {overlay==='rules'&&snapshot.data?<RulesSheet snapshot={snapshot.data} onClose={closeOverlay}/>:null}

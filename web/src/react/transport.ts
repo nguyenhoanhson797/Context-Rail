@@ -106,34 +106,6 @@ export class RailClient {
     return this.request(`/api/tool/${encodeURIComponent(tool)}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Context-Rail-Token': token }, body: JSON.stringify({ args, confirm }) });
   }
 }
-/** The capability the server publishes per tool row; never a client permission. */
-export function capabilityOf(tool: Data): Data | null {
-  const value = tool.capability;
-  return value && typeof value === 'object' && !Array.isArray(value) ? object(value) : null;
-}
-/** Whether the person must confirm this exact call, by the server's own rule.
- *
- * Older servers publish no capability: the legacy confirm list is the fallback.
- * The confirmation modal is presentational; the POST is still refused without
- * ``confirm: true``, so a stale bundle cannot approve its own action. */
-export function toolNeedsConfirm(tool: Data, args: Record<string, unknown>, confirmTools: string[]): boolean {
-  const capability = capabilityOf(tool);
-  if (!capability) return confirmTools.includes(text(tool.name));
-  if (capability.confirmable !== true) return false;
-  const name = text(tool.name);
-  const action = typeof args.action === 'string' ? args.action.trim().toLowerCase() : '';
-  if (name === 'adapter') return action === 'install' || action === 'remove';
-  if (name === 'correction_apply') return action === 'adopt';
-  if (name === 'sync') return args.dry_run !== true;
-  if (name === 'done') return args.skip_verify !== true;
-  return capability.confirm === true; // verify, candidate, and a cmd: scope tick
-}
-/** Hint-only: whether any call of this tool may need confirmation. */
-export function mayNeedConfirm(tool: Data, confirmTools: string[]): boolean {
-  const capability = capabilityOf(tool);
-  return capability ? capability.confirmable === true : confirmTools.includes(text(tool.name));
-}
-
 export function refusal(tool: string, result: Data): string | null {
   if (result.status !== 'ok') return text(result.error, text(result.note, 'The server refused this change'));
   if (tool === 'start' && !result.started && (result.start_error || (!result.task && result.note))) return text(result.start_error, text(result.note, 'The task was not started'));
