@@ -90,6 +90,31 @@ def test_a_marker_resolves_the_store_bot_and_task_from_a_subdirectory(
     ]
 
 
+def test_two_bots_in_two_workspaces_resolve_their_own_identity(
+    role_store: SimpleNamespace,
+) -> None:
+    store = role_store.store
+    pairs = (("impl-a", role_store.o1), ("impl-b", role_store.o2))
+    for bot, item in pairs:
+        grant(store, bot, "implementer", item, "external")
+        with as_human():
+            assigned = invoke("task assign", {"item": item, "bot": bot}, store=store)
+        assert is_ok(assigned), assigned
+
+    workspaces = {}
+    for bot, item in pairs:
+        workspace = store.parent / "orca" / bot
+        opened = open_bot(store, bot, task=item, pointer=workspace)
+        write_marker(workspace, opened["marker"])
+        workspaces[bot] = (workspace, item)
+
+    for bot, (workspace, item) in workspaces.items():
+        who = run_cli(workspace, "bot", "whoami")
+        assert who.returncode == 0, who.stderr or who.stdout
+        value = json.loads(who.stdout)["value"]
+        assert (value["bot"], value["task"]) == (bot, item)
+
+
 def test_a_dead_marker_refuses_with_the_reopen_hint_and_names_the_bot(
     role_store: SimpleNamespace,
 ) -> None:
