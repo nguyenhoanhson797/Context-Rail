@@ -814,6 +814,25 @@ button.rf-chip:hover { background: var(--surface-2); color: var(--text); }
 .ri-relation b { min-width: 64px; color: var(--text-3); font-weight: 550; }
 .ri-link { color: var(--text-2); text-align: left; }
 .ri-link:hover { color: var(--accent); text-decoration: underline; }
+.ri-children { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.ri-child {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  text-align: left;
+  cursor: pointer;
+}
+.ri-child:hover { border-color: var(--accent-line); background: var(--surface); }
+.ri-child-main { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+.ri-child-title { overflow: hidden; color: var(--text); font-size: var(--fs-sm); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.ri-child-meta { color: var(--text-4); font-size: var(--fs-2xs); }
+.ri-child > svg { flex: none; color: var(--text-4); }
+.ri-child:hover > svg { color: var(--accent); }
 .ri-fields { display: grid; gap: 2px; }
 .ri-field { display: flex; justify-content: space-between; gap: 8px; font-size: var(--fs-2xs); color: var(--text-3); }
 .ri-field b { color: var(--text); font-weight: 500; text-align: right; }

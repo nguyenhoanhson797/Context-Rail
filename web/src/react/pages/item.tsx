@@ -2,7 +2,7 @@
    declared actions and the relations together. It opens beside the work and
    keeps the canvas's selection. */
 import { useEffect, useState, type FormEvent } from 'react';
-import { Check, Circle, CircleDashed, Lock } from '../icons';
+import { ArrowRight, Check, Circle, CircleDashed, Lock } from '../icons';
 import { object, rows, text, type Data, type PageProps } from '../contracts';
 import { Button, Markdown, cn } from '../ui';
 import { DocumentContent } from '../DocumentContent';
@@ -182,10 +182,21 @@ export function ItemSheet({
   const childIds = all
     .filter((entry) => strings(object(entry.relations).part_of).includes(id))
     .map((entry) => text(entry.id));
+  const childItems = childIds
+    .map((child) => byId.get(child))
+    .filter((child): child is Data => !!child);
+  const isContainer = item?.container === true || childItems.length > 0;
   const childrenDone = childIds.every((child) => {
     const childDoc = all.find((entry) => text(entry.id) === child);
     return childDoc ? ['done', 'dropped'].includes(text(childDoc.category)) : false;
   });
+  const loopArtifacts = loopLane
+    ? loopLane.stepsDetail.flatMap((step) =>
+        step.files
+          .filter((file) => !!file.slug)
+          .map((file) => ({ file, step: step.index })),
+      )
+    : [];
 
   const gateHasRequirements = gateChecks.length > 0 || acceptance || review || human || children;
   const gateOpen = () => openChecks.length > 0 || acceptance || review || human || (children && !childrenDone);
@@ -283,8 +294,32 @@ export function ItemSheet({
             <span>{`${loopLane.stepsMet}/${loopLane.stepsTotal} met`}</span>
           </div>
           {loopLane.tasks.length ? (
-            <div className="ri-loop-task">
-              {`Task: ${loopLane.tasks.find((task) => task.slug === id)?.title ?? loopLane.tasks[0].title}`}
+            <div className="ri-loop-tasks">
+              {loopLane.tasks.map((task) => (
+                <button type="button" className="ri-loop-task" key={task.slug} onClick={() => openDoc(task.slug)}>
+                  <span className="trunc">{task.title}</span>
+                  <span className={cn('rm-status', `cat-${task.state === 'live' ? 'active' : task.state}`)}>
+                    {task.status || task.state}
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {loopArtifacts.length ? (
+            <div className="ri-loop-artifacts">
+              <span className="ri-loop-artifacts-label">Artifacts</span>
+              {loopArtifacts.map(({ file, step }) => (
+                <button
+                  type="button"
+                  className="ri-loop-artifact"
+                  key={`${step}:${file.slug}`}
+                  title={`Step ${step}: ${file.title}`}
+                  onClick={() => file.slug && openDoc(file.slug)}
+                >
+                  <span className="trunc">{file.title}</span>
+                  <span>{file.state}</span>
+                </button>
+              ))}
             </div>
           ) : null}
           {recordAt || text(doc.updated) ? (
@@ -298,6 +333,44 @@ export function ItemSheet({
               </Button>
             </div>
           ) : null}
+        </section>
+      ) : null}
+
+      {isContainer ? (
+        <section className="ri-section">
+          <div className="ri-section-head">
+            <h3>{`Children (${childItems.length})`}</h3>
+            <span className="rf-chip rf-chip-muted">{kindLabel}</span>
+          </div>
+          {childItems.length ? (
+            <ul className="ri-children">
+              {childItems.map((child) => {
+                const childId = text(child.id);
+                const childPreset = text(child.preset, text(child.type));
+                const childStatus = text(child.status);
+                const below = Number(child.children) || 0;
+                return (
+                  <li key={childId}>
+                    <button type="button" className="ri-child" onClick={() => openDoc(childId)}>
+                      <span className="ri-child-main">
+                        <span className="ri-child-title">{text(child.title, childId)}</span>
+                        <span className="ri-child-meta">
+                          {childPreset ? labelOf(snapshot, childPreset) : 'Item'}
+                          {below ? ` · ${below} below` : ''}
+                        </span>
+                      </span>
+                      {childStatus ? (
+                        <span className={cn('rm-status', `cat-${text(child.category)}`)}>{childStatus}</span>
+                      ) : null}
+                      <ArrowRight size={12} aria-hidden="true" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="ri-muted">{`No children yet under this ${kindLabel.toLowerCase()}.`}</p>
+          )}
         </section>
       ) : null}
 
