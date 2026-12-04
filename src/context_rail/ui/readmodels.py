@@ -48,7 +48,15 @@ def _map(context: Any) -> dict[str, Any]:
 def _loops(context: Any) -> dict[str, Any]:
     from context_rail.context import loops
 
-    return {"status": "ok", **loops.read_loops(context)}
+    payload = loops.read_loops(context)
+    finished = loops.finished_lanes(context)
+    lanes = [*payload["lanes"], *finished]
+    return {
+        "status": "ok",
+        **payload,
+        "lanes": lanes,
+        "total": len(lanes),
+    }
 
 
 def _next(context: Any) -> dict[str, Any]:

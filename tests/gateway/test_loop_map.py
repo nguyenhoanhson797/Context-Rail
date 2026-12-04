@@ -10,8 +10,11 @@ from helpers import (
     init_loop_role_store,
     init_loop_store,
     loop_begin,
+    loop_brief,
     loop_ok,
     loop_plan_note,
+    loop_repository,
+    loop_submit,
     open_test_session,
     refusal,
 )
@@ -47,6 +50,33 @@ def test_the_map_marks_each_task_with_its_live_loop(tmp_path: Path) -> None:
     assert f"loop {loop} · step 2/3 · unassigned" in mapped["text"]
     assert f"{lane['steps_met']}/{lane['steps_total']} steps met" in mapped["text"]
     assert "## Loops" in mapped["text"]
+
+
+def test_a_done_loop_stays_on_its_task(tmp_path: Path) -> None:
+    store = init_loop_store(tmp_path)
+    loop, task = loop_begin(store, "work-only")
+    loop_ok(store, "task start", {"item": task}, actor="cto")
+    loop_brief(store, task)
+    _root, commit = loop_repository(store)
+    loop_submit(store, task, tmp_path, commit)
+    loop_ok(store, "loop advance", {"loop": loop}, actor="cto")
+    loop_ok(store, "loop done", {"loop": loop}, actor="cto")
+
+    mapped = loop_ok(store, "read map", {}, actor="cto")
+
+    node = next(item for item in mapped["nodes"] if item["slug"] == task)
+    assert node["loops"] == []
+    assert node["loops_done"] == [loop]
+    assert loop not in [lane["slug"] for lane in mapped["loops"]]
+    lane = next(item for item in mapped["done_loops"] if item["slug"] == loop)
+    assert lane["state"] == "done"
+    assert lane["complete"] is True
+
+    from context_rail.ui.api import read_document
+
+    with as_human():
+        ui = read_document(store, "loops")
+    assert loop in [item["slug"] for item in ui["lanes"]]
 
 
 def test_read_loops_returns_one_bounded_lane(tmp_path: Path) -> None:

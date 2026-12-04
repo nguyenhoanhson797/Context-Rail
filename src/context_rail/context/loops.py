@@ -39,6 +39,9 @@ __all__ = [
     "check_task_start",
     "completion_problems",
     "current_step",
+    "finished_lanes",
+    "finished_loops",
+    "finished_map_loops",
     "loop_row",
     "members",
     "read_loops",
@@ -526,6 +529,23 @@ def visible_loops(ctx: Context) -> list[LoopRow]:
     return [row for row in live_loops(ctx) if _loop_visible(ctx, row)]
 
 
+def finished_loops(ctx: Context) -> list[LoopRow]:
+    """The finished loops the caller may read, newest first."""
+    names = ctx.index.conn.execute(
+        "SELECT slug FROM docs WHERE primitive = 'loop' "
+        "AND category IN (?, ?) AND broken = 0 "
+        "ORDER BY updated DESC, slug",
+        FINISHED_CATEGORIES,
+    ).fetchall()
+    rows = [loop_row(ctx, name) for (name,) in names]
+    return [row for row in rows if _loop_visible(ctx, row)]
+
+
+def finished_lanes(ctx: Context) -> list[dict[str, Any]]:
+    """Every readable finished loop as a lane, newest first."""
+    return [lane(ctx, row) for row in finished_loops(ctx)]
+
+
 def lane(ctx: Context, row: LoopRow) -> dict[str, Any]:
     """One loop as a lane: recipe, current step, owner, tasks and rollup."""
     from context_rail.context import recipes
@@ -582,6 +602,10 @@ def lane(ctx: Context, row: LoopRow) -> dict[str, Any]:
             }
         elif row.step > len(recipe.steps):
             complete = True
+    if row.category == "done" and (
+        recipe is None or steps_met == len(recipe.steps)
+    ):
+        complete = True
     per_task = {
         task["slug"]: task
         for task in (step.get("tasks", []) if step is not None else [])
@@ -633,6 +657,50 @@ def map_loops(
         data = lane(ctx, row)
         lanes[row.slug] = data
         for task in data["tasks"]:
+            task_map.setdefault(task["slug"], []).append(row.slug)
+    return {slug: tuple(names) for slug, names in task_map.items()}, lanes
+
+
+def finished_map_loops(
+    ctx: Context,
+) -> tuple[dict[str, tuple[str, ...]], dict[str, dict[str, Any]]]:
+    """Every visible done loop lane summary, and which tasks it holds."""
+    from context_rail.context import recipes
+
+    titles = recipes.item_titles(ctx.index)
+    lanes: dict[str, dict[str, Any]] = {}
+    task_map: dict[str, list[str]] = {}
+    for row in finished_loops(ctx):
+        if row.category != "done":
+            continue
+        recipe = recipe_for(ctx, row.recipe)
+        total = 0 if recipe is None else len(recipe.steps)
+        tasks = [
+            {
+                "slug": person["slug"],
+                "title": titles.get(person["slug"], person["slug"]),
+                "status": person["status"],
+                "state": _state(person["category"]),
+                "blocked": person["category"] == "blocked",
+                "evidence": None,
+                "missing": [],
+            }
+            for person in members(ctx, row.slug)
+            if _readable(ctx, person)
+        ]
+        lanes[row.slug] = {
+            "slug": row.slug,
+            "title": row.title or row.slug,
+            "etag": row.etag,
+            "status": row.status,
+            "state": _state(row.category),
+            "recipe": row.recipe,
+            "steps_met": total if row.category == "done" else 0,
+            "steps_total": total,
+            "complete": row.category == "done",
+            "tasks": tasks,
+        }
+        for task in tasks:
             task_map.setdefault(task["slug"], []).append(row.slug)
     return {slug: tuple(names) for slug, names in task_map.items()}, lanes
 

@@ -36,10 +36,12 @@ interface CardData extends Record<string, unknown> {
   node: MapNode;
   markers: string[];
   loops: LoopLane[];
+  doneLoops: LoopLane[];
   children: number;
   open: boolean;
   hit: boolean;
   toggle: (slug: string) => void;
+  openDoc: (id: string) => void;
 }
 
 type CardNode = Node<CardData, 'rail'>;
@@ -60,11 +62,11 @@ export interface MapCanvasProps {
   changed: Set<string>;
   needs: Map<string, string[]>;
   loops: Map<string, LoopLane>;
+  doneLoops: Map<string, LoopLane>;
   selected: string;
   expandedLoop: string;
   theme: 'light' | 'dark' | 'system';
   canMove: boolean;
-  select: (slug: string) => void;
   selectLoop: (slug: string) => void;
   approve: (lane: LoopLane) => void;
   openDoc: (id: string) => void;
@@ -81,7 +83,7 @@ export default function MapCanvas(props: MapCanvasProps) {
 }
 
 const Card = memo(function Card({ data, selected }: NodeProps<CardNode>) {
-  const { node, markers, loops, children, open, hit, toggle } = data;
+  const { node, markers, loops, doneLoops, children, open, hit, toggle, openDoc } = data;
   const share = node.rollup?.total ? Math.round((node.rollup.complete / node.rollup.total) * 100) : 0;
   const waiting = loops.some(isWaiting);
   return (
@@ -117,6 +119,25 @@ const Card = memo(function Card({ data, selected }: NodeProps<CardNode>) {
               {lane.step ? <em>{lane.step.met ? 'met' : lane.step.kind === 'human' ? 'needs you' : 'open'}</em> : null}
               {lane.assignee ? <em>@{lane.assignee}</em> : null}
             </span>
+          ))}
+        </div>
+      ) : null}
+      {doneLoops.length ? (
+        <div className="rc-loops">
+          {doneLoops.map((lane) => (
+            <button
+              type="button"
+              className="rc-loop done nodrag nopan"
+              key={lane.slug}
+              title={`${lane.title} - loop ${lane.state}, ${lane.stepsMet}/${lane.stepsTotal} steps met. Open the loop.`}
+              onClick={(event: MouseEvent) => {
+                event.stopPropagation();
+                openDoc(lane.slug);
+              }}
+            >
+              <b>{`Loop ${lane.state}`}</b>
+              {lane.complete && lane.stepsTotal ? <em>{`${lane.stepsMet}/${lane.stepsTotal}`}</em> : null}
+            </button>
           ))}
         </div>
       ) : null}
@@ -219,11 +240,11 @@ function Canvas({
   changed,
   needs,
   loops,
+  doneLoops,
   selected,
   expandedLoop,
   theme,
   canMove,
-  select,
   selectLoop,
   approve,
   openDoc,
@@ -233,6 +254,7 @@ function Canvas({
   const flow = useReactFlow<CanvasNode, Edge>();
   const initialized = useNodesInitialized();
   const [links, setLinks] = useState(true);
+  const [moved, setMoved] = useState<Map<string, { x: number; y: number }>>(() => new Map());
   const fromCanvas = useRef(false);
   const fitted = useRef(false);
   const target = useRef('');
@@ -277,6 +299,14 @@ function Canvas({
     [roots, kids, keep, isOpen, loopAnchors],
   );
   const positions = placement.cards;
+  const displayPositions = useMemo(() => {
+    if (!moved.size) return positions;
+    const placed = new Map(positions);
+    for (const [id, position] of moved) {
+      if (placed.has(id)) placed.set(id, position);
+    }
+    return placed;
+  }, [positions, moved]);
 
   const loopPositions = useMemo(() => {
     const placed = new Map<string, { x: number; y: number }>();
@@ -286,7 +316,9 @@ function Canvas({
     let fallback = 0;
     for (const lane of lanes) {
       const id = `loop:${lane.slug}`;
-      if (lane.slug === expandedLoop) {
+      if (moved.has(id)) {
+        placed.set(id, moved.get(id)!);
+      } else if (lane.slug === expandedLoop) {
         const slot = placement.loops.get(id);
         placed.set(id, { x: slot?.x ?? 0, y: treeTop - FRAME_GAP });
       } else if (placement.loops.has(id)) {
@@ -297,10 +329,10 @@ function Canvas({
       }
     }
     return placed;
-  }, [lanes, expandedLoop, placement]);
+  }, [lanes, expandedLoop, placement, moved]);
 
   const laidOut = useMemo<CanvasNode[]>(() => {
-    const tree: CardNode[] = [...positions].map(([slug, position]) => {
+    const tree: CardNode[] = [...displayPositions].map(([slug, position]) => {
       const node = bySlug.get(slug)!;
       const children = (kids.get(slug) ?? []).filter((child) => keep(child.slug)).length;
       return {
@@ -316,10 +348,14 @@ function Canvas({
           loops: node.loops
             .map((name) => loops.get(name))
             .filter((lane): lane is LoopLane => !!lane),
+          doneLoops: node.loopsDone
+            .map((name) => doneLoops.get(name))
+            .filter((lane): lane is LoopLane => !!lane),
           children,
           open: children > 0 && isOpen(slug),
           hit: hits.has(slug),
           toggle,
+          openDoc,
         },
       };
     });
@@ -330,7 +366,7 @@ function Canvas({
         id,
         type: 'loop',
         position,
-        draggable: false,
+        draggable: canMove && !expanded,
         selectable: true,
         zIndex: expanded ? 10 : 2,
         className: cn('rc-loop-node', expanded && 'expanded'),
@@ -347,7 +383,7 @@ function Canvas({
       };
     });
     return [...loopNodes, ...tree];
-  }, [positions, loopPositions, bySlug, kids, keep, isOpen, selected, expandedLoop, canMove, changed, hits, loops, lanes, toggle, selectLoop, approve, openDoc]);
+  }, [displayPositions, loopPositions, bySlug, kids, keep, isOpen, selected, expandedLoop, canMove, changed, hits, loops, doneLoops, lanes, toggle, selectLoop, approve, openDoc]);
 
   const [shown, setShown, onNodesChange] = useNodesState<CanvasNode>(laidOut);
   useEffect(() => setShown(laidOut), [laidOut, setShown]);
@@ -482,17 +518,41 @@ function Canvas({
     [setShown],
   );
 
-  /* One fit when the cards are measured. React Flow's own fitView prop re-runs
-     when a selected card re-initializes and can zoom the map out under the
-     person's click; the explicit Fit all button stays for later. */
+  const centerOn = useCallback(
+    (id: string, zoom = 1, duration = 0): boolean => {
+      const node = flow.getNode(id) as CanvasNode | undefined;
+      if (!node) return false;
+      const width = node.measured?.width ?? (node.type === 'loop' ? LOOP_WIDTH : WIDTH);
+      const height = node.measured?.height ?? (node.type === 'loop' ? 160 : 88);
+      void flow.setCenter(node.position.x + width / 2, node.position.y + height / 2, { zoom, duration });
+      return true;
+    },
+    [flow],
+  );
+
+  /* The first view opens on the work in motion: the live loop if one exists,
+     then the next queue item, then the focus container. A project with none of
+     those falls back to the whole tree. */
+  const initialFocus = useMemo(() => {
+    const waiting = lanes.find(isWaiting);
+    const lane = waiting ?? lanes[0];
+    if (lane) return `loop:${lane.slug}`;
+    const next = nodes.find((node) => node.markers.includes('next'));
+    if (next) return next.slug;
+    return nodes.find((node) => node.markers.includes('focus'))?.slug ?? '';
+  }, [lanes, nodes]);
+
   useEffect(() => {
-    if (fitted.current || selected || expandedLoop || !initialized || !positions.size) return;
+    if (fitted.current || selected || expandedLoop || !initialized) return;
+    if (!positions.size && !lanes.length) return;
     fitted.current = true;
     const frame = requestAnimationFrame(() => {
-      void flow.fitView({ padding: 0.15, maxZoom: 1, duration: 0 });
+      if (!initialFocus || !centerOn(initialFocus, 1, 0)) {
+        void flow.fitView({ padding: 0.15, maxZoom: 1, duration: 0 });
+      }
     });
     return () => cancelAnimationFrame(frame);
-  }, [expandedLoop, flow, initialized, positions, selected]);
+  }, [centerOn, expandedLoop, flow, initialFocus, initialized, lanes.length, positions, selected]);
 
   /* Selecting a loop fits its measured frame; collapsing fits everything. */
   const previousLoop = useRef(expandedLoop);
@@ -535,9 +595,9 @@ function Canvas({
       fromCanvas.current = false;
       return;
     }
-    const at = selected ? positions.get(selected) : undefined;
+    const at = selected ? displayPositions.get(selected) : undefined;
     if (at) void flow.setCenter(at.x + WIDTH / 2, at.y + 36, { zoom: Math.max(flow.getZoom(), 0.8), duration: 350 });
-  }, [selected, positions, flow]);
+  }, [selected, displayPositions, flow]);
 
   const focus = nodes.find((node) => node.markers.includes('focus'));
 
@@ -558,32 +618,36 @@ function Canvas({
         selectNodesOnDrag={false}
         attributionPosition="top-right"
         onNodeClick={(_, node) => {
+          fromCanvas.current = true;
           if (node.type === 'loop') {
-            const slug = node.id.slice('loop:'.length);
-            if (slug !== expandedLoop) selectLoop(slug);
+            openDoc(node.id.slice('loop:'.length));
             return;
           }
-          fromCanvas.current = true;
-          select(node.id);
+          openDoc(node.id);
         }}
         onNodeDoubleClick={(_, node) => {
           if (node.type === 'loop') return;
           if ((kids.get(node.id) ?? []).length) toggle(node.id);
-        }}
-        onPaneClick={() => {
-          if (selected) select(selected);
         }}
         onNodeDrag={(_, node) => {
           if (node.type === 'loop') return;
           mark(dropTarget(node as CardNode));
         }}
         onNodeDragStop={(_, node) => {
-          if (node.type === 'loop') return;
+          const position = { x: node.position.x, y: node.position.y };
+          if (node.type === 'loop') {
+            setMoved((current) => new Map(current).set(node.id, position));
+            return;
+          }
           const card = node as CardNode;
           const dst = dropTarget(card);
           mark('');
-          setShown(laidOut);
-          if (dst) propose(card.id, dst);
+          if (dst) {
+            setShown(laidOut);
+            propose(card.id, dst);
+            return;
+          }
+          setMoved((current) => new Map(current).set(card.id, position));
         }}
       >
         <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} />
@@ -605,6 +669,11 @@ function Canvas({
           <button type="button" className="rf-chip" onClick={() => void flow.fitView({ padding: 0.15, duration: 350 })}>
             Fit all
           </button>
+          {moved.size ? (
+            <button type="button" className="rf-chip" onClick={() => setMoved(new Map())}>
+              Reset layout
+            </button>
+          ) : null}
           {focus && positions.has(focus.slug) ? (
             <button
               type="button"
@@ -617,7 +686,7 @@ function Canvas({
           <button type="button" className={cn('rf-chip', links && 'on')} aria-pressed={links} onClick={() => setLinks((value) => !value)}>
             <GitBranch size={13} aria-hidden="true" /> Dependencies
           </button>
-          {canMove ? <span className="rc-hint">Drag a card onto a new parent to move its branch.</span> : null}
+          {canMove ? <span className="rc-hint">Drag a node to place it; drop a card on another card to move its branch.</span> : null}
         </Panel>
       </ReactFlow>
     </div>

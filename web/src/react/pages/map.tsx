@@ -5,13 +5,13 @@
    the progress rule stay the pack's, through the compiled model. The canvas
    and the outline are two drawings of the same read. */
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowRight, ChevronDown, GitBranch, History, Layers, ListChecks, MapIcon, RotateCcw, Search, Target, TriangleAlert, X } from '../icons';
+import { ChevronDown, History, Layers, ListChecks, MapIcon, RotateCcw, Search, Target, TriangleAlert, X } from '../icons';
 import { object, rows, text, type Data, type PageProps } from '../contracts';
 import { cn } from '../ui';
 import { CATEGORY_LABEL } from '../capabilities';
 import { hierarchyLevels, progressOf, titleCase, unitLabel } from './operating';
 import { LoopApproval } from './loop-approval';
-import { isWaiting, parseLanes, stepName, stepText, StepRail, type LoopLane } from './loop-model';
+import { isWaiting, parseLanes, stepName, type LoopLane } from './loop-model';
 
 export { isWaiting, stepName, stepText } from './loop-model';
 
@@ -32,6 +32,7 @@ export interface MapNode {
   markers: string[];
   attachments: number;
   loops: string[];
+  loopsDone: string[];
   updated: string;
   etag: string;
 }
@@ -43,8 +44,8 @@ interface MapRead {
   roots: string[];
   where: Data;
   needs: Map<string, string[]>;
-  neededBy: Map<string, string[]>;
   loops: Map<string, LoopLane>;
+  doneLoops: Map<string, LoopLane>;
 }
 
 export const MARKER_LABEL: Record<string, string> = {
@@ -84,21 +85,21 @@ function parseMap(value: unknown): MapRead {
       markers: Array.isArray(row.markers) ? row.markers.map((marker) => text(marker)) : [],
       attachments: Number(row.attachments) || 0,
       loops: Array.isArray(row.loops) ? row.loops.map((slug) => text(slug)).filter(Boolean) : [],
+      loopsDone: Array.isArray(row.loops_done) ? row.loops_done.map((slug) => text(slug)).filter(Boolean) : [],
       updated: text(row.updated),
       etag: text(row.etag),
     };
   });
   const loops = parseLanes(data.loops);
+  const doneLoops = parseLanes(data.done_loops);
   const needs = new Map<string, string[]>();
-  const neededBy = new Map<string, string[]>();
   for (const pair of Array.isArray(data.depends_on) ? data.depends_on : []) {
     if (!Array.isArray(pair) || pair.length !== 2) continue;
     const [src, dst] = [text(pair[0]), text(pair[1])];
     needs.set(src, [...(needs.get(src) ?? []), dst]);
-    neededBy.set(dst, [...(neededBy.get(dst) ?? []), src]);
   }
   const roots = Array.isArray(data.roots) ? data.roots.map((slug) => text(slug)) : [];
-  return { nodes, roots, where: object(data.where), needs, neededBy, loops };
+  return { nodes, roots, where: object(data.where), needs, loops, doneLoops };
 }
 
 function lastVisit(project: string): string {
@@ -145,7 +146,6 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
   const [reason, setReason] = useState('');
   const [moveError, setMoveError] = useState('');
   const [moving, setMoving] = useState(false);
-  const [moveTo, setMoveTo] = useState('');
   const [approval, setApproval] = useState<LoopLane | null>(null);
 
   const load = useCallback(async () => {
@@ -170,11 +170,13 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
   const progress = progressOf(snapshot);
   const levels = hierarchyLevels(snapshot);
   const query = params.get('q') ?? '';
-  const selected = params.get('item') ?? '';
+  const itemParam = params.get('item') ?? '';
+  const docParam = params.get('doc') ?? '';
   const expandedLoop = params.get('loop') ?? '';
   const needle = query.trim().toLowerCase();
 
   const bySlug = useMemo(() => new Map((data?.nodes ?? []).map((node) => [node.slug, node])), [data]);
+  const selected = docParam && bySlug.has(docParam) ? docParam : itemParam;
   const kids = useMemo(() => {
     const map = new Map<string, MapNode[]>();
     for (const node of data?.nodes ?? []) {
@@ -280,7 +282,6 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
   const pct = total ? Math.round((complete / total) * 100) : 0;
   const focusTrail = [...rows(where.path), ...(where.focus ? [object(where.focus)] : [])];
   const nextUp = rows(where.next);
-  const active = selected ? bySlug.get(selected) : undefined;
 
   /* Only a human gate is "needs you": a work step is the agent's, and a review
      is owed by the reviewer. A blocked loop is the other thing that waits. */
@@ -342,6 +343,21 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
                 {MARKER_LABEL[marker] ?? marker}
               </span>
             ))}
+            {node.loopsDone.map((name) => {
+              const lane = data?.doneLoops.get(name);
+              const steps = lane?.complete && lane.stepsTotal ? ` ${lane.stepsMet}/${lane.stepsTotal}` : '';
+              return (
+                <button
+                  type="button"
+                  className="rm-mark mark-loop"
+                  key={name}
+                  title={lane ? `${lane.title} - loop ${lane.state}. Open the loop.` : `Open loop ${name}`}
+                  onClick={() => openDoc(name)}
+                >
+                  {`Loop ${lane?.state ?? 'done'}${steps}`}
+                </button>
+              );
+            })}
           </span>
           {node.status ? <span className={cn('rm-status', `cat-${node.category}`)}>{node.status}</span> : <span />}
           {node.rollup ? (
@@ -530,7 +546,7 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
         />
       ) : null}
 
-      <div className={cn('rm-layout', active && 'with-panel', view === 'canvas' && 'on-canvas')}>
+      <div className={cn('rm-layout', view === 'canvas' && 'on-canvas')}>
         <main className="rm-body">
           {error ? (
             <div className="rf-emptystate">
@@ -554,6 +570,7 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
           ) : view === 'canvas' ? (
             <Suspense fallback={<div className="rf-emptystate"><b>Drawing the canvas...</b></div>}>
               <MapCanvas
+                key={project}
                 nodes={data.nodes}
                 roots={data.roots}
                 kids={kids}
@@ -563,11 +580,11 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
                 changed={changed}
                 needs={data.needs}
                 loops={data.loops}
+                doneLoops={data.doneLoops}
                 selected={selected}
                 expandedLoop={expandedLoop}
                 theme={theme}
                 canMove={!busy && !moving}
-                select={select}
                 selectLoop={toggleLoop}
                 approve={setApproval}
                 openDoc={openDoc}
@@ -579,79 +596,6 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
             <ul className="rm-tree">{roots.map(renderNode)}</ul>
           )}
         </main>
-        {active ? (
-          <aside className="rm-panel" aria-label={`Selected: ${active.title}`}>
-            <div className="rm-panel-head">
-              <nav className="rm-trail" aria-label="Breadcrumb">
-                {trail(active.slug).map((step) => (
-                  <button type="button" key={step.slug} className="rm-crumb" onClick={() => select(step.slug)}>{step.title}</button>
-                ))}
-              </nav>
-              <button type="button" className="rm-clear" aria-label="Close the panel" onClick={() => setParam('item', '')}>
-                <X size={12} aria-hidden="true" />
-              </button>
-            </div>
-            <h2>{active.title}</h2>
-            <p className="rm-panel-meta">
-              <span className="rm-preset">{active.label}</span>
-              {active.status ? <span className={cn('rm-status', `cat-${active.category}`)}>{active.status}</span> : null}
-              {active.rollup ? <span className="rm-tally"><b>{active.rollup.complete}</b>/{active.rollup.total} done</span> : null}
-            </p>
-            {active.markers.length || changed.has(active.slug) ? (
-              <p className="rm-marks">
-                {[...active.markers, ...(changed.has(active.slug) ? ['changed'] : [])].map((marker) => (
-                  <span className={cn('rm-mark', `mark-${marker}`)} key={marker}>{MARKER_LABEL[marker] ?? marker}</span>
-                ))}
-              </p>
-            ) : null}
-            <PanelList title="Children" slugs={(kids.get(active.slug) ?? []).map((node) => node.slug)} nodes={bySlug} select={select} />
-            <PanelList title="Also under" slugs={active.also} nodes={bySlug} select={select} />
-            <PanelList title="Needs" slugs={data?.needs.get(active.slug) ?? []} nodes={bySlug} select={select} />
-            <PanelList title="Needed by" slugs={data?.neededBy.get(active.slug) ?? []} nodes={bySlug} select={select} />
-            <PanelLoops lanes={active.loops.map((name) => data?.loops.get(name)).filter((lane): lane is LoopLane => !!lane)} onApprove={setApproval} />
-            <section className="rm-panel-list">
-              <h3>{`Artifacts (${active.attachments})`}</h3>
-              <p className="rm-panel-note">
-                {active.attachments
-                  ? `${active.attachments} attached note(s), check(s) and record(s); open the document to read them.`
-                  : 'No attached notes, checks or records yet.'}
-              </p>
-              {active.updated ? <p className="rm-panel-note">{`Updated ${active.updated}`}</p> : null}
-            </section>
-            <div className="rm-panel-actions">
-              <button type="button" className="rf-chip" onClick={() => openDoc(active.slug)}>
-                Open document <ArrowRight size={11} aria-hidden="true" />
-              </button>
-            </div>
-            <section className="rm-panel-list">
-              <h3>Move this branch</h3>
-              <div className="rm-move">
-                <select
-                  value={moveTo}
-                  aria-label={`New parent for ${active.title}`}
-                  onChange={(event) => setMoveTo(event.target.value)}
-                >
-                  <option value="">Choose a new parent...</option>
-                  {parentChoices(active.slug).map((node) => (
-                    <option key={node.slug} value={node.slug}>{`${'  '.repeat(node.depth)}${node.title} (${node.label})`}</option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  className="rf-chip"
-                  disabled={!moveTo || busy || moving}
-                  onClick={() => propose(active.slug, moveTo)}
-                >
-                  <GitBranch size={12} aria-hidden="true" /> Move...
-                </button>
-              </div>
-            </section>
-            <p className="rm-panel-note">
-              Agents read this branch with <code>{`rail read map ${active.slug}`}</code> and move it with{' '}
-              <code>{`rail change link ${active.slug} part_of <parent> --replace --expect ${active.etag || '<etag>'}`}</code>.
-            </p>
-          </aside>
-        ) : null}
       </div>
       {approval ? (
         <LoopApproval
@@ -665,8 +609,7 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
   );
 
   function select(slug: string) {
-    setParam('item', slug === selected ? '' : slug);
-    setMoveTo('');
+    openDoc(slug);
   }
 
   function toggleLoop(slug: string) {
@@ -676,12 +619,6 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
   function changeView(next: View) {
     setView(next);
     rememberView(next);
-  }
-
-  function parentChoices(slug: string): MapNode[] {
-    const own = descendants(slug);
-    const current = bySlug.get(slug)?.parent;
-    return (data?.nodes ?? []).filter((node) => !own.has(node.slug) && node.slug !== current);
   }
 
   function propose(src: string, dst: string) {
@@ -708,7 +645,6 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
       });
       setProposal(null);
       setReason('');
-      setMoveTo('');
     } catch (failure) {
       setMoveError(failure instanceof Error ? failure.message : String(failure));
     } finally {
@@ -771,67 +707,5 @@ function MoveBar({
       <button type="button" className="rf-chip" disabled={moving} onClick={cancel}>Cancel</button>
       {error ? <p className="rm-movebar-error" role="alert">{error}</p> : null}
     </div>
-  );
-}
-
-function PanelList({
-  title,
-  slugs,
-  nodes,
-  select,
-}: {
-  title: string;
-  slugs: string[];
-  nodes: Map<string, MapNode>;
-  select: (slug: string) => void;
-}) {
-  const known = slugs.map((slug) => nodes.get(slug)).filter((node): node is MapNode => !!node);
-  if (!known.length) return null;
-  return (
-    <section className="rm-panel-list">
-      <h3>{`${title} (${known.length})`}</h3>
-      <ul>
-        {known.map((node) => (
-          <li key={node.slug}>
-            <button type="button" className="rm-crumb" onClick={() => select(node.slug)}>{node.title}</button>
-            <span className={cn('rm-status', `cat-${node.category}`)}>{node.status}</span>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-function PanelLoops({ lanes, onApprove }: { lanes: LoopLane[]; onApprove: (lane: LoopLane) => void }) {
-  if (!lanes.length) return null;
-  return (
-    <section className="rm-panel-list">
-      <h3>{`Loops (${lanes.length})`}</h3>
-      <ul className="rm-panel-loops">
-        {lanes.map((lane) => (
-          <li key={lane.slug}>
-            <div className={cn('rm-panel-loop', isWaiting(lane) && 'waiting')}>
-              <b className="trunc">{lane.title}</b>
-              <span className="rm-panel-loop-meta">
-                <StepRail step={lane.step} />
-                <span>{stepText(lane)}</span>
-                {lane.assignee ? <span>{`@${lane.assignee}`}</span> : null}
-              </span>
-              {lane.step && !lane.step.met ? (
-                <span className="rm-panel-loop-why">{lane.step.missing[0] ?? `${stepName(lane)} is not met`}</span>
-              ) : null}
-              {lane.tasks.length ? (
-                <span className="rm-panel-loop-tasks">{lane.tasks.map((task) => task.title).join(' · ')}</span>
-              ) : null}
-              {isWaiting(lane) ? (
-                <button type="button" className="rf-chip rm-panel-approve" onClick={() => onApprove(lane)}>
-                  Approve step
-                </button>
-              ) : null}
-            </div>
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }

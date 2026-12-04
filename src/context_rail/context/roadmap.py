@@ -69,6 +69,8 @@ class MapTree:
     labels: dict[str, str] = field(default_factory=dict)
     task_loops: dict[str, tuple[str, ...]] = field(default_factory=dict)
     loops: dict[str, dict[str, Any]] = field(default_factory=dict)
+    done_task_loops: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    done_loops: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def depth(self, slug: str) -> int:
         depth = 0
@@ -119,6 +121,7 @@ class MapTree:
             "markers": self.markers(slug),
             "attachments": self.attachments.get(slug, 0),
             "loops": list(self.task_loops.get(slug, ())),
+            "loops_done": list(self.done_task_loops.get(slug, ())),
             "updated": row.updated,
         }
 
@@ -231,6 +234,10 @@ def build_tree(
     task_loops = {
         slug: names for slug, names in task_loops.items() if slug in rows
     }
+    done_task_loops, done_loop_lanes = loop_context.finished_map_loops(ctx)
+    done_task_loops = {
+        slug: names for slug, names in done_task_loops.items() if slug in rows
+    }
 
     return MapTree(
         rows=rows,
@@ -255,6 +262,8 @@ def build_tree(
         labels={name: operating.label(model, name) for name in ctx.pack.presets},
         task_loops=task_loops,
         loops=loop_lanes,
+        done_task_loops=done_task_loops,
+        done_loops=done_loop_lanes,
     )
 
 
@@ -338,6 +347,7 @@ def resolve_map(
         shown, omitted = [], 0
     payload["nodes"] = [tree.node(slug) for slug in shown]
     payload["loops"] = list(tree.loops.values())
+    payload["done_loops"] = list(tree.done_loops.values())
     payload["omitted"] = omitted
     payload["text"] = text
     payload["estimated_tokens"] = math.ceil(len(text) / 4)
@@ -379,6 +389,7 @@ def tree_payload(ctx: Context, tree: MapTree) -> dict[str, Any]:
         "depends_on": depends_on,
         "total": len(tree.rows),
         "loops": list(tree.loops.values()),
+        "done_loops": list(tree.done_loops.values()),
     }
 
 

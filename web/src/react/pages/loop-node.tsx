@@ -81,7 +81,16 @@ export const LoopFlowNode = memo(function LoopFlowNode({ data }: NodeProps<LoopN
             ))}
             {lane.tasks.length > 2 ? <span className="rm-loopcard-chip">{`+${lane.tasks.length - 2}`}</span> : null}
           </span>
-          <span className="rm-loopcard-hint">Click to expand the frame</span>
+          <span className="rm-loopcard-actions">
+            <button
+              type="button"
+              className="rf-chip nodrag nopan"
+              onClick={(event) => { stop(event); onToggle(lane.slug); }}
+            >
+              Expand frame
+            </button>
+            <span className="rm-loopcard-hint">Click the card to open the loop</span>
+          </span>
         </div>
       </div>
     );
