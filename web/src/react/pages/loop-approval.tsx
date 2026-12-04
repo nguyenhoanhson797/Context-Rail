@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { X } from '../icons';
 import { object, rows, text, type Data } from '../contracts';
 import { useModalFocus, useOverlayEscape } from '../overlays';
-import { stepText, type LoopLane } from './map';
+import { stepText, type LoopLane } from './loop-model';
 
 interface ResultFile {
   id: string;

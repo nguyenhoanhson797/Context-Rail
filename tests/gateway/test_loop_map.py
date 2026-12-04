@@ -62,6 +62,16 @@ def test_read_loops_returns_one_bounded_lane(tmp_path: Path) -> None:
     assert lane["step"]["kind"] == "work"
     assert [item["slug"] for item in lane["tasks"]] == [task]
     assert lane["tasks"][0]["evidence"] is False
+    assert [step["kind"] for step in lane["steps_detail"]] == ["plan", "work", "review"]
+    assert lane["steps_detail"][0]["files"][0]["preset"] == "plan-note"
+    assert lane["steps_detail"][0]["files"][0]["slug"]
+    work_files = lane["steps_detail"][1]["files"]
+    assert {file["preset"] for file in work_files} == {
+        "bot-brief",
+        "candidate",
+        "result",
+    }
+    assert {file["state"] for file in work_files} == {"missing"}
     assert f"Recipe: simple | step 2/3 work" in payload["text"]
     assert payload["estimated_tokens"] == math.ceil(len(payload["text"]) / 4)
 

@@ -1,10 +1,10 @@
 /* The Item sheet: the one place a person sees the gate, the legal moves, the
    declared actions and the relations together. It opens beside the work and
    keeps the canvas's selection. */
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Check, Circle, CircleDashed, Lock } from '../icons';
 import { object, rows, text, type Data, type PageProps } from '../contracts';
-import { Button, cn } from '../ui';
+import { Button, Markdown, cn } from '../ui';
 import { DocumentContent } from '../DocumentContent';
 import { StatusGlyph } from '../overlays';
 import {
@@ -18,11 +18,59 @@ import {
   workflowStatuses,
 } from '../capabilities';
 import { labelOf, titleCase } from './operating';
+import { LoopApproval } from './loop-approval';
+import { isWaiting, parseLanes, stepText, StepRail, type LoopLane } from './loop-model';
 
 const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : [];
 
 const presetOf = (doc: Data): string => text(doc.preset, text(doc.type));
+
+function recordValue(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (Array.isArray(value)) return value.map(recordValue).filter(Boolean).join(', ');
+  if (value && typeof value === 'object') return JSON.stringify(value);
+  return '';
+}
+
+const RECORD_KEYS: Record<string, string[]> = {
+  consent: ['text', 'on_behalf_of', 'signer', 'signer_kind', 'at', 'step', 'loop', 'channel'],
+  candidate: ['commit', 'base', 'attempt', 'model', 'harness', 'at'],
+  result: ['workflow_name', 'outcome', 'candidate_commit', 'body_hash', 'item', 'at'],
+  review: ['verdict', 'reviewer', 'result_record', 'result_body_hash', 'candidate_commit', 'at'],
+};
+
+function RecordDetails({ kind, data, at }: { kind: string; data: unknown; at: string }) {
+  const fields = object(data);
+  const family = Object.keys(RECORD_KEYS).find((key) => kind.startsWith(key));
+  const keys = family
+    ? RECORD_KEYS[family]
+    : Object.keys(fields).filter((key) => ['diff', 'files_changed', 'patch'].includes(key) === false);
+  const shown = keys
+    .map((key) => [key, recordValue(fields[key])] as const)
+    .filter(([, value]) => !!value);
+  if (!shown.length && !at) return null;
+  return (
+    <section className="ri-section">
+      <h3>{titleCase(kind.replace(/\./g, ' '))}</h3>
+      <dl className="ri-record">
+        {shown.map(([key, value]) => (
+          <div key={key}>
+            <dt>{key.replace(/_/g, ' ')}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+        {at && !fields.at ? (
+          <div>
+            <dt>at</dt>
+            <dd>{at}</dd>
+          </div>
+        ) : null}
+      </dl>
+    </section>
+  );
+}
 
 export function ItemSheet({
   id,
@@ -34,6 +82,8 @@ export function ItemSheet({
   loading = false,
   error = '',
   retry,
+  read,
+  refresh,
 }: {
   id: string;
   snapshot: PageProps['snapshot'];
@@ -44,6 +94,8 @@ export function ItemSheet({
   loading?: boolean;
   error?: string;
   retry?: () => void;
+  read?: PageProps['read'];
+  refresh?: () => Promise<void>;
 }) {
   const [approvalOpen, setApprovalOpen] = useState(false);
   const [approver, setApprover] = useState('');
@@ -51,15 +103,25 @@ export function ItemSheet({
   const [approvalError, setApprovalError] = useState('');
   const [approvalNote, setApprovalNote] = useState('');
   const [approving, setApproving] = useState(false);
+  const [loopLane, setLoopLane] = useState<LoopLane | null>(null);
+  const [loopReload, setLoopReload] = useState(0);
+  const [stepApproval, setStepApproval] = useState(false);
   const item = allItems(snapshot).find((entry) => text(entry.id) === id);
   const doc = object(document.doc);
+  const front = object(doc.frontmatter);
   const card = object(document.card);
   const proof = object(card.proof);
   const checks = rows(document.checks);
   const preset = text(card.preset, item ? presetOf(item) : '');
   const workflow = text(card.workflow, workflowForPreset(snapshot, preset));
   const status = text(card.state, item ? text(item.status) : '');
-  const title = text(doc.title, item ? text(item.title, id) : id);
+  const recordKind = text(front.kind);
+  const recordAt = text(front.at);
+  const title = item
+    ? text(item.title, id)
+    : recordKind
+      ? titleCase(recordKind.replace(/\./g, ' '))
+      : text(doc.title, id);
   const category = text(item?.category, '');
   const kindLabel = preset ? labelOf(snapshot, preset) : text(doc.type, 'Document');
   const headerKicker = [kindLabel, status ? titleCase(status) : '', category].filter(Boolean).join(' · ');
@@ -87,6 +149,34 @@ export function ItemSheet({
       })();
   const relations = Object.entries(object(item?.relations)).filter(([, value]) => Array.isArray(value) && value.length);
   const byId = new Map(allItems(snapshot).map((entry) => [text(entry.id), entry]));
+
+  useEffect(() => {
+    if (!read) return;
+    let live = true;
+    const wanted = new Set<string>([id]);
+    for (const source of [object(document.out), object(item?.relations)]) {
+      for (const value of Object.values(source)) {
+        if (!Array.isArray(value)) continue;
+        for (const entry of value) {
+          const slug = text(entry);
+          if (slug) wanted.add(slug);
+        }
+      }
+    }
+    void (async () => {
+      try {
+        const data = await read('loops');
+        if (!live) return;
+        const found = [...parseLanes(data).values()].find(
+          (lane) => wanted.has(lane.slug) || lane.tasks.some((task) => wanted.has(task.slug)),
+        );
+        setLoopLane(found ?? null);
+      } catch {
+        if (live) setLoopLane(null);
+      }
+    })();
+    return () => { live = false; };
+  }, [document, id, item, read, loopReload]);
 
   const all = allItems(snapshot);
   const childIds = all
@@ -179,6 +269,41 @@ export function ItemSheet({
           {item ? <span className="rf-chip rf-chip-muted">{text(item.id)}</span> : <span className="rf-chip rf-chip-muted">{text(doc.type, 'document')}</span>}
         </div>
       </header>
+
+      {loopLane ? (
+        <section className="ri-section ri-loop-context">
+          <div className="ri-section-head">
+            <h3>Loop context</h3>
+            <span className="rf-chip rf-chip-muted">{loopLane.state}</span>
+          </div>
+          <div className="ri-loop-title">{loopLane.title}</div>
+          <div className="ri-loop-meta">
+            <StepRail step={loopLane.step} />
+            <span>{stepText(loopLane)}</span>
+            <span>{`${loopLane.stepsMet}/${loopLane.stepsTotal} met`}</span>
+          </div>
+          {loopLane.tasks.length ? (
+            <div className="ri-loop-task">
+              {`Task: ${loopLane.tasks.find((task) => task.slug === id)?.title ?? loopLane.tasks[0].title}`}
+            </div>
+          ) : null}
+          {recordAt || text(doc.updated) ? (
+            <div className="ri-loop-when">{`Recorded ${text(recordAt, text(doc.updated))}`}</div>
+          ) : null}
+          {isWaiting(loopLane) ? (
+            <div className="ri-loop-approval">
+              <p>{`The loop's ${loopLane.step?.kind} step waits for your words.`}</p>
+              <Button variant="primary" disabled={busy} onClick={() => setStepApproval(true)}>
+                {loopLane.step?.afterWork ? 'Approve this result' : 'Approve this step'}
+              </Button>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
+      {recordKind ? (
+        <RecordDetails kind={recordKind} data={front.data} at={recordAt} />
+      ) : null}
 
       {gate && gateHasRequirements ? (
         <section className="ri-section">
@@ -337,8 +462,47 @@ export function ItemSheet({
       ) : null}
 
       <section className="ri-section ri-body">
-        <DocumentContent id={id} data={document} loading={loading} error={error} retry={retry} openDoc={openDoc} />
+        {recordKind ? (
+          <>
+            {error ? (
+              <div className="alert" role="alert">
+                <span>{error}</span>
+                {retry ? <Button onClick={retry}>Try again</Button> : null}
+              </div>
+            ) : null}
+            {loading ? <p className="faint" role="status">Loading...</p> : null}
+            {!loading && doc.body ? <Markdown>{String(doc.body)}</Markdown> : null}
+            {!loading && !doc.body ? <p className="faint">This record has no body.</p> : null}
+          </>
+        ) : (
+          <DocumentContent id={id} data={document} loading={loading} error={error} retry={retry} openDoc={openDoc} />
+        )}
       </section>
+
+      {rows(document.history).length ? (
+        <section className="ri-section">
+          <h3>History</h3>
+          <div className="ri-history">
+            {rows(document.history).map((entry) => (
+              <div className="ri-history-row" key={text(entry.slug, `${text(entry.kind)}:${text(entry.at)}`)}>
+                <b>{text(entry.kind, 'record')}</b>
+                <span>{text(entry.at)}</span>
+                <code>{text(entry.slug)}</code>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {stepApproval && loopLane && read ? (
+        <LoopApproval
+          lane={loopLane}
+          read={read}
+          mutate={mutate}
+          onClose={() => setStepApproval(false)}
+          onRecorded={() => { setLoopReload((value) => value + 1); void refresh?.(); }}
+        />
+      ) : null}
 
       {item ? <footer className="ri-foot">
         <StatusGlyph status={status} statuses={workflow ? workflowStatuses(snapshot, workflow) : []} category={category} size={12} />

@@ -545,10 +545,23 @@ def lane(ctx: Context, row: LoopRow) -> dict[str, Any]:
     complete = False
     steps_met = 0
     evidence_by_step: dict[int, dict[str, Any]] = {}
+    steps_detail: list[dict[str, Any]] = []
     if recipe is not None:
         for index in range(1, len(recipe.steps) + 1):
             evidence = step_state(ctx, row, recipe, index, shown)
             evidence_by_step[index] = evidence
+            declared = recipe.steps[index - 1]
+            steps_detail.append(
+                {
+                    "index": index,
+                    "kind": declared.kind,
+                    "preset": declared.preset,
+                    "name": declared.name,
+                    "met": evidence["met"],
+                    "missing": evidence["missing"],
+                    "files": evidence["files"],
+                }
+            )
             if evidence["met"]:
                 steps_met += 1
         if 1 <= row.step <= len(recipe.steps):
@@ -597,6 +610,7 @@ def lane(ctx: Context, row: LoopRow) -> dict[str, Any]:
         "recipe": row.recipe,
         "recipe_known": recipe is not None,
         "steps": None if recipe is None else len(recipe.steps),
+        "steps_detail": steps_detail,
         "step": step,
         "complete": complete,
         "assignee": _loop_owner(ctx, row.slug),
@@ -825,6 +839,7 @@ def step_state(
             "met": all(task["met"] for task in tasks) and bool(tasks),
             "missing": missing,
             "tasks": tasks,
+            "files": _step_files(ctx, row, step, index, people),
         }
     met, missing = _shared_evidence(ctx, row, step, index)
     return {
@@ -833,6 +848,7 @@ def step_state(
         "met": met,
         "missing": [] if met else missing,
         "tasks": [],
+        "files": _step_files(ctx, row, step, index, people),
     }
 
 
@@ -892,25 +908,38 @@ def show(ctx: Context, slug: str, *, limit: int = 20) -> dict[str, Any]:
     omitted += max(len(people) - limit, 0)
     state = _state(row.category)
     step: dict[str, Any] | None = None
+    steps_detail: list[dict[str, Any]] = []
     complete = False
     if recipe is not None:
-        if 1 <= row.step <= len(recipe.steps):
-            declared = recipe.steps[row.step - 1]
-            evidence = step_state(ctx, row, recipe, row.step, shown)
-            step = {
-                "index": row.step,
-                "total": len(recipe.steps),
-                "kind": declared.kind,
-                "preset": declared.preset,
-                "select": declared.select,
-                "name": declared.name,
-                "after_work": row.step - 1 > recipe.work_index,
-                "gate": declared.gate,
-                "met": evidence["met"],
-                "missing": evidence["missing"],
-                "tasks": evidence["tasks"],
-            }
-        elif row.step > len(recipe.steps):
+        for index in range(1, len(recipe.steps) + 1):
+            declared = recipe.steps[index - 1]
+            evidence = step_state(ctx, row, recipe, index, shown)
+            steps_detail.append(
+                {
+                    "index": index,
+                    "kind": declared.kind,
+                    "preset": declared.preset,
+                    "name": declared.name,
+                    "met": evidence["met"],
+                    "missing": evidence["missing"],
+                    "files": evidence["files"],
+                }
+            )
+            if index == row.step:
+                step = {
+                    "index": row.step,
+                    "total": len(recipe.steps),
+                    "kind": declared.kind,
+                    "preset": declared.preset,
+                    "select": declared.select,
+                    "name": declared.name,
+                    "after_work": row.step - 1 > recipe.work_index,
+                    "gate": declared.gate,
+                    "met": evidence["met"],
+                    "missing": evidence["missing"],
+                    "tasks": evidence["tasks"],
+                }
+        if row.step > len(recipe.steps):
             complete = True
     owner = ctx.index.conn.execute(
         "SELECT dst FROM relations WHERE src = ? AND rel = 'owned_by' ORDER BY rowid LIMIT 1",
@@ -940,6 +969,7 @@ def show(ctx: Context, slug: str, *, limit: int = 20) -> dict[str, Any]:
         "recipe": row.recipe,
         "recipe_known": recipe is not None,
         "steps": None if recipe is None else len(recipe.steps),
+        "steps_detail": steps_detail,
         "step": step,
         "complete": complete,
         "assignee": None if owner is None else owner[0],
@@ -1130,6 +1160,207 @@ def _check_exists(ctx: Context, slug: str) -> bool:
         (slug,),
     ).fetchone()
     return row is not None
+
+
+def _file(
+    *, title: str, preset: str, state: str, slug: str | None = None, task: str | None = None
+) -> dict[str, Any]:
+    return {
+        "slug": slug,
+        "title": title,
+        "preset": preset,
+        "state": state,
+        "task": task,
+    }
+
+
+def _brief_files(ctx: Context, task: str, title: str) -> list[dict[str, Any]]:
+    rows = ctx.index.conn.execute(
+        "SELECT d.slug, d.title FROM docs d "
+        "JOIN relations r ON r.src_path = d.path AND r.rel = 'about' "
+        "WHERE r.dst = ? AND d.preset = 'bot-brief' AND d.primitive = 'note' "
+        "AND d.broken = 0 ORDER BY d.updated DESC, d.slug",
+        (task,),
+    ).fetchall()
+    if not rows:
+        return [
+            _file(
+                title=f"{title} brief",
+                preset="bot-brief",
+                state="missing",
+                task=task,
+            )
+        ]
+    return [
+        _file(
+            slug=slug,
+            title=doc_title or slug,
+            preset="bot-brief",
+            state="ready",
+            task=task,
+        )
+        for slug, doc_title in rows
+    ]
+
+
+def _work_files(ctx: Context, task: str, title: str) -> list[dict[str, Any]]:
+    files = _brief_files(ctx, task, title)
+    candidate = query.latest_candidate(ctx.index, task)
+    if candidate is None:
+        files.append(
+            _file(
+                title=f"Candidate: {title}",
+                preset="candidate",
+                state="missing",
+                task=task,
+            )
+        )
+    else:
+        files.append(
+            _file(
+                slug=str(candidate["record_id"]),
+                title="Candidate " + str(candidate["commit"])[:7],
+                preset="candidate",
+                state="recorded",
+                task=task,
+            )
+        )
+    selection = select_result(ctx, task)
+    record = selection.record
+    if record is None:
+        files.append(
+            _file(
+                title=f"Result: {title}",
+                preset="result",
+                state="missing",
+                task=task,
+            )
+        )
+    else:
+        files.append(
+            _file(
+                slug=str(record["record_id"]),
+                title=f"Result: {title}",
+                preset="result",
+                state="current" if selection.current and selection.completed else "stale",
+                task=task,
+            )
+        )
+    return files
+
+
+def _review_files(ctx: Context, task: str, title: str) -> list[dict[str, Any]]:
+    selection = select_result(ctx, task)
+    record = selection.record
+    if record is None:
+        return [
+            _file(
+                title=f"Review: {title}",
+                preset="review",
+                state="missing",
+                task=task,
+            )
+        ]
+    review = query.review_for_result(ctx.index, task, str(record["record_id"]))
+    if review is None:
+        return [
+            _file(
+                title=f"Review: {title}",
+                preset="review",
+                state="missing",
+                task=task,
+            )
+        ]
+    verdict = str(review.get("verdict") or "")
+    return [
+        _file(
+            slug=str(review["record_id"]),
+            title=f"Review: {title}",
+            preset="review",
+            state="approved" if verdict == "approve" else verdict or "recorded",
+            task=task,
+        )
+    ]
+
+
+def _consent_file(
+    ctx: Context, row: LoopRow, step: RecipeStep
+) -> list[dict[str, Any]]:
+    label = step.name or "human"
+    rows = ctx.index.conn.execute(
+        "SELECT record_id, data_json FROM consents WHERE item = ? "
+        "ORDER BY at DESC, record_id DESC",
+        (row.slug,),
+    ).fetchall()
+    for record_id, value in rows:
+        try:
+            data = json.loads(value)
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        if data.get("loop") != row.slug or data.get("step") != (step.name or ""):
+            continue
+        return [
+            _file(
+                slug=str(record_id),
+                title=f"Consent: {label}",
+                preset="consent",
+                state="recorded",
+            )
+        ]
+    return [_file(title=f"Consent: {label}", preset="consent", state="missing")]
+
+
+def _step_files(
+    ctx: Context,
+    row: LoopRow,
+    step: RecipeStep,
+    index: int,
+    people: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """The documents one recipe step names, as links for the map frame."""
+    from context_rail.context import recipes
+
+    if step.kind == "plan":
+        rows = ctx.index.conn.execute(
+            "SELECT d.slug, d.title FROM docs d "
+            "JOIN relations r ON r.src_path = d.path AND r.rel = 'about' "
+            "WHERE r.dst = ? AND d.preset = ? AND d.primitive = 'note' "
+            "AND d.broken = 0 ORDER BY d.updated DESC, d.slug",
+            (row.slug, step.preset),
+        ).fetchall()
+        if not rows:
+            return [
+                _file(
+                    title=f"Plan note ({step.preset})",
+                    preset=step.preset,
+                    state="missing",
+                )
+            ]
+        return [
+            _file(
+                slug=slug,
+                title=doc_title or slug,
+                preset=step.preset,
+                state="ready",
+            )
+            for slug, doc_title in rows
+        ]
+    if step.kind == "human":
+        return _consent_file(ctx, row, step)
+    if step.kind not in ("work", "review"):
+        return []
+    titles = recipes.item_titles(ctx.index)
+    files: list[dict[str, Any]] = []
+    for person in people:
+        task = person["slug"]
+        title = titles.get(task, task)
+        if step.kind == "work":
+            files.extend(_work_files(ctx, task, title))
+        else:
+            files.extend(_review_files(ctx, task, title))
+    return files
 
 
 def _consent_for_step(

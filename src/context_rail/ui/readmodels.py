@@ -24,6 +24,7 @@ def read(context: Any, view: str) -> dict[str, Any]:
         "doctor": _doctor,
         "config_options": _config_options,
         "map": _map,
+        "loops": _loops,
     }
     handler = handlers.get(view)
     if handler is None:
@@ -42,6 +43,12 @@ def _map(context: Any) -> dict[str, Any]:
 
     tree = roadmap.build_tree(context, context.model, context.actor)
     return {"status": "ok", **roadmap.tree_payload(context, tree)}
+
+
+def _loops(context: Any) -> dict[str, Any]:
+    from context_rail.context import loops
+
+    return {"status": "ok", **loops.read_loops(context)}
 
 
 def _next(context: Any) -> dict[str, Any]:
