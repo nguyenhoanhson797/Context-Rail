@@ -80,6 +80,30 @@ _REFUSED_TOOLS = (
     "bot show",
     "bot enable",
     "bot disable",
+    "bot render",
+    "bot whoami",
+    "bot journal add",
+    "bot journal show",
+    "bot handoff",
+    "today",
+    "task",
+    "task start",
+    "task submit",
+    "task review",
+    "task block",
+    "task note",
+    "task brief",
+    "task assign",
+    "task handoff",
+    "loops",
+    "loop new",
+    "loop start",
+    "loop advance",
+    "loop done",
+    "loop drop",
+    "loop add",
+    "loop remove",
+    "loop show",
 )
 _ARGS: dict[str, dict[str, Any]] = {
     "approve": {"target": "charter", "confirm": "APPROVE charter", "confirmer": "v"},
@@ -164,6 +188,30 @@ _ARGS: dict[str, dict[str, Any]] = {
     "bot open": {"bot": "s1"},
     "bot close": {"bot": "s1"},
     "bot show": {"bot": "s1"},
+    "bot render": {"bot": "s1"},
+    "bot whoami": {},
+    "bot journal add": {"title": "entry", "text": "note"},
+    "bot journal show": {},
+    "bot handoff": {"bot": "s1", "text": "handoff"},
+    "today": {},
+    "task": {},
+    "task start": {"item": "t0"},
+    "task submit": {"item": "t0", "body_file": "missing.md"},
+    "task review": {"item": "t0", "verdict": "approve"},
+    "task block": {"item": "t0", "reason": "blocked"},
+    "task note": {"item": "t0", "title": "Note", "text": "note"},
+    "task brief": {"item": "t0"},
+    "task assign": {"item": "t0", "bot": "s1"},
+    "task handoff": {"item": "t0", "text": "handoff"},
+    "loops": {},
+    "loop new": {"preset": "batch", "title": "Loop", "recipe": "simple"},
+    "loop start": {"loop": "batch"},
+    "loop advance": {"loop": "batch"},
+    "loop done": {"loop": "batch"},
+    "loop drop": {"loop": "batch"},
+    "loop add": {"loop": "batch", "task": "t0"},
+    "loop remove": {"loop": "batch", "task": "t0"},
+    "loop show": {"loop": "batch"},
 }
 
 _ZONK = f"""---
@@ -227,16 +275,18 @@ def _assert_tools_refuse(store: Path, codes: set[str]) -> None:
     assert _files(store) == before
 
 
-def test_schema_five_refuses_every_tool_except_init(store_factory: Any) -> None:
+def test_schema_six_refuses_every_tool_except_init(store_factory: Any) -> None:
     store = store_factory(docs=20)
     manifest = _manifest_mapping(store)
-    manifest["schema"] = 5
+    manifest["schema"] = 6
     _write_manifest(store, manifest)
     before = _files(store)
 
     assert set(_REFUSED_TOOLS) == {tool.name for tool in TOOLS} - {"init", "migrate", "upgrade"}
+    permissions = {tool.name: tool.permission for tool in TOOLS}
     for name in _REFUSED_TOOLS:
-        result = invoke(name, _ARGS[name], store=store, actor="cto")
+        actor = "human" if permissions[name] == "human" or name == "approve" else "cto"
+        result = invoke(name, _ARGS[name], store=store, actor=actor)
         assert result["ok"] is False, (name, result)
         assert result["error"]["code"] == "SCHEMA_UNSUPPORTED", (name, result)
     result = invoke("upgrade", {"confirm": "UPGRADE store"}, store=store, actor="human")
@@ -275,7 +325,7 @@ def test_unknown_policy_key_is_refused(store_factory: Any) -> None:
 def test_unknown_pack_version_is_refused(store_factory: Any) -> None:
     store = store_factory(docs=20)
     pack = _builtin_pack()
-    pack["version"] = 3
+    pack["version"] = 4
     _write_pack(store, pack)
     _assert_tools_refuse(store, {"SCHEMA_UNSUPPORTED", "VALIDATION_FAILED"})
 

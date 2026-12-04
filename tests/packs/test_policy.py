@@ -53,9 +53,9 @@ def test_accepted_values_and_default_resolution(tmp_path: Path) -> None:
     assert effective_measurement_min_runs(load_pack("custom", store)) == 10
 
 
-def test_version_three_is_schema_unsupported(tmp_path: Path) -> None:
+def test_version_four_is_schema_unsupported(tmp_path: Path) -> None:
     store = init_store(tmp_path)
-    write_pack(store, "custom", dict(_BASE, version=3))
+    write_pack(store, "custom", dict(_BASE, version=4))
     with pytest.raises(ModelError) as caught:
         load_pack("custom", store)
     assert caught.value.code == "SCHEMA_UNSUPPORTED"

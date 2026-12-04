@@ -35,6 +35,7 @@ _FLAGGED = frozenset(
         "task",
         "today",
         "loop show",
+        "loops",
     }
 )
 _PATH_NAMES = frozenset(
@@ -113,6 +114,7 @@ _PARITY_ARGS: dict[str, dict[str, Any]] = {
     "task": {},
     "today": {},
     "loop show": {"loop": "nope"},
+    "loops": {},
 }
 
 
