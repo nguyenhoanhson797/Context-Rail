@@ -458,7 +458,8 @@
   background: color-mix(in srgb, var(--amber) 7%, var(--surface));
 }
 .rm-needs-head { display: inline-flex; align-items: center; gap: 5px; color: var(--amber); font-size: var(--fs-xs); }
-.rm-needs ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.rm-needs ul { display: flex; flex-wrap: wrap; flex: 1 1 320px; min-width: 0; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.rm-needs li { min-width: 0; }
 .rm-need {
   display: inline-flex;
   align-items: center;
@@ -1080,8 +1081,9 @@
 
 /* The loop approval dialog: the compact lane button opens it, and the human's
    own words are the only thing that can enable Record approval. */
-.rm-need-row { display: flex; align-items: stretch; gap: 6px; }
-.rm-need-row .rm-need { flex: 1; min-width: 0; }
+.rm-need-row { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px; max-width: 100%; }
+.rm-need-row .rm-need { flex: 1 1 240px; min-width: 0; max-width: 100%; }
+.rm-need-row .rm-need-why { white-space: normal; }
 .rm-need-approve { flex: none; align-self: center; }
 .rm-panel-approve { margin-top: 6px; }
 .rm-approve-summary { display: flex; flex-direction: column; gap: 3px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); }
