@@ -43,11 +43,16 @@ _CONSENT_KEYS = (
     "channel",
     "loop",
     "step",
+    "results",
 )
-_CONSENT_REQUIRED = tuple(key for key in _CONSENT_KEYS if key not in ("loop", "step"))
+_CONSENT_REQUIRED = tuple(
+    key for key in _CONSENT_KEYS if key not in ("loop", "step", "results")
+)
+_RESULT_KEYS = ("task", "record", "digest")
 _ETAG_RE = re.compile(r"^[0-9a-f]{16}$")
 _DIGEST_RE = re.compile(r"^[0-9a-f]{64}$")
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+_RECORD_RE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z_-]{0,63}$")
 _SIGNER_KINDS = ("human", "agent")
 _CHANNELS = ("terminal", "ui", "agent", "unknown")
 
@@ -91,6 +96,28 @@ def parse_consent(value: Any) -> dict[str, Any]:
         if not _SLUG_RE.fullmatch(loop):
             refuse(f"consent.loop {loop!r} is not a slug")
         binding = {"loop": loop, "step": string(step, "consent.step")}
+    results: list[dict[str, str]] = []
+    raw_results = data.get("results")
+    if raw_results is not None:
+        if loop is None:
+            refuse("consent.results needs consent.loop and consent.step")
+        if not isinstance(raw_results, list) or not raw_results:
+            refuse("consent.results must be a non-empty list")
+        for position, entry in enumerate(raw_results):
+            where = f"consent.results[{position}]"
+            result = mapping(entry, where)
+            no_unknown(result, _RESULT_KEYS, where)
+            require(result, _RESULT_KEYS, where)
+            task = string(result["task"], f"{where}.task")
+            if not _SLUG_RE.fullmatch(task):
+                refuse(f"{where}.task {task!r} is not a slug")
+            record = string(result["record"], f"{where}.record")
+            if not _RECORD_RE.fullmatch(record):
+                refuse(f"{where}.record {record!r} is not a record id")
+            digest = string(result["digest"], f"{where}.digest")
+            if not _DIGEST_RE.fullmatch(digest):
+                refuse(f"{where}.digest is not a semantic digest")
+            results.append({"task": task, "record": record, "digest": digest})
     return {
         "schema": schema,
         "item": item,
@@ -102,4 +129,5 @@ def parse_consent(value: Any) -> dict[str, Any]:
         "signer_kind": signer_kind,
         "channel": channel,
         **binding,
+        **({"results": results} if results else {}),
     }

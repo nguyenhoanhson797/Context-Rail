@@ -253,6 +253,8 @@ def test_a_human_step_needs_a_consent_bound_to_the_loop_step(
     assert item_consent["ok"] is True, item_consent
     assert loop_ok(store, "loop show", {"loop": loop}, actor="cto")["step"]["met"] is False
 
+    [result] = records_of(store, "result.recorded")
+    result_id = result["id"]
     with as_human():
         bound = invoke(
             "consent",
@@ -262,22 +264,86 @@ def test_a_human_step_needs_a_consent_bound_to_the_loop_step(
                 "on_behalf_of": "Son Hoanh",
                 "text": "Proceed with the final review.",
                 "expect": etag,
+                "result": [result_id],
             },
             store=store,
         )
     assert bound["ok"] is True, bound
     assert bound["value"]["loop"] == loop
     assert bound["value"]["step"] == "final review"
+    assert bound["value"]["results"] == [
+        {
+            "task": task,
+            "record": result_id,
+            "digest": result["data"]["body_hash"],
+        }
+    ]
     [consent] = [
         record
         for record in records_of(store, "consent.recorded")
         if record["data"].get("step") == "final review"
     ]
     assert consent["data"]["loop"] == loop
+    assert consent["data"]["results"][0]["record"] == result_id
     assert loop_ok(store, "loop show", {"loop": loop}, actor="cto")["step"]["met"] is True
 
     advanced = loop_ok(store, "loop advance", {"loop": loop}, actor="cto")
     assert advanced["complete"] is True
+
+
+def test_a_human_step_after_work_refuses_a_consent_without_a_result(
+    tmp_path: Path,
+) -> None:
+    store = _store(
+        tmp_path,
+        {"human": [{"kind": "work"}, {"kind": "human", "name": "final review"}]},
+    )
+    loop, _task, etag = _at_human_step(store, tmp_path)
+
+    refused = invoke(
+        "consent",
+        {
+            "item": loop,
+            "step": "final review",
+            "on_behalf_of": "Son Hoanh",
+            "text": "Proceed.",
+            "expect": etag,
+        },
+        store=store,
+        actor="cto",
+    )
+
+    assert refusal(refused) == ("VALIDATION_FAILED", "result_required")
+    assert loop_ok(store, "loop show", {"loop": loop}, actor="cto")["step"]["met"] is False
+
+
+def test_a_wireframe_step_before_work_refuses_a_result(tmp_path: Path) -> None:
+    store = _store(
+        tmp_path,
+        {"ui": [{"kind": "human", "name": "wireframe"}, {"kind": "work"}]},
+    )
+    loop = loop_new(store, recipe="ui")
+    task = loop_task(store)
+    loop_ok(store, "loop add", {"loop": loop, "task": task}, actor="cto")
+    loop_ok(store, "loop start", {"loop": loop}, actor="cto")
+    shown = loop_ok(store, "show", {"slug": loop}, actor="cto")
+
+    refused = invoke(
+        "consent",
+        {
+            "item": loop,
+            "step": "wireframe",
+            "on_behalf_of": "Son Hoanh",
+            "text": "Approve the wireframe.",
+            "expect": shown["doc"]["etag"],
+            "result": ["01ZZZZZZZZZZZZZZZZZZZZZZZZ"],
+        },
+        store=store,
+        actor="cto",
+    )
+
+    assert refusal(refused) == ("VALIDATION_FAILED", "result_before_work")
+    assert loop_ok(store, "loop show", {"loop": loop}, actor="cto")["step"]["met"] is False
 
 
 def test_a_gate_step_completes_on_the_named_gate(tmp_path: Path) -> None:

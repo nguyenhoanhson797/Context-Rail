@@ -207,6 +207,12 @@ TOOLS: tuple[Tool, ...] = (
                 "str",
                 help="the human step's declared name when the consent names a loop",
             ),
+            Param(
+                "result",
+                "str",
+                repeat=True,
+                help="a current result record the human approves; required after work",
+            ),
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.consent:consent",

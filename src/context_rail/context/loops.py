@@ -822,7 +822,7 @@ def step_state(
             "missing": missing,
             "tasks": tasks,
         }
-    met, missing = _shared_evidence(ctx, row, step)
+    met, missing = _shared_evidence(ctx, row, step, index)
     return {
         "index": index,
         "kind": step.kind,
@@ -1126,23 +1126,87 @@ def _check_exists(ctx: Context, slug: str) -> bool:
     return row is not None
 
 
-def _consent_for_step(ctx: Context, loop: str, step: str) -> bool:
+def _consent_for_step(
+    ctx: Context, row: LoopRow, step: RecipeStep, index: int
+) -> tuple[bool, list[str]]:
+    """A consent for this human step; after work it must name the current results."""
+    recipe = require_recipe(ctx, row.recipe)
+    after_work = index - 1 > recipe.work_index
+    current, missing = _current_results(ctx, row) if after_work else ({}, [])
+    if after_work and missing:
+        return False, missing
     rows = ctx.index.conn.execute(
         "SELECT data_json FROM consents WHERE item = ? ORDER BY at DESC, record_id DESC",
-        (loop,),
+        (row.slug,),
     ).fetchall()
     for (value,) in rows:
         try:
             data = json.loads(value)
         except (TypeError, ValueError):
             continue
-        if (
-            isinstance(data, dict)
-            and data.get("loop") == loop
-            and data.get("step") == step
+        if not isinstance(data, dict):
+            continue
+        if data.get("loop") != row.slug or data.get("step") != (step.name or ""):
+            continue
+        if not after_work:
+            return True, []
+        if _approved_matches(data.get("results"), current):
+            return True, []
+        return False, [
+            f"the consent for step {step.name!r} does not name the current result(s)"
+        ]
+    if after_work:
+        return False, [
+            f"no consent names the current result(s) for loop {row.slug!r} "
+            f"step {step.name!r}"
+        ]
+    return False, [f"no consent names loop {row.slug!r} step {step.name!r}"]
+
+
+def _current_results(
+    ctx: Context, row: LoopRow
+) -> tuple[dict[str, tuple[str, str]], list[str]]:
+    """Each task's current completed result id and body hash, or the tasks missing one."""
+    current: dict[str, tuple[str, str]] = {}
+    missing: list[str] = []
+    for person in members(ctx, row.slug):
+        selection = select_result(ctx, person["slug"])
+        record = selection.record
+        if record is None or not selection.current or not selection.completed:
+            missing.append(
+                f"{person['slug']}: no current completed result to approve"
+            )
+            continue
+        current[person["slug"]] = (
+            str(record.get("record_id")),
+            str(record.get("body_hash")),
+        )
+    if not current and not missing:
+        missing.append(f"loop {row.slug!r} has no tasks to approve")
+    return current, missing
+
+
+def _approved_matches(
+    approved: Any, current: dict[str, tuple[str, str]]
+) -> bool:
+    """Whether a consent's results are exactly the tasks' current results."""
+    if not isinstance(approved, list):
+        return False
+    seen: dict[str, tuple[str, str]] = {}
+    for entry in approved:
+        if not isinstance(entry, dict):
+            return False
+        task = entry.get("task")
+        record = entry.get("record")
+        digest = entry.get("digest")
+        if not (
+            isinstance(task, str)
+            and isinstance(record, str)
+            and isinstance(digest, str)
         ):
-            return True
-    return False
+            return False
+        seen[task] = (record, digest)
+    return seen == current
 
 
 def _task_evidence(
@@ -1218,7 +1282,7 @@ def _gate_evidence(
 
 
 def _shared_evidence(
-    ctx: Context, row: LoopRow, step: RecipeStep
+    ctx: Context, row: LoopRow, step: RecipeStep, index: int
 ) -> tuple[bool, list[str]]:
     if step.kind == "plan":
         found = ctx.index.conn.execute(
@@ -1233,9 +1297,7 @@ def _shared_evidence(
     if step.kind == "test_plan":
         return _selection_evidence(ctx, row, step)
     if step.kind == "human":
-        if _consent_for_step(ctx, row.slug, step.name or ""):
-            return True, []
-        return False, [f"no consent names loop {row.slug!r} step {step.name!r}"]
+        return _consent_for_step(ctx, row, step, index)
     return False, [f"unknown step kind {step.kind!r}"]
 
 
