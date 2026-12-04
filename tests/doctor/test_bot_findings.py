@@ -73,6 +73,12 @@ def open_task(store: Path, bot: str, task: str) -> None:
     assert is_ok(result), result
 
 
+def test_a_role_mode_bot_profile_is_valid(role_store: SimpleNamespace) -> None:
+    grant(role_store.store, "impl-none", "implementer", role_store.o2)
+
+    assert issues(role_store.store, "profile_invalid") == []
+
+
 def test_master_missing_is_an_error(role_store: SimpleNamespace) -> None:
     revoke(role_store.store, role_store.lead)
 

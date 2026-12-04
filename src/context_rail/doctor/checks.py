@@ -267,7 +267,12 @@ def _context(store: Path, manifest: Manifest, pack: Pack, ix: Index) -> Any:
     except ModelError:
         model = None
     return SimpleNamespace(
-        store=Path(store), manifest=manifest, pack=pack, index=ix, model=model
+        store=Path(store),
+        manifest=manifest,
+        pack=pack,
+        index=ix,
+        model=model,
+        role_mode=bool(pack.operating.roles),
     )
 
 
