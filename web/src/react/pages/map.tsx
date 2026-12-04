@@ -11,7 +11,6 @@ import { cn } from '../ui';
 import { CATEGORY_LABEL } from '../capabilities';
 import { hierarchyLevels, progressOf, titleCase, unitLabel } from './operating';
 import { LoopApproval } from './loop-approval';
-import { LoopDeck } from './loop-frame';
 import { isWaiting, parseLanes, stepName, stepText, StepRail, type LoopLane } from './loop-model';
 
 export { isWaiting, stepName, stepText } from './loop-model';
@@ -283,7 +282,6 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
   const nextUp = rows(where.next);
   const active = selected ? bySlug.get(selected) : undefined;
 
-  const lanes = useMemo(() => [...(data?.loops.values() ?? [])], [data]);
   /* Only a human gate is "needs you": a work step is the agent's, and a review
      is owed by the reviewer. A blocked loop is the other thing that waits. */
   const needs = useMemo(() => {
@@ -483,16 +481,6 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
         <span className="rm-count">{`${shown} of ${data?.nodes.length ?? 0} items`}</span>
       </div>
 
-      <LoopDeck
-        lanes={lanes}
-        nodes={bySlug}
-        expanded={expandedLoop}
-        selectedTask={selected}
-        onToggle={toggleLoop}
-        onApprove={setApproval}
-        openDoc={openDoc}
-      />
-
       {needs.length ? (
         <section className="rm-needs" aria-label="Needs you">
           <div className="rm-needs-head">
@@ -576,9 +564,13 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
                 needs={data.needs}
                 loops={data.loops}
                 selected={selected}
+                expandedLoop={expandedLoop}
                 theme={theme}
                 canMove={!busy && !moving}
                 select={select}
+                selectLoop={toggleLoop}
+                approve={setApproval}
+                openDoc={openDoc}
                 toggle={toggle}
                 propose={propose}
               />

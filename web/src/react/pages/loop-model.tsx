@@ -151,6 +151,30 @@ export function stepLabel(step: LoopStepDetail): string {
   return [step.index, step.name || step.kind].filter(Boolean).join(' ');
 }
 
+export function artifactCount(lane: LoopLane): number {
+  return lane.stepsDetail.reduce(
+    (total, step) => total + step.files.filter((file) => !!file.slug).length,
+    0,
+  );
+}
+
+export function taskResult(lane: LoopLane, task: string): LoopFile | null {
+  for (const step of lane.stepsDetail) {
+    for (const file of step.files) {
+      if (file.task === task && file.preset === 'result' && file.state === 'current') return file;
+    }
+  }
+  return null;
+}
+
+export function taskLoops(task: string, lanes: LoopLane[]): number {
+  return lanes.filter((lane) => lane.tasks.some((member) => member.slug === task)).length;
+}
+
+export function canonicalLoop(task: string, lanes: LoopLane[]): LoopLane | null {
+  return lanes.find((lane) => lane.tasks.some((member) => member.slug === task)) ?? null;
+}
+
 export function StepRail({ step }: { step: { index: number; total: number; met: boolean; kind: string } | null }) {
   if (!step || step.total <= 0) return null;
   return (

@@ -24,6 +24,7 @@ import {
 import '@xyflow/react/dist/style.css';
 import { ChevronDown, GitBranch, Target } from '../icons';
 import { cn } from '../ui';
+import { LoopFlowNode, type LoopNodeType } from './loop-node';
 import { MARKER_LABEL, isWaiting, stepName, stepText, type LoopLane, type MapNode } from './map';
 
 const COL = 296;
@@ -42,6 +43,12 @@ interface CardData extends Record<string, unknown> {
 }
 
 type CardNode = Node<CardData, 'rail'>;
+type CanvasNode = CardNode | LoopNodeType;
+
+const LOOP_WIDTH = 300;
+const LOOP_GAP = 24;
+const LOOP_Y = -190;
+const FRAME_GAP = 620;
 
 export interface MapCanvasProps {
   nodes: MapNode[];
@@ -54,9 +61,13 @@ export interface MapCanvasProps {
   needs: Map<string, string[]>;
   loops: Map<string, LoopLane>;
   selected: string;
+  expandedLoop: string;
   theme: 'light' | 'dark' | 'system';
   canMove: boolean;
   select: (slug: string) => void;
+  selectLoop: (slug: string) => void;
+  approve: (lane: LoopLane) => void;
+  openDoc: (id: string) => void;
   toggle: (slug: string) => void;
   propose: (src: string, dst: string) => void;
 }
@@ -148,40 +159,54 @@ const Card = memo(function Card({ data, selected }: NodeProps<CardNode>) {
   );
 });
 
-const NODE_TYPES = { rail: Card };
+const NODE_TYPES = { rail: Card, loop: LoopFlowNode };
 
 /* A tidy left-to-right tree: leaves take consecutive rows, a parent sits
-   midway between its first and last shown child, depth sets the column. */
+   midway between its first and last shown child, depth sets the column. A
+   loop node takes the row its member tasks would have taken. */
 function layout(
   roots: string[],
   kids: Map<string, MapNode[]>,
   keep: (slug: string) => boolean,
   isOpen: (slug: string) => boolean,
-): Map<string, { x: number; y: number }> {
-  const placed = new Map<string, { x: number; y: number }>();
+  loopsAt: Map<string, string[]>,
+): { cards: Map<string, { x: number; y: number }>; loops: Map<string, { x: number; y: number }> } {
+  const cards = new Map<string, { x: number; y: number }>();
+  const loops = new Map<string, { x: number; y: number }>();
   let cursor = 0;
+  const placeLoop = (id: string, depth: number): number => {
+    const y = cursor * ROW;
+    cursor += 1;
+    loops.set(id, { x: depth * COL, y });
+    return y;
+  };
   const place = (slug: string, depth: number): number => {
-    placed.set(slug, { x: depth * COL, y: 0 });
+    cards.set(slug, { x: depth * COL, y: 0 });
     const children = isOpen(slug)
-      ? (kids.get(slug) ?? []).filter((child) => keep(child.slug) && !placed.has(child.slug))
+      ? (kids.get(slug) ?? []).filter((child) => keep(child.slug) && !cards.has(child.slug))
       : [];
+    const loopIds = loopsAt.get(slug) ?? [];
+    const leaves = [
+      ...children.map((child) => ({ id: child.slug, loop: false })),
+      ...loopIds.map((id) => ({ id, loop: true })),
+    ];
     let y: number;
-    if (!children.length) {
+    if (!leaves.length) {
       y = cursor * ROW;
       cursor += 1;
     } else {
-      const ys = children.map((child) => place(child.slug, depth + 1));
+      const ys = leaves.map((leaf) => (leaf.loop ? placeLoop(leaf.id, depth + 1) : place(leaf.id, depth + 1)));
       y = (ys[0] + ys[ys.length - 1]) / 2;
     }
-    placed.set(slug, { x: depth * COL, y });
+    cards.set(slug, { x: depth * COL, y });
     return y;
   };
   for (const root of roots) {
-    if (!keep(root) || placed.has(root)) continue;
+    if (!keep(root) || cards.has(root)) continue;
     place(root, 0);
     cursor += ROOT_GAP;
   }
-  return placed;
+  return { cards, loops };
 }
 
 function Canvas({
@@ -195,13 +220,17 @@ function Canvas({
   needs,
   loops,
   selected,
+  expandedLoop,
   theme,
   canMove,
   select,
+  selectLoop,
+  approve,
+  openDoc,
   toggle,
   propose,
 }: MapCanvasProps) {
-  const flow = useReactFlow<CardNode, Edge>();
+  const flow = useReactFlow<CanvasNode, Edge>();
   const initialized = useNodesInitialized();
   const [links, setLinks] = useState(true);
   const fromCanvas = useRef(false);
@@ -209,44 +238,137 @@ function Canvas({
   const target = useRef('');
 
   const bySlug = useMemo(() => new Map(nodes.map((node) => [node.slug, node])), [nodes]);
-  const keep = useCallback((slug: string) => !visible || visible.has(slug), [visible]);
+  const lanes = useMemo(
+    () => [...loops.values()].filter((lane) => lane.tasks.length > 0),
+    [loops],
+  );
+  /* A live loop replaces its member tasks in the general picture: the loop
+     node is their one container, and the frame shows their cards when open. */
+  const hidden = useMemo(
+    () => new Set(lanes.flatMap((lane) => lane.tasks.map((task) => task.slug))),
+    [lanes],
+  );
+  const keep = useCallback(
+    (slug: string) => (!visible || visible.has(slug)) && !hidden.has(slug),
+    [visible, hidden],
+  );
   const isOpen = useCallback((slug: string) => !!visible || opened.has(slug), [visible, opened]);
 
-  const positions = useMemo(() => layout(roots, kids, keep, isOpen), [roots, kids, keep, isOpen]);
+  const loopAnchors = useMemo(() => {
+    const at = new Map<string, string[]>();
+    const anchored = new Set<string>();
+    for (const lane of lanes) {
+      const parents = new Set(
+        lane.tasks
+          .map((task) => bySlug.get(task.slug)?.parent)
+          .filter((parent): parent is string => !!parent && keep(parent)),
+      );
+      if (parents.size !== 1) continue;
+      const parent = [...parents][0];
+      const id = `loop:${lane.slug}`;
+      at.set(parent, [...(at.get(parent) ?? []), id]);
+      anchored.add(lane.slug);
+    }
+    return { at, anchored };
+  }, [lanes, bySlug, keep]);
 
-  const laidOut = useMemo<CardNode[]>(
-    () =>
-      [...positions].map(([slug, position]) => {
-        const node = bySlug.get(slug)!;
-        const children = (kids.get(slug) ?? []).filter((child) => keep(child.slug)).length;
-        return {
-          id: slug,
-          type: 'rail',
-          position,
-          selected: slug === selected,
-          draggable: canMove,
-          className: `cat-${node.category}`,
-          data: {
-            node,
-            markers: changed.has(slug) ? [...node.markers, 'changed'] : node.markers,
-            loops: node.loops
-              .map((name) => loops.get(name))
-              .filter((lane): lane is LoopLane => !!lane),
-            children,
-            open: children > 0 && isOpen(slug),
-            hit: hits.has(slug),
-            toggle,
-          },
-        };
-      }),
-    [positions, bySlug, kids, keep, isOpen, selected, canMove, changed, hits, loops, toggle],
+  const placement = useMemo(
+    () => layout(roots, kids, keep, isOpen, loopAnchors.at),
+    [roots, kids, keep, isOpen, loopAnchors],
   );
+  const positions = placement.cards;
 
-  const [shown, setShown, onNodesChange] = useNodesState<CardNode>(laidOut);
+  const loopPositions = useMemo(() => {
+    const placed = new Map<string, { x: number; y: number }>();
+    const treeTop = placement.cards.size
+      ? Math.min(...[...placement.cards.values()].map((position) => position.y))
+      : 0;
+    let fallback = 0;
+    for (const lane of lanes) {
+      const id = `loop:${lane.slug}`;
+      if (lane.slug === expandedLoop) {
+        const slot = placement.loops.get(id);
+        placed.set(id, { x: slot?.x ?? 0, y: treeTop - FRAME_GAP });
+      } else if (placement.loops.has(id)) {
+        placed.set(id, placement.loops.get(id)!);
+      } else {
+        placed.set(id, { x: fallback, y: LOOP_Y });
+        fallback += LOOP_WIDTH + LOOP_GAP;
+      }
+    }
+    return placed;
+  }, [lanes, expandedLoop, placement]);
+
+  const laidOut = useMemo<CanvasNode[]>(() => {
+    const tree: CardNode[] = [...positions].map(([slug, position]) => {
+      const node = bySlug.get(slug)!;
+      const children = (kids.get(slug) ?? []).filter((child) => keep(child.slug)).length;
+      return {
+        id: slug,
+        type: 'rail',
+        position,
+        selected: slug === selected,
+        draggable: canMove,
+        className: `cat-${node.category}`,
+        data: {
+          node,
+          markers: changed.has(slug) ? [...node.markers, 'changed'] : node.markers,
+          loops: node.loops
+            .map((name) => loops.get(name))
+            .filter((lane): lane is LoopLane => !!lane),
+          children,
+          open: children > 0 && isOpen(slug),
+          hit: hits.has(slug),
+          toggle,
+        },
+      };
+    });
+    const loopNodes: LoopNodeType[] = [...loopPositions].map(([id, position]) => {
+      const lane = loops.get(id.slice('loop:'.length))!;
+      const expanded = lane.slug === expandedLoop;
+      return {
+        id,
+        type: 'loop',
+        position,
+        draggable: false,
+        selectable: true,
+        zIndex: expanded ? 10 : 2,
+        className: cn('rc-loop-node', expanded && 'expanded'),
+        data: {
+          lane,
+          lanes,
+          nodes: bySlug,
+          expanded,
+          selectedTask: selected,
+          onToggle: selectLoop,
+          onApprove: approve,
+          openDoc,
+        },
+      };
+    });
+    return [...loopNodes, ...tree];
+  }, [positions, loopPositions, bySlug, kids, keep, isOpen, selected, expandedLoop, canMove, changed, hits, loops, lanes, toggle, selectLoop, approve, openDoc]);
+
+  const [shown, setShown, onNodesChange] = useNodesState<CanvasNode>(laidOut);
   useEffect(() => setShown(laidOut), [laidOut, setShown]);
 
   const edges = useMemo<Edge[]>(() => {
     const out: Edge[] = [];
+    for (const [parent, ids] of loopAnchors.at) {
+      if (!positions.has(parent)) continue;
+      for (const id of ids) {
+        out.push({
+          id: `l:${parent}>${id}`,
+          source: parent,
+          target: id,
+          sourceHandle: 'out',
+          targetHandle: 'loop-in',
+          type: 'smoothstep',
+          className: 'rc-edge rc-edge-loop',
+          focusable: false,
+        });
+      }
+    }
     for (const slug of positions.keys()) {
       const node = bySlug.get(slug)!;
       if (node.parent && positions.has(node.parent)) {
@@ -292,7 +414,7 @@ function Canvas({
       }
     }
     return out;
-  }, [positions, bySlug, needs, links]);
+  }, [positions, bySlug, needs, links, loopAnchors]);
 
   const subtree = useCallback(
     (slug: string): Set<string> => {
@@ -329,11 +451,13 @@ function Canvas({
         );
       let over = '';
       let best = 0;
-      for (const node of flow.getIntersectingNodes(dragged) as CardNode[]) {
-        const area = overlap(node);
-        if (!own.has(node.id) && area > best) {
+      for (const node of flow.getIntersectingNodes(dragged) as CanvasNode[]) {
+        if (node.type === 'loop') continue;
+        const card = node as CardNode;
+        const area = overlap(card);
+        if (!own.has(card.id) && area > best) {
           best = area;
-          over = node.id;
+          over = card.id;
         }
       }
       return over && over !== current ? over : '';
@@ -346,10 +470,13 @@ function Canvas({
       if (target.current === slug) return;
       target.current = slug;
       setShown((current) =>
-        current.map((node) => ({
-          ...node,
-          className: cn(`cat-${node.data.node.category}`, node.id === slug && 'drop-target'),
-        })),
+        current.map((node) => {
+          if (node.type === 'loop') return node;
+          return {
+            ...node,
+            className: cn(`cat-${node.data.node.category}`, node.id === slug && 'drop-target'),
+          };
+        }),
       );
     },
     [setShown],
@@ -359,13 +486,41 @@ function Canvas({
      when a selected card re-initializes and can zoom the map out under the
      person's click; the explicit Fit all button stays for later. */
   useEffect(() => {
-    if (fitted.current || selected || !initialized || !positions.size) return;
+    if (fitted.current || selected || expandedLoop || !initialized || !positions.size) return;
     fitted.current = true;
     const frame = requestAnimationFrame(() => {
       void flow.fitView({ padding: 0.15, maxZoom: 1, duration: 0 });
     });
     return () => cancelAnimationFrame(frame);
-  }, [flow, initialized, positions, selected]);
+  }, [expandedLoop, flow, initialized, positions, selected]);
+
+  /* Selecting a loop fits its measured frame; collapsing fits everything. */
+  const previousLoop = useRef(expandedLoop);
+  const fittedLoop = useRef('');
+  useEffect(() => {
+    if (!expandedLoop) {
+      fittedLoop.current = '';
+      if (previousLoop.current) void flow.fitView({ padding: 0.15, duration: 350 });
+      previousLoop.current = '';
+      return;
+    }
+    previousLoop.current = expandedLoop;
+    if (fittedLoop.current === expandedLoop) return;
+    const id = `loop:${expandedLoop}`;
+    let tries = 0;
+    const fit = () => {
+      const node = flow.getNode(id) as CanvasNode | undefined;
+      const width = node?.measured?.width ?? 0;
+      if (width < 700) {
+        if (tries++ < 30) requestAnimationFrame(fit);
+        return;
+      }
+      fittedLoop.current = expandedLoop;
+      void flow.fitView({ nodes: [{ id }], padding: 0.12, maxZoom: 1.05, duration: 350 });
+    };
+    const frame = requestAnimationFrame(fit);
+    return () => cancelAnimationFrame(frame);
+  }, [expandedLoop, flow, shown]);
 
   /* Find and an outside selection pan the camera; a click on the canvas
      never moves what the person just clicked. */
@@ -388,7 +543,7 @@ function Canvas({
 
   return (
     <div className="rc-canvas">
-      <ReactFlow<CardNode, Edge>
+      <ReactFlow<CanvasNode, Edge>
         nodes={shown}
         edges={edges}
         nodeTypes={NODE_TYPES}
@@ -403,21 +558,32 @@ function Canvas({
         selectNodesOnDrag={false}
         attributionPosition="top-right"
         onNodeClick={(_, node) => {
+          if (node.type === 'loop') {
+            const slug = node.id.slice('loop:'.length);
+            if (slug !== expandedLoop) selectLoop(slug);
+            return;
+          }
           fromCanvas.current = true;
           select(node.id);
         }}
         onNodeDoubleClick={(_, node) => {
+          if (node.type === 'loop') return;
           if ((kids.get(node.id) ?? []).length) toggle(node.id);
         }}
         onPaneClick={() => {
           if (selected) select(selected);
         }}
-        onNodeDrag={(_, node) => mark(dropTarget(node))}
+        onNodeDrag={(_, node) => {
+          if (node.type === 'loop') return;
+          mark(dropTarget(node as CardNode));
+        }}
         onNodeDragStop={(_, node) => {
-          const dst = dropTarget(node);
+          if (node.type === 'loop') return;
+          const card = node as CardNode;
+          const dst = dropTarget(card);
           mark('');
           setShown(laidOut);
-          if (dst) propose(node.id, dst);
+          if (dst) propose(card.id, dst);
         }}
       >
         <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} />
@@ -429,6 +595,11 @@ function Canvas({
           nodeBorderRadius={6}
         />
         <Panel position="top-left" className="rc-tools">
+          {expandedLoop ? (
+            <button type="button" className="rf-chip on" onClick={() => selectLoop(expandedLoop)}>
+              Whole project
+            </button>
+          ) : null}
           <button type="button" className="rf-chip" onClick={() => void flow.fitView({ padding: 0.15, duration: 350 })}>
             Fit all
           </button>
