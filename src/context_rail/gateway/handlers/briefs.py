@@ -1,4 +1,4 @@
-"""``rail loop brief``: the context an agent in any tool works an item from."""
+"""``rail work brief``: the context an agent in any tool works an item from."""
 
 from __future__ import annotations
 
@@ -138,7 +138,7 @@ def _review_target(
                 raise WriteRefused(
                     "INVALID_STATE",
                     f"no candidate is recorded for {item!r}; the implementer records one with "
-                    f"`rail loop candidate {item} --commit <sha>`",
+                    f"`rail work candidate {item} --commit <sha>`",
                     {"reason": "no_candidate", "item": item},
                 )
             raise WriteRefused(
@@ -150,7 +150,7 @@ def _review_target(
             raise WriteRefused(
                 "INVALID_STATE",
                 f"no candidate is recorded for {item!r}; the implementer records one with "
-                f"`rail loop candidate {item} --commit <sha>`",
+                f"`rail work candidate {item} --commit <sha>`",
                 {"reason": "no_candidate", "item": item},
             )
         return candidate, None
@@ -165,7 +165,7 @@ def _review_target(
         raise WriteRefused(
             "INVALID_STATE",
             f"no result or candidate is recorded for {item!r}; record a result with "
-            f"`rail loop result {item} --body-file <file>`",
+            f"`rail work result {item} --body-file <file>`",
             {"reason": "no_result_or_candidate", "item": item},
         )
     return candidate, result_info

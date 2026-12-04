@@ -272,7 +272,7 @@ This kit is the front door. The detailed operator skills live under `skills/`:
 | `context-rail-workflows` | You need custom types, statuses, transitions or BA/PO |
 | `context-rail-pack-authoring` | You are creating or changing a pack |
 | `context-rail-surface` | You work from `types`, `next`, `show`, `explain`, `why` |
-| `context-rail-loop` | You hand out, record, verify or review agent work |
+| `context-rail-loop` | You hand out, record, verify or review agent work, or run a modeled loop |
 | `context-rail-ops` | You doctor, reindex, recover or ship |
 | `context-rail-onboarding` | You are adopting the rail in a new project |
 

@@ -77,7 +77,7 @@ def test_managed_block_says_start_here(skill_store: Path) -> None:
     assert "## Start here" in agents
     assert agents.index("## Start here") < agents.index("## The loop")
     assert "rail overview" in agents
-    assert "rail loop brief <item> --role" in agents
+    assert "rail work brief <item> --role" in agents
 
 
 def test_claude_agent_file_points_at_the_brief(approved_store: Path) -> None:
@@ -85,7 +85,7 @@ def test_claude_agent_file_points_at_the_brief(approved_store: Path) -> None:
     assert is_ok(result), result
     agents_dir = approved_store.parent / ".claude" / "agents"
     implementer = (agents_dir / "implementer.md").read_text(encoding="utf-8")
-    assert "rail loop brief <item> --role implementer" in implementer
+    assert "rail work brief <item> --role implementer" in implementer
     profile = parse_doc(
         "workspace/profiles/implementer/profile.md",
         (approved_store / "workspace" / "profiles" / "implementer" / "profile.md").read_bytes(),

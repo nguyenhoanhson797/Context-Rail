@@ -110,6 +110,28 @@ def test_pack_authoring_skill_teaches_recipes_and_canvas() -> None:
         assert phrase in flat, phrase
 
 
+def test_generated_skills_teach_the_loop_lifecycle() -> None:
+    lead = _flat("src/context_rail/skills/rail-coordinate/SKILL.md")
+
+    for phrase in (
+        "rail loop new",
+        "rail loop start",
+        "rail loop advance",
+        "rail loop done",
+        "loop_required",
+        "rail read loops",
+        "rail consent",
+    ):
+        assert phrase in lead, phrase
+
+    header = (
+        (ROOT / "skills/context-rail-loop/SKILL.md")
+        .read_text(encoding="utf-8")
+        .split("\n---", 1)[0]
+    )
+    assert "modeled loop" in header
+
+
 def test_public_docs_keep_native_orchestration_native() -> None:
     for rel in (
         "docs/agent-onboarding/references/capabilities.md",

@@ -157,7 +157,7 @@ def _record_legacy_review(
         raise WriteRefused(
             "INVALID_STATE",
             f"no candidate was recorded for {slug!r} at {commit[:12]}; "
-            f"record it first with `rail loop candidate {slug} --commit {commit[:12]}`",
+            f"record it first with `rail work candidate {slug} --commit {commit[:12]}`",
             {"reason": "no_candidate", "item": slug, "commit": commit},
         )
     implementer = str(candidate["seat"] or candidate["actor"])

@@ -83,7 +83,7 @@ def seed_activity(store: Path, *, stuck: str, too_long: str) -> Seeded:
     """Write the quiet activity and the over-budget candidate into one pilot store.
 
     The quiet Record is the ``item.updated`` kind a real Item move appends, and
-    the candidate is the ``candidate.recorded`` payload ``rail loop candidate``
+    the candidate is the ``candidate.recorded`` payload ``rail work candidate``
     writes. Only their stamps and measurements are unusual, which is exactly
     what the digest's stuck and too-long selections read.
     """

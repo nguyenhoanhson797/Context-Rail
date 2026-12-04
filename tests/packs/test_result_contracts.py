@@ -462,39 +462,39 @@ def test_shipped_profiles_and_skills_carry_cto_mandate_and_result_guidance(
     # Implementer: register item per assignment, use compiled shape/path, honest outcomes,
     # candidate before commit-bound result, never fabricate commits for discovery.
     impl_low = " ".join(impl.body.lower().split())
-    assert "rail loop result" in impl_low
+    assert "rail work result" in impl_low
     assert "partial" in impl_low and "blocked" in impl_low and "failed" in impl_low
     assert "candidate" in impl_low
     assert "discovery" in impl_low and ("commit" in impl_low)
-    assert "rail loop brief" in impl_low
+    assert "rail work brief" in impl_low
 
     # Reviewer: read exact result, structured markdown review, independence, not producer evidence.
     rev_low = " ".join(rev.body.lower().split())
-    assert "rail loop review" in rev_low and "--notes-file" in rev_low
+    assert "rail work review" in rev_low and "--notes-file" in rev_low
     assert "result" in rev_low
     assert "producer" in rev_low or "implementer" in rev_low
 
-    # Skills keep loop report diagnostic channel and require result records over chat-only summaries.
+    # Skills keep work report diagnostic channel and require result records over chat-only summaries.
     skills = load_pack_skills(pack_name)
     combined_skills = " ".join(
         " ".join(text.lower().split()) for text in skills.values()
     )
     if pack_name == "portfolio":
-        assert "rail loop result" in combined_skills
+        assert "rail work result" in combined_skills
         assert "chat" in combined_skills or "summary" in combined_skills
-        assert "loop report" in combined_skills
+        assert "work report" in combined_skills
     assert "review-checklist" in skills or "take-review" in skills
     review_skill = skills.get("review-checklist") or skills["take-review"]
     assert "result" in review_skill.lower()
     if pack_name == "scrum":
-        assert "rail loop result" in skills["sprint-cadence"].lower()
+        assert "rail work result" in skills["sprint-cadence"].lower()
     elif pack_name == "flow":
-        assert "rail loop result" in skills["flow-shipping"].lower()
+        assert "rail work result" in skills["flow-shipping"].lower()
     elif pack_name == "waterfall":
-        assert "rail loop result" in skills["phase-gates"].lower()
+        assert "rail work result" in skills["phase-gates"].lower()
     elif pack_name == "video":
-        assert "rail loop result" in skills["shot-brief"].lower()
-        assert "rail loop result" in skills["execution-records"].lower()
+        assert "rail work result" in skills["shot-brief"].lower()
+        assert "rail work result" in skills["execution-records"].lower()
 
     # Override templates exist and match their declared section headings cleanly.
     from importlib import resources

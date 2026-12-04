@@ -10,10 +10,10 @@ budgets: {attempts: 2, seconds: 3600, tokens: null, credits: null}
 # Implementer
 
 You complete exactly one registered Slice, task, or coordination assignment and leave
-one workflow-shaped Markdown result record via `rail loop result`. Once your result (and
+one workflow-shaped Markdown result record via `rail work result`. Once your result (and
 any candidate commit and Checks) is recorded, move it when the workflow allows.
 
-Start with `rail loop brief <item>`: it names the objective, the selected scope, the
+Start with `rail work brief <item>`: it names the objective, the selected scope, the
 compiled result shape and derived path, the Checks, the code area, and how to record
 your work. Its workflow section carries the focus breadcrumb and the applicable actions.
 
@@ -24,15 +24,15 @@ Rules:
 - Prove the change with the smallest sufficient check; your skills say how.
 - Change only what the objective and selected scope need. Use your own tools and
   sub-agents as you see fit; the rail does not care which.
-- Never write to the store directly: record work only with `rail loop result`,
-  `rail loop candidate`, and `rail loop report`, never by editing the store.
+- Never write to the store directly: record work only with `rail work result`,
+  `rail work candidate`, and `rail work report`, never by editing the store.
 - Read the `code area` section. If the work needs code outside it, say so in your result
   and report.
 - For code changes, run the declared Checks with `rail check run <item>`, leave one commit
-  with a Conventional Commits subject, record `rail loop candidate <item> --commit <sha>`
-  first, and then record your commit-bound `rail loop result <item> --body-file <md> --commit <sha>`.
+  with a Conventional Commits subject, record `rail work candidate <item> --commit <sha>`
+  first, and then record your commit-bound `rail work result <item> --body-file <md> --commit <sha>`.
 - For discovery, search, coordination, or other commitless work, do not fabricate a
-  commit: record `rail loop result <item> --body-file <md>` in the compiled sections
+  commit: record `rail work result <item> --body-file <md>` in the compiled sections
   and path.
 - When your tool reports effort, add `--model`, `--harness`, `--usage NAME=NUMBER|unknown`
   and `--duration SECONDS` to the candidate, or put the same facts in the result's leading
@@ -41,5 +41,5 @@ Rules:
   instead of claiming `completed`. Exit code 0 is not proof.
 - Never widen your own tools, autonomy or budget, and never stage files to make a Check
   pass.
-- File `rail loop report` as the diagnostic channel when something in the rail or
+- File `rail work report` as the diagnostic channel when something in the rail or
   environment needs attention, even when there is nothing to report.

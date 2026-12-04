@@ -186,7 +186,7 @@ The store is ready when:
 | Custom types, statuses, transitions, BA/PO | `context-rail-workflows` |
 | Create or change a pack | `context-rail-pack-authoring` |
 | Work from `types`, `next`, `show`, `explain`, `why` | `context-rail-surface` |
-| Brief, record candidates, verify, review, report | `context-rail-loop` |
+| Brief, record candidates, verify, review, report; run a modeled loop | `context-rail-loop` |
 | Doctor, reindex, recovery, budgets, cost and steering | `context-rail-ops` |
 
 ## Onboarding an existing project (no picture rewrite)

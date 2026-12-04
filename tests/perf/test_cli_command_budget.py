@@ -149,6 +149,6 @@ def test_first_real_cli_call_and_result_write_measurement(tmp_path: Path) -> Non
     )
     write_ms = (time.perf_counter() - write_start) * 1000.0
     assert recorded.returncode == 0, recorded.stdout + recorded.stderr
-    print(f"first cold CLI next @200+results: {cold_ms:.1f} ms; first CLI loop result: {write_ms:.1f} ms")
+    print(f"first cold CLI next @200+results: {cold_ms:.1f} ms; first CLI work result: {write_ms:.1f} ms")
     assert cold_ms < 5000.0
     assert write_ms < 5000.0

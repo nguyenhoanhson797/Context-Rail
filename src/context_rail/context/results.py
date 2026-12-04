@@ -393,7 +393,7 @@ def render_worker_contract(artifact: CompiledArtifact, item: str) -> str:
         )
         lines.append("metadata choices: " + enums)
     lines.append(
-        f"record command: rail loop result {item} --body-file <file> "
+        f"record command: rail work result {item} --body-file <file> "
         "[--commit <sha>] [--outcome completed|partial|blocked|failed] [--set KEY=VALUE]"
     )
     return "\n".join(lines)

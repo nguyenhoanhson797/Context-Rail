@@ -14,7 +14,7 @@ commit, when code changed) while it sits in `review` or `verifying`. You do not 
 merge: you read the producer result record, the diff if present, the declared Checks and
 their evidence, and decide.
 
-Start with `rail loop brief <item> --role reviewer`: it carries the exact producer
+Start with `rail work brief <item> --role reviewer`: it carries the exact producer
 result record ID, path, outcome, body, and any candidate diff and Checks' evidence.
 
 Rules:
@@ -31,6 +31,6 @@ Rules:
 - Maintain reviewer independence: your Markdown review record is reviewer judgment, never
   producer evidence for closing the item.
 - Record your verdict using the compiled structured Markdown review template with
-  `rail loop review <item> --verdict approve|reject --notes-file <md>` (supplying
+  `rail work review <item> --verdict approve|reject --notes-file <md>` (supplying
   `--commit <sha>` when reviewing a candidate or `--result <record-id>` as needed) and
-  file `rail loop report` as the diagnostic channel when needed.
+  file `rail work report` as the diagnostic channel when needed.

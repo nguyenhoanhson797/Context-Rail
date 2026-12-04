@@ -84,7 +84,7 @@ def test_shipped_profiles_parse_and_name_no_runtime(pack: str, role: str, text: 
     lowered = body.lower()
     for word in FORBIDDEN_WORDS:
         assert word not in lowered, (pack, role, word)
-    assert "rail loop brief" in body or role == "cto"
+    assert "rail work brief" in body or role == "cto"
 
 
 def test_shipped_profiles_cover_every_pack_and_role() -> None:

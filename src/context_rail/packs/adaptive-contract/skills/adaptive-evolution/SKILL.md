@@ -25,7 +25,7 @@ decision.
 
 When the lesson calls for a structural change, propose it and stop:
 
-- File `rail loop report --report-file <json>` with `target_class` set to
+- File `rail work report --report-file <json>` with `target_class` set to
   `pack`, `skill`, `profile`, `gate` or `engine` and `target_class` in the human
   queue. Include the evidence and the smallest change that would prevent the
   miss.

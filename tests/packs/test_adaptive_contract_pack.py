@@ -138,7 +138,7 @@ def test_evolution_keeps_lessons_short_and_pack_edits_human_only(tmp_path: Path)
     skill = load_pack_skills("adaptive-contract")["adaptive-evolution"]
     assert "under 150 lines" in skill
     assert "Never edit `pack.yaml`, `surface.yaml`, `layout.yaml`" in skill
-    assert "rail loop report" in skill
+    assert "rail work report" in skill
     assert "rail ops measure usage" in skill
 
 

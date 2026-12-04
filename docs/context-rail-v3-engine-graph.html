@@ -1240,8 +1240,8 @@
 
       <div class="card loop-graph">
         <svg viewBox="0 0 1120 560" role="img" aria-labelledby="loop-title loop-desc">
-          <title id="loop-title">The agent record loop with loop result</title>
-          <desc id="loop-desc">Brief, work in your own tool, record a candidate commit for code work and a Markdown result with rail loop result (commitless for research/discovery, or with --commit for code), run the checks, review the result or commit and move the item form a continuous loop. Brief is a read surface; check, review and move are gated on fresh proof.</desc>
+          <title id="loop-title">The agent record loop with work result</title>
+          <desc id="loop-desc">Brief, work in your own tool, record a candidate commit for code work and a Markdown result with rail work result (commitless for research/discovery, or with --commit for code), run the checks, review the result or commit and move the item form a continuous loop. Brief is a read surface; check, review and move are gated on fresh proof.</desc>
           <defs>
             <marker id="arrowLoop" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto" markerUnits="strokeWidth">
               <path d="M0 0 L10 4 L0 8 z" fill="#64748b"/>
@@ -1276,7 +1276,7 @@
           <g class="node step--report" aria-label="Record candidate or result">
             <rect x="643" y="351" width="180" height="58" rx="14"/>
             <text class="step-title" x="733" y="375" text-anchor="middle"><tspan class="step-no">03 </tspan>Candidate / Result</text>
-            <text class="step-sub" x="733" y="394" text-anchor="middle">loop result [candidate]</text>
+            <text class="step-sub" x="733" y="394" text-anchor="middle">work result [candidate]</text>
           </g>
           <g class="node step--gate" aria-label="Check">
             <rect x="480" y="451" width="160" height="58" rx="14"/>
@@ -1307,13 +1307,13 @@
         <table class="loop-table">
           <thead><tr><th>Step</th><th>Command</th><th>What it gives you</th></tr></thead>
           <tbody>
-            <tr><td class="rel-name">01 Brief</td><td><code>rail loop brief &lt;item&gt; --role implementer</code></td><td>The work order: objective, selected scope, conventions, constraints, selected files, checks, allowed rail methods, code area, workflow breadcrumb and declared result contract. Read only; <code>--max_chars N</code> takes 100 to 32000.</td></tr>
+            <tr><td class="rel-name">01 Brief</td><td><code>rail work brief &lt;item&gt; --role implementer</code></td><td>The work order: objective, selected scope, conventions, constraints, selected files, checks, allowed rail methods, code area, workflow breadcrumb and declared result contract. Read only; <code>--max_chars N</code> takes 100 to 32000.</td></tr>
             <tr><td class="rel-name">02 Work</td><td><em>any coding tool</em></td><td>The agent works in its own checkout with its own sub-agents. The engine has no process executor, so the rail starts nothing and watches nothing.</td></tr>
-            <tr><td class="rel-name">03a Candidate (code)</td><td><code>rail loop candidate &lt;item&gt; --commit &lt;sha&gt;</code></td><td>For code work: an immutable Record of the commit that will be judged, with its base, profile and free-text model, harness, usage and duration.</td></tr>
-            <tr><td class="rel-name">03b Result</td><td><code>rail loop result &lt;item&gt; --body-file &lt;file&gt; [--commit &lt;sha&gt;]</code></td><td>Workflow-shaped Markdown result artifact (<code>--commit</code> omitted for commitless research/discovery; bound to the candidate SHA for code). The body may open with an effort block: <code>duration_s</code>, <code>usage</code> (tokens, requests), <code>model</code>, <code>harness</code>.</td></tr>
+            <tr><td class="rel-name">03a Candidate (code)</td><td><code>rail work candidate &lt;item&gt; --commit &lt;sha&gt;</code></td><td>For code work: an immutable Record of the commit that will be judged, with its base, profile and free-text model, harness, usage and duration.</td></tr>
+            <tr><td class="rel-name">03b Result</td><td><code>rail work result &lt;item&gt; --body-file &lt;file&gt; [--commit &lt;sha&gt;]</code></td><td>Workflow-shaped Markdown result artifact (<code>--commit</code> omitted for commitless research/discovery; bound to the candidate SHA for code). The body may open with an effort block: <code>duration_s</code>, <code>usage</code> (tokens, requests), <code>model</code>, <code>harness</code>.</td></tr>
             <tr><td class="rel-name">04 Check</td><td><code>rail check declare</code> · <code>rail check run &lt;check-or-item&gt;</code></td><td>The proof. A pass is <code>fresh</code> only while its definition and inputs still match; <code>stale</code> is not a pass, and <code>missing</code> and <code>unknown</code> stay distinct.</td></tr>
-            <tr><td class="rel-name">05 Review</td><td><code>rail loop review &lt;item&gt; [--commit &lt;sha&gt;] [--result &lt;id&gt;] --verdict approve|reject --notes-file &lt;file&gt;</code></td><td>A different actor judges the current result or candidate commit. The done gate prefers the item's latest candidate and current result, so an older review is stale.</td></tr>
-            <tr><td class="rel-name">06 Move</td><td><code>rail change move &lt;item&gt; &lt;status&gt;</code></td><td>The gate reads the latest candidate, current completed result and review. <code>rail loop report</code> and <code>rail loop triage</code> feed the human view, and <code>rail read digest</code> summarises.</td></tr>
+            <tr><td class="rel-name">05 Review</td><td><code>rail work review &lt;item&gt; [--commit &lt;sha&gt;] [--result &lt;id&gt;] --verdict approve|reject --notes-file &lt;file&gt;</code></td><td>A different actor judges the current result or candidate commit. The done gate prefers the item's latest candidate and current result, so an older review is stale.</td></tr>
+            <tr><td class="rel-name">06 Move</td><td><code>rail change move &lt;item&gt; &lt;status&gt;</code></td><td>The gate reads the latest candidate, current completed result and review. <code>rail work report</code> and <code>rail work triage</code> feed the human view, and <code>rail read digest</code> summarises.</td></tr>
           </tbody>
         </table>
       </div>
@@ -1422,7 +1422,7 @@ rail overview</code></pre>
           <div class="dot">09</div>
           <div class="body card">
             <div class="body-head"><span class="badge badge--cto">CTO</span><h3>Read the work order</h3></div>
-            <pre class="cmd"><code>rail loop brief write-the-write-path --role implementer</code></pre>
+            <pre class="cmd"><code>rail work brief write-the-write-path --role implementer</code></pre>
             <p>One leaf's objective, selected scope, conventions, constraints, selected files, checks and allowed rail methods, inside a character budget. Read only: it records and moves nothing, and it takes no lock.</p>
           </div>
         </article>
@@ -1431,9 +1431,9 @@ rail overview</code></pre>
           <div class="dot">10</div>
           <div class="body card">
             <div class="body-head"><span class="badge badge--cto">CTO</span><h3>Record the candidate and result</h3></div>
-            <pre class="cmd"><code>rail loop candidate write-the-write-path --commit &lt;sha&gt; --key day-1-b
-rail loop result write-the-write-path --body-file result.md --commit &lt;sha&gt; --key day-1-r</code></pre>
-            <p>For code work, record the commit with <code>loop candidate</code> and then record the Markdown result bound to that commit (for commitless research/discovery, omit <code>--commit</code>). The agent did the work in its own tool; the rail only records it.</p>
+            <pre class="cmd"><code>rail work candidate write-the-write-path --commit &lt;sha&gt; --key day-1-b
+rail work result write-the-write-path --body-file result.md --commit &lt;sha&gt; --key day-1-r</code></pre>
+            <p>For code work, record the commit with <code>work candidate</code> and then record the Markdown result bound to that commit (for commitless research/discovery, omit <code>--commit</code>). The agent did the work in its own tool; the rail only records it.</p>
           </div>
         </article>
 
@@ -1441,7 +1441,7 @@ rail loop result write-the-write-path --body-file result.md --commit &lt;sha&gt;
           <div class="dot">11</div>
           <div class="body card">
             <div class="body-head"><span class="badge badge--cto">CTO</span><h3>Review the result</h3></div>
-            <pre class="cmd"><code>rail loop review write-the-write-path --commit &lt;sha&gt; --verdict approve --notes-file review.md --key day-1-c</code></pre>
+            <pre class="cmd"><code>rail work review write-the-write-path --commit &lt;sha&gt; --verdict approve --notes-file review.md --key day-1-c</code></pre>
             <p>Must be a different actor from the implementer; the charter may also require a different model. The verdict binds to the current result (and commit when applicable), and the done gate prefers the item's latest candidate and current result.</p>
           </div>
         </article>
@@ -1451,8 +1451,8 @@ rail loop result write-the-write-path --body-file result.md --commit &lt;sha&gt;
           <div class="body card">
             <div class="body-head"><span class="badge badge--any">human + CTO</span><h3>Learn, close, repeat</h3></div>
             <pre class="cmd"><code>rail change move write-the-write-path done --expect &lt;etag&gt;
-rail loop report write-the-write-path --report-file report.json
-rail loop triage
+rail work report write-the-write-path --report-file report.json
+rail work triage
 rail read digest
 rail gate</code></pre>
             <p>The move reads the latest candidate and its review. Triage turns report clusters into fixes, proposals or engine issues. Digest shows what is stuck or too long. CI gates approval and done gates, never a Check run.</p>
@@ -1686,7 +1686,7 @@ rail gate</code></pre>
         kind: "executor",
         title: "Your tool, the executor",
         blurb: "Any coding tool works the item its own way, with its own native sub-agents, in its own checkout. The rail launches nothing and holds no process executor.",
-        points: ["The brief is a read; the tool decides how the work is done.", "The tool commits, then rail loop candidate records that commit.", "A cmd check still runs one bounded command with a hard timeout, scrubbed environment and capped output.", "Nothing about the attempt reaches the store until the agent records it."],
+        points: ["The brief is a read; the tool decides how the work is done.", "The tool commits, then rail work candidate records that commit.", "A cmd check still runs one bounded command with a hard timeout, scrubbed environment and capped output.", "Nothing about the attempt reaches the store until the agent records it."],
         meta: "context/work_brief.py · gateway/handlers/candidates.py"
       },
       files: {

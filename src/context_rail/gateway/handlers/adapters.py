@@ -56,13 +56,13 @@ def _commands(roles: tuple[str, ...]) -> str:
     """The record loop, naming the roles that take a brief in this store."""
     names = ", ".join(roles)
     return (
-        f"- `rail overview` shows work and human waits; `rail loop brief <item> --role <role>` "
+        f"- `rail overview` shows work and human waits; `rail work brief <item> --role <role>` "
         f"gives the work order ({names}) for your own tool/sub-agents.\n"
-        "- Research/commitless work: `rail loop result <item> --body-file <md>` (never fabricate a commit).\n"
-        "- Code work: commit, `rail loop candidate <item> --commit <sha>`, then `rail loop result <item> --body-file <md> --commit <sha>`.\n"
-        "- `rail check run <item>`, separate reviewer `rail loop brief <item> --role <role>` + "
-        "`rail loop review <item> --verdict approve|reject --notes-file <md>`, then `rail change move <item> <status>`.\n"
-        "- `rail loop report <item> --report-file <json>` logs diagnostics; human-only actions need the printed confirm phrase."
+        "- Research/commitless work: `rail work result <item> --body-file <md>` (never fabricate a commit).\n"
+        "- Code work: commit, `rail work candidate <item> --commit <sha>`, then `rail work result <item> --body-file <md> --commit <sha>`.\n"
+        "- `rail check run <item>`, separate reviewer `rail work brief <item> --role <role>` + "
+        "`rail work review <item> --verdict approve|reject --notes-file <md>`, then `rail change move <item> <status>`.\n"
+        "- `rail work report <item> --report-file <json>` logs diagnostics; human-only actions need the printed confirm phrase."
     )
 
 
@@ -682,12 +682,12 @@ def _agents_payload(
         "- Refusals: read `error.code`/`error.details` — `CONFLICT` re-read; `AMBIGUOUS_FOCUS` pass `--into`; `NO_FOCUS` pass `--rel part_of=` or start container; `stale` re-run `rail check run`; `approval_mismatch` reapprove `pack:<name>` then the charter (a named lead may sign when the charter allows it).",
         "## Start here",
         "- CTO owns design within charter and requires one registered item + Markdown result record per assignment (incl. discovery).",
-        "- Coordinators: `rail overview`. Workers: `rail loop brief <item> --role <role>` for your role, rules, compiled result shape, and skills.",
+        "- Coordinators: `rail overview`. Workers: `rail work brief <item> --role <role>` for your role, rules, compiled result shape, and skills.",
         "## The loop",
         "The rail does not run agents; your tool runs sub-agents and merges in git. Rail keeps work order, proof and record:",
         _commands(roles),
         "## Effort and cost",
-        "- Record what the tool reported on `rail loop candidate` (`--model`, `--harness`, "
+        "- Record what the tool reported on `rail work candidate` (`--model`, `--harness`, "
         "`--usage NAME=NUMBER|unknown`, `--duration SECONDS`) or in a result's leading `---` block. "
         "`rail ops measure usage --group-by item|model|harness|role|profile|skill` rolls it up; "
         "`unknown` stays unknown, money is never a counter, and a budget warns rather than refuses.",
@@ -822,7 +822,7 @@ def _claude_agent_body(role: str) -> str:
     return (
         f"# Context Rail {role}\n\n"
         f"You act as the Context Rail {role}. Start with "
-        f"`rail loop brief <item> --role {role}` (the CTO starts with `rail overview`) "
+        f"`rail work brief <item> --role {role}` (the CTO starts with `rail overview`) "
         "and follow its role section.\n"
     )
 

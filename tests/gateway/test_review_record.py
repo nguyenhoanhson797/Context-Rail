@@ -1,4 +1,4 @@
-"""``rail loop review`` records a verdict on a candidate any tool produced."""
+"""``rail work review`` records a verdict on a candidate any tool produced."""
 
 from __future__ import annotations
 
@@ -122,7 +122,7 @@ def test_legacy_review_requires_recorded_candidate(tmp_path: Path) -> None:
     )
 
     assert refusal(result) == ("INVALID_STATE", "no_candidate")
-    assert "rail loop candidate" in result["error"]["message"]
+    assert "rail work candidate" in result["error"]["message"]
     assert records_of(store, "review.verdict") == []
 
 

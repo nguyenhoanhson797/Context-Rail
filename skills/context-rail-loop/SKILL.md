@@ -1,6 +1,6 @@
 ---
 name: context-rail-loop
-description: 'Use when handing out, recording, verifying, or reviewing agent work through Context Rail: brief, workflow-shaped Markdown result records (commitless research or commit-bound code), candidate, review, report, digest, and refusals.'
+description: 'Use when handing out, recording, verifying, or reviewing agent work through Context Rail: brief, workflow-shaped Markdown result records (commitless research or commit-bound code), candidate, review, report, digest, refusals, and the modeled loop lifecycle (recipe steps, start and step gates, human consent).'
 ---
 
 # Context Rail — the record loop

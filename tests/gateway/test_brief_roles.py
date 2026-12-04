@@ -1,4 +1,4 @@
-"""``rail loop brief`` in a store with roles: a seat reads only the briefs it may grant."""
+"""``rail work brief`` in a store with roles: a seat reads only the briefs it may grant."""
 
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ def test_a_seat_reads_the_brief_of_its_own_role(seated: SimpleNamespace) -> None
     value = result["value"]
     assert value["role"] == "implementer"
     assert tuple(value["sections"]) == (*WORK_BRIEF_SECTIONS, "result")
-    assert "rail loop candidate" in value["sections"]["recording"]
+    assert "rail work candidate" in value["sections"]["recording"]
 
 
 def test_the_lead_reads_a_role_it_can_grant(

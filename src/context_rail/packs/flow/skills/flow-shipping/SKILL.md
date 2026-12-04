@@ -12,9 +12,9 @@ tags: []
 
 - Pull a story into work with `rail do start --item <story> --etag <etag>` from
   `backlog` or `ready`. It moves to `building`.
-- Require each subagent assignment to record its `rail loop result` Markdown record (not
-  chat-only summaries), plus `rail loop candidate` when code changed; keep
-  `rail loop report` for diagnostic issues.
+- Require each subagent assignment to record its `rail work result` Markdown record (not
+  chat-only summaries), plus `rail work candidate` when code changed; keep
+  `rail work report` for diagnostic issues.
 - When a built story's result, candidate (if code changed), and Checks pass, send it to
   its separated review with `rail do request-review --item <story> --etag <etag>`.
 - Ship a story only after a current completed result and its Markdown review approve

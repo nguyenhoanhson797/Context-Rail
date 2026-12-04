@@ -25,11 +25,11 @@ def _agents(store: Path) -> str:
 def test_agents_payload_describes_native_subagent_loop(approved_store: Path) -> None:
     text = _agents(approved_store)
 
-    assert "rail loop brief" in text
-    assert "rail loop candidate" in text
-    assert "rail loop review" in text
+    assert "rail work brief" in text
+    assert "rail work candidate" in text
+    assert "rail work review" in text
     assert "sub-agent" in text
-    assert "rail loop report" in text
+    assert "rail work report" in text
     assert "rail check run" in text
 
 

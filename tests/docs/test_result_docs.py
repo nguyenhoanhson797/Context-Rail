@@ -99,9 +99,9 @@ def test_every_adapter_for_every_shipped_pack_teaches_result_protocol_under_50_l
     for rel in ("AGENTS.md", "CLAUDE.md", "GEMINI.md", ".cursor/rules/context-rail.mdc"):
         body = (root / rel).read_text(encoding="utf-8")
         low = body.lower()
-        assert "rail loop result" in low, (pack, rel)
+        assert "rail work result" in low, (pack, rel)
         assert "discovery" in low or "commitless" in low, (pack, rel)
-        assert "rail loop candidate" in low, (pack, rel)
+        assert "rail work candidate" in low, (pack, rel)
         assert "cto" in low and ("markdown result" in low or "result record" in low), (pack, rel)
 
 
@@ -199,9 +199,9 @@ def test_public_docs_and_skills_document_result_records_and_limits() -> None:
 
     # Engine coordination skill explains result records and registered assignments.
     coord = _read("src/context_rail/skills/rail-coordinate/SKILL.md")
-    assert "rail loop result" in coord
+    assert "rail work result" in coord
     assert "discovery" in coord.lower() or "commitless" in coord.lower()
-    assert "rail loop report" in coord
+    assert "rail work report" in coord
     assert "duration_s" in coord
     assert "measure usage" in coord
     assert "`task` preset" in coord
@@ -211,14 +211,14 @@ def test_public_docs_and_skills_document_result_records_and_limits() -> None:
     assert "rail work brief|candidate|result|review|report" in agents_md
     assert "never launches an agent" in agents_md
 
-    # Engine-graph HTML guide includes loop result in #loop and matches len(TOOLS).
+    # Engine-graph HTML guide includes work result in #loop and matches len(TOOLS).
     from context_rail.gateway.tools import TOOLS
 
     engine_graph = _read("docs/context-rail-v3-engine-graph.html")
     loop_start = engine_graph.index('<section class="section" id="loop">')
     loop_end = engine_graph.index("</section>", loop_start)
     loop_section = engine_graph[loop_start:loop_end]
-    assert "loop result" in loop_section
+    assert "work result" in loop_section
     assert "research/discovery" in loop_section.lower()
     assert f"{len(TOOLS)} tools" in engine_graph
     assert f"{len(TOOLS)}-tool tuple" in engine_graph

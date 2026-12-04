@@ -99,7 +99,7 @@ def test_no_pack_ships_a_work_order_template(pack: str) -> None:
 @pytest.mark.parametrize("pack", PACKS)
 def test_the_cto_names_how_to_propose_a_change(pack: str) -> None:
     body = load_pack_profile(pack, "cto").body
-    assert "rail loop report" in body and "--report-file" in body
+    assert "rail work report" in body and "--report-file" in body
     assert "rail ops measure usage" in body and "rail ops measure versions" in body
     for field in REPORT_FIELDS:
         assert f"`{field}`" in body, (pack, field)

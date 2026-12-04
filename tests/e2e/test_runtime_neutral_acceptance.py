@@ -62,7 +62,7 @@ def test_name_mode_item_reaches_done_without_any_agent(
     brief = invoke("brief", {"item": leaf_item.slug}, store=store, actor="cto")
     assert is_ok(brief), brief
     assert brief["value"]["role"] == "implementer"
-    assert "rail loop candidate" in brief["value"]["sections"]["recording"]
+    assert "rail work candidate" in brief["value"]["sections"]["recording"]
 
     worktree, tip = work_in_a_worktree(leaf_item, tmp_path)
     candidate = invoke(

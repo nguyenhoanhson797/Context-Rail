@@ -11,7 +11,7 @@ reading the engine source.
 | `context-rail-workflows` | Custom document types, statuses, transitions, BA/PO steps, pack switching |
 | `context-rail-pack-authoring` | Creating or adjusting a pack: presets, required metadata, defaults, declarative placement |
 | `context-rail-surface` | Working from `model`, `types`, `next`, `show`, `explain` and `why` without reading the pack |
-| `context-rail-loop` | Handing out and recording agent work: brief → candidate → verify → review → report |
+| `context-rail-loop` | Handing out and recording agent work: brief → candidate → verify → review → report; plus modeled loops and recipe steps |
 | `context-rail-ops` | Doctor, reindex, recovery, git sync, budgets, cost, steering, test lanes |
 
 Each `SKILL.md` is short and routes to `references/` only when needed:

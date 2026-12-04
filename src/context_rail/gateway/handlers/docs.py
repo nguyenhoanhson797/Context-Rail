@@ -1041,7 +1041,7 @@ def _require_gate(ctx: Context, doc: Doc, target: str, actor: str) -> None:
                 "candidate": facts.candidate,
                 "missing": ["result"],
                 "reasons": reasons,
-                "command": f"rail loop result {doc.slug} --body-file <file>",
+                "command": f"rail work result {doc.slug} --body-file <file>",
             },
         )
 

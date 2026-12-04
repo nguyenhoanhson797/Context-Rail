@@ -327,7 +327,7 @@ def _recorded_candidate(ctx: Context, item: str, revision: str) -> dict[str, Any
         raise WriteRefused(
             "NOT_FOUND",
             f"{revision!r} is not a recorded candidate of {item!r}; record it with "
-            f"`rail loop candidate {item} --commit <sha>`",
+            f"`rail work candidate {item} --commit <sha>`",
             {"item": item, "candidate": revision},
         )
     return found

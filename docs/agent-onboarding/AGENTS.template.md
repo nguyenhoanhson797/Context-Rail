@@ -268,7 +268,7 @@ one is installed:
 - `context-rail-workflows` — custom types, statuses, transitions, BA/PO
 - `context-rail-pack-authoring` — create or change a pack
 - `context-rail-surface` — work from the compiled surface only
-- `context-rail-loop` — brief, candidate, result, review, report
+- `context-rail-loop` — brief, candidate, result, review, report; modeled loops and recipe steps
 - `context-rail-ops` — doctor, reindex, recover, ship
 
 If no skill is installed, `rail --help`, `rail types`, `rail model`, `rail

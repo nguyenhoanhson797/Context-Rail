@@ -461,16 +461,16 @@ def _recording(
         ]
         if compiled_results is not None:
             lines.append(
-                f"2. rail loop review {item} [--commit <sha>] [--result <record-id>] "
+                f"2. rail work review {item} [--commit <sha>] [--result <record-id>] "
                 "--verdict approve|reject --notes-file <file> [--set KEY=VALUE]"
             )
         else:
             lines.append(
-                f"2. rail loop review {item} --commit <sha> --verdict approve|reject "
+                f"2. rail work review {item} --commit <sha> --verdict approve|reject "
                 "[--notes-file <file>]"
             )
         lines.append(
-            f"3. rail loop report {item} --report-file <file>   (what you found, or nothing to report)"
+            f"3. rail work report {item} --report-file <file>   (what you found, or nothing to report)"
         )
         return "\n".join(lines)
     lines = [
@@ -481,24 +481,24 @@ def _recording(
         lines.extend(
             (
                 "1. For code changes, commit your change and record a candidate first.",
-                f"2. rail loop candidate {item} --commit <sha> [--model <name>] "
+                f"2. rail work candidate {item} --commit <sha> [--model <name>] "
                 "[--harness <tool>] [--usage <counter>=<n>] [--duration <seconds>]",
-                f"3. rail loop result {item} --body-file <file> [--commit <sha>] "
+                f"3. rail work result {item} --body-file <file> [--commit <sha>] "
                 "[--outcome completed|partial|blocked|failed] [--set KEY=VALUE]",
                 f"4. rail check run {item}   (add --worktree <path> to run in your own checkout)",
                 f"5. rail change move {item} <status> --expect <etag>   (when the workflow allows it)",
-                f"6. rail loop report {item} --report-file <file>   (what you found, or nothing to report)",
+                f"6. rail work report {item} --report-file <file>   (what you found, or nothing to report)",
             )
         )
     else:
         lines.extend(
             (
                 "1. Commit your change.",
-                f"2. rail loop candidate {item} --commit <sha> [--model <name>] "
+                f"2. rail work candidate {item} --commit <sha> [--model <name>] "
                 "[--harness <tool>] [--usage <counter>=<n>] [--duration <seconds>]",
                 f"3. rail check run {item}   (add --worktree <path> to run in your own checkout)",
                 f"4. rail change move {item} <status> --expect <etag>   (when the workflow allows it)",
-                f"5. rail loop report {item} --report-file <file>   (what you found, or nothing to report)",
+                f"5. rail work report {item} --report-file <file>   (what you found, or nothing to report)",
             )
         )
     return "\n".join(lines)

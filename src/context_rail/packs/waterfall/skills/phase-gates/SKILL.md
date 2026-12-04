@@ -13,9 +13,9 @@ tags: []
 - Start a planned phase with `rail do start-phase --item <phase> --etag <etag>`. It
   moves to `designing`. Move its deliverables through `building` and `testing` with
   `rail change move` as their work moves.
-- Require each subagent assignment to record a `rail loop result` Markdown record (not
-  chat-only summaries), plus `rail loop candidate` when code changed; keep
-  `rail loop report` for diagnostic issues.
+- Require each subagent assignment to record a `rail work result` Markdown record (not
+  chat-only summaries), plus `rail work candidate` when code changed; keep
+  `rail work report` for diagnostic issues.
 - Complete a phase with `rail do complete-phase --item <phase> --etag <etag>` when it is
   in `testing`. The rail refuses it while a deliverable is open (the phase requires its
   children to be done) or while its done gate or phase result record is unmet. If it

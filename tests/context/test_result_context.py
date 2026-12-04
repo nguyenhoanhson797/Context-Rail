@@ -188,7 +188,7 @@ def test_worker_brief_lists_contract_headings_metadata_and_command(tmp_path: Pat
         assert heading in text
     assert "channel" in text
     assert "research" in text
-    assert "rail loop result" in text
+    assert "rail work result" in text
 
     with as_human():
         bug_brief = invoke("brief", {"item": items["b_a"], "role": "implementer"}, store=store, actor=None)
@@ -232,7 +232,7 @@ def test_reviewer_brief_in_non_git_store_delivers_commitless_result_and_refuses_
     assert "impl-a" in val["text"]
     assert "completed" in val["text"]
     assert "Investigated auth flow." in val["text"]
-    assert "rail loop review" in val["text"]
+    assert "rail work review" in val["text"]
 
 
 def test_reviewer_brief_with_candidate_missing_result_is_diagnostic_not_approval(
@@ -439,7 +439,7 @@ def test_worker_seat_brief_keeps_contract_after_partial_result(tmp_path: Path) -
     text = brief["value"]["text"]
     for heading in DEFAULT_PRODUCER_SECTIONS:
         assert heading in text
-    assert "rail loop result" in text
+    assert "rail work result" in text
     assert partial["value"]["record"] in text
     assert "partial" in text
 

@@ -10,7 +10,7 @@ tags: []
 ---
 ### Take review
 
-- Read the exact current producer result record (`rail loop result`) before approving;
+- Read the exact current producer result record (`rail work result`) before approving;
   never treat reviewer notes as producer evidence.
 - The take matches the shot's storyboard and acceptance: framing, movement, duration
   and the details the acceptance names.
@@ -29,5 +29,5 @@ tags: []
 - Partial, blocked, or failed outcomes and unknowns are reported honestly instead of being
   presented as completed work.
 
-Write your structured Markdown review verdict (`rail loop review --notes-file <md>`).
+Write your structured Markdown review verdict (`rail work review --notes-file <md>`).
 Approve only what the evidence shows; reject when result or check evidence is missing.

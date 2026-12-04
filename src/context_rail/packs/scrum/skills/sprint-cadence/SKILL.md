@@ -12,9 +12,9 @@ tags: []
 
 - Start a sprint with `rail do start-sprint --item <sprint> --etag <etag>` once its
   Stories are ready. It moves the sprint from `todo` or `ready` to `doing`.
-- Require each subagent assignment to record a `rail loop result` Markdown record (not
-  chat-only summaries), plus `rail loop candidate` when code changed; keep
-  `rail loop report` for diagnostic issues.
+- Require each subagent assignment to record a `rail work result` Markdown record (not
+  chat-only summaries), plus `rail work candidate` when code changed; keep
+  `rail work report` for diagnostic issues.
 - Close a sprint with `rail do close-sprint --item <sprint> --etag <etag>` only when
   every Story and task in it is finished and the sprint itself has a current completed
   result record.

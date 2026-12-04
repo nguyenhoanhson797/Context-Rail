@@ -1,4 +1,4 @@
-"""``rail loop candidate`` records a commit any tool produced for an item."""
+"""``rail work candidate`` records a commit any tool produced for an item."""
 
 from __future__ import annotations
 

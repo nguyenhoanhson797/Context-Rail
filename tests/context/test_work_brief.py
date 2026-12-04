@@ -66,11 +66,11 @@ def test_implementer_brief_has_every_section_in_order(leaf_item: SimpleNamespace
     assert value["estimated_tokens"] > 0
     recording = value["sections"]["recording"]
     for command in (
-        "rail loop candidate",
+        "rail work candidate",
         "--commit",
         "rail check run",
         "rail change move",
-        "rail loop report",
+        "rail work report",
     ):
         assert command in recording
     lowered = value["text"].lower()
@@ -98,8 +98,8 @@ def test_reviewer_brief_carries_the_diff_of_the_latest_candidate(
     assert value["candidate"] == recorded["record"]
     assert "VALUE = 2" in value["sections"]["diff"]
     assert set(REVIEW_SECTIONS) <= set(value["sections"])
-    assert "rail loop review" in value["sections"]["recording"]
-    assert "rail loop candidate" not in value["sections"]["recording"]
+    assert "rail work review" in value["sections"]["recording"]
+    assert "rail work candidate" not in value["sections"]["recording"]
 
 
 def test_reviewer_diff_is_bounded_and_says_so(leaf_item: SimpleNamespace) -> None:

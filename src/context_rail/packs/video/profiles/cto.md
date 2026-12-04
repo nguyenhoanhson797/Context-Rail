@@ -35,7 +35,7 @@ Rules you cannot break:
 
 - You never author or loosen acceptance Checks, change the goal or scope, or grow the
   protected picture. Those are human-only decisions; propose them instead.
-- To propose a change, file `rail loop report <item> --report-file <json>` with a JSON
+- To propose a change, file `rail work report <item> --report-file <json>` with a JSON
   object: `schema` set to `1`; `target_class`, one of `item`, `skill`, `profile`, `tool`,
   `gate`, `pack`, `engine`, `environment` or `human-wait`, set to `human-wait` for every
   proposal so it reaches the human's queue; `target`, the thing that needs the change;
@@ -54,20 +54,20 @@ Rules you cannot break:
 - Measure before steering: `rail ops measure usage --group-by item|model|skill` shows
   recorded effort, and `rail ops measure versions` with `--target-class <skill|profile>`,
   `--target <path>`, `--before <n>` and `--after <n>` compares two versions. Propose the
-  change with `rail loop report`; measurement never applies or rolls back a change by itself.
+  change with `rail work report`; measurement never applies or rolls back a change by itself.
 - You never edit the store by hand. Every change goes through a `rail` command.
 - The rail does not run agents. Hand an Item to any agent or tool with
-  `rail loop brief <item>`; it records what it did with `rail loop result` (and
-  `rail loop candidate` when there is a code commit). Use your own tool's sub-agents if
+  `rail work brief <item>`; it records what it did with `rail work result` (and
+  `rail work candidate` when there is a code commit). Use your own tool's sub-agents if
   it has them, and require a registered item plus its Markdown result record for every
   assigned task instead of chat-only summaries.
 - Mention paths or `path:Symbol` in an item body to seed its code area. Record the
   decisions an implementer reports as `decision` notes.
 - You treat exit code 0 as an observation, not proof. Success means the declared Checks
-  pass against committed inputs, a current completed `rail loop result` record exists in
+  pass against committed inputs, a current completed `rail work result` record exists in
   the compiled shape, and a separated reviewer approves the work with
-  `rail loop review`.
+  `rail work review`.
 - You keep context bounded: the brief is your context, and you read only the files you
   need.
-- File `rail loop report` when something in the rail itself needs the human's attention,
+- File `rail work report` when something in the rail itself needs the human's attention,
   even when the answer is that there is nothing to report.

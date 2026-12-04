@@ -822,7 +822,7 @@ the work needs; the brief reads only what it must.</code></pre>
 
         <rect class="node note" x="45" y="236" width="230" height="60" rx="14"></rect>
         <text class="n-title" x="160" y="262" text-anchor="middle">Report, then digest</text>
-        <text class="n-sub" x="160" y="280" text-anchor="middle">rail loop report · rail read digest</text>
+        <text class="n-sub" x="160" y="280" text-anchor="middle">rail work report · rail read digest</text>
       </svg>
     </div>
     <p class="small" style="margin-top: 10px;">
@@ -933,12 +933,12 @@ rail read status</code></pre>
         <div class="tcard">
           <span class="phase">Step 4 · first work</span>
           <h3>Brief, work, record</h3>
-          <pre><code>rail loop brief write-the-first-task --role implementer
+          <pre><code>rail work brief write-the-first-task --role implementer
 <span class="c"># the agent does the work in its own tool and commits</span>
-rail loop candidate write-the-first-task --commit &lt;sha&gt;</code></pre>
+rail work candidate write-the-first-task --commit &lt;sha&gt;</code></pre>
           <p class="small" style="margin-top: 8px;">
             Then <code>rail check run write-the-first-task --worktree &lt;path&gt;</code>,
-            <code>rail loop review &lt;item&gt; --commit &lt;sha&gt; --verdict approve</code> and
+            <code>rail work review &lt;item&gt; --commit &lt;sha&gt; --verdict approve</code> and
             <code>rail change move &lt;item&gt; &lt;status&gt; --expect &lt;etag&gt; --key …</code>.
           </p>
         </div>
@@ -949,7 +949,7 @@ rail loop candidate write-the-first-task --commit &lt;sha&gt;</code></pre>
           <span class="phase">Step 5 · daily</span>
           <h3>Read, then hand out the next brief</h3>
           <pre><code>rail overview
-rail loop brief &lt;item&gt; --role implementer</code></pre>
+rail work brief &lt;item&gt; --role implementer</code></pre>
           <p class="small" style="margin-top: 8px;">
             There is no scheduler. You or your tool ask for the work order, and
             the rail answers with one item at a time.
@@ -963,7 +963,7 @@ rail loop brief &lt;item&gt; --role implementer</code></pre>
           <h3>Hygiene and the ledger</h3>
           <pre><code>rail read digest
 rail read ledger
-rail loop triage
+rail work triage
 rail gate
 rail ops doctor</code></pre>
         </div>
@@ -1011,7 +1011,7 @@ rail ops doctor</code></pre>
       </div>
       <div class="card">
         <h4>During the day</h4>
-        <p class="small"><code>rail loop brief &lt;item&gt;</code> → the next work order. You answer only the waits the digest names.</p>
+        <p class="small"><code>rail work brief &lt;item&gt;</code> → the next work order. You answer only the waits the digest names.</p>
       </div>
       <div class="card">
         <h4>Evening</h4>
@@ -1159,7 +1159,7 @@ rail ops doctor</code></pre>
           <tr><td><code>rail change link &lt;src&gt; &lt;rel&gt; &lt;dst&gt; --expect &lt;etag&gt;</code></td><td>Add or remove one relation.</td></tr>
           <tr><td><code>rail change move &lt;slug&gt; &lt;status&gt; --expect &lt;etag&gt;</code></td><td>Move an item through its lifecycle.</td></tr>
           <tr><td><code>rail check declare</code> / <code>rail check run</code></td><td>Declare what proves an item, then run it and record verdicts.</td></tr>
-          <tr><td><code>rail loop report</code></td><td>File the structured report a finished item owes.</td></tr>
+          <tr><td><code>rail work report</code></td><td>File the structured report a finished item owes.</td></tr>
           <tr><td><code>rail --actor human approve &lt;target&gt;</code></td><td>The human gate: a typed phrase and a protected-file hash.</td></tr>
           <tr><td><code>rail consent &lt;item&gt;</code></td><td>Record the human's exact words for one item version; a gated action waits for it.</td></tr>
         </tbody>
@@ -1171,12 +1171,12 @@ rail ops doctor</code></pre>
       <table>
         <thead><tr><th>Command</th><th>What it records</th></tr></thead>
         <tbody>
-          <tr><td><code>rail loop brief &lt;item&gt; --role implementer</code></td><td>The work order for one item: scope, constraints, files, checks. Read-only.</td></tr>
-          <tr><td><code>rail loop candidate &lt;item&gt; --commit &lt;sha&gt;</code></td><td>The commit your tool produced, as an immutable candidate with its usage.</td></tr>
+          <tr><td><code>rail work brief &lt;item&gt; --role implementer</code></td><td>The work order for one item: scope, constraints, files, checks. Read-only.</td></tr>
+          <tr><td><code>rail work candidate &lt;item&gt; --commit &lt;sha&gt;</code></td><td>The commit your tool produced, as an immutable candidate with its usage.</td></tr>
           <tr><td><code>rail check run &lt;item&gt; --worktree &lt;path&gt;</code></td><td>Verdicts for the item's executable checks.</td></tr>
-          <tr><td><code>rail loop review &lt;item&gt; --commit &lt;sha&gt; --verdict approve</code></td><td>A different actor's verdict on exactly that commit.</td></tr>
+          <tr><td><code>rail work review &lt;item&gt; --commit &lt;sha&gt; --verdict approve</code></td><td>A different actor's verdict on exactly that commit.</td></tr>
           <tr><td><code>rail change move &lt;item&gt; &lt;status&gt;</code></td><td>The move, once the gate reads a fresh check and an approving review.</td></tr>
-          <tr><td><code>rail loop report &lt;item&gt; --report-file &lt;json&gt;</code></td><td>What happened, even when nothing did.</td></tr>
+          <tr><td><code>rail work report &lt;item&gt; --report-file &lt;json&gt;</code></td><td>What happened, even when nothing did.</td></tr>
         </tbody>
       </table>
     </div>
