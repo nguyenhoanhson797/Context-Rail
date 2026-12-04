@@ -14,6 +14,7 @@ import {
   Position,
   ReactFlow,
   ReactFlowProvider,
+  useNodesInitialized,
   useNodesState,
   useReactFlow,
   type Edge,
@@ -23,7 +24,7 @@ import {
 import '@xyflow/react/dist/style.css';
 import { ChevronDown, GitBranch, Target } from '../icons';
 import { cn } from '../ui';
-import { MARKER_LABEL, type LoopLane, type MapNode } from './map';
+import { MARKER_LABEL, isWaiting, stepName, stepText, type LoopLane, type MapNode } from './map';
 
 const COL = 296;
 const ROW = 96;
@@ -71,6 +72,7 @@ export default function MapCanvas(props: MapCanvasProps) {
 const Card = memo(function Card({ data, selected }: NodeProps<CardNode>) {
   const { node, markers, loops, children, open, hit, toggle } = data;
   const share = node.rollup?.total ? Math.round((node.rollup.complete / node.rollup.total) * 100) : 0;
+  const waiting = loops.some(isWaiting);
   return (
     <div
       className={cn(
@@ -79,6 +81,7 @@ const Card = memo(function Card({ data, selected }: NodeProps<CardNode>) {
         markers.includes('focus') && 'focused',
         markers.includes('path') && 'on-path',
         hit && 'hit',
+        waiting && 'waiting',
         selected && 'selected',
       )}
     >
@@ -94,13 +97,13 @@ const Card = memo(function Card({ data, selected }: NodeProps<CardNode>) {
       {loops.length ? (
         <div className="rc-loops">
           {loops.map((lane) => (
-            <span className="rc-loop" key={lane.slug} title={`${lane.title} · ${lane.stepsMet}/${lane.stepsTotal} steps met`}>
-              <b>{lane.slug}</b>
-              {lane.step
-                ? ` ${lane.step.index}/${lane.step.total} ${lane.step.kind}`
-                : lane.complete
-                  ? ' done'
-                  : ` ${lane.state}`}
+            <span
+              className={cn('rc-loop', isWaiting(lane) && 'waiting')}
+              key={lane.slug}
+              title={`${lane.title} · ${stepText(lane)} · ${lane.stepsMet}/${lane.stepsTotal} steps met${lane.step && !lane.step.met && lane.step.missing[0] ? ` · ${lane.step.missing[0]}` : ''}`}
+            >
+              <b>{lane.step ? `${lane.step.index}/${lane.step.total} ${stepName(lane)}` : lane.complete ? 'complete' : lane.state}</b>
+              {lane.step ? <em>{lane.step.met ? 'met' : lane.step.kind === 'human' ? 'needs you' : 'open'}</em> : null}
               {lane.assignee ? <em>@{lane.assignee}</em> : null}
             </span>
           ))}
@@ -114,6 +117,11 @@ const Card = memo(function Card({ data, selected }: NodeProps<CardNode>) {
           </span>
         ))}
         <span className="ra-spacer" />
+        {node.attachments ? (
+          <span className="rc-artifacts" title={`${node.attachments} attached note(s), check(s) and record(s)`}>
+            {`${node.attachments} attached`}
+          </span>
+        ) : null}
         {node.rollup ? (
           <span className="rc-roll" title={`${share}% complete`}>
             <b>{node.rollup.complete}</b>/{node.rollup.total}
@@ -194,8 +202,10 @@ function Canvas({
   propose,
 }: MapCanvasProps) {
   const flow = useReactFlow<CardNode, Edge>();
+  const initialized = useNodesInitialized();
   const [links, setLinks] = useState(true);
   const fromCanvas = useRef(false);
+  const fitted = useRef(false);
   const target = useRef('');
 
   const bySlug = useMemo(() => new Map(nodes.map((node) => [node.slug, node])), [nodes]);
@@ -345,6 +355,18 @@ function Canvas({
     [setShown],
   );
 
+  /* One fit when the cards are measured. React Flow's own fitView prop re-runs
+     when a selected card re-initializes and can zoom the map out under the
+     person's click; the explicit Fit all button stays for later. */
+  useEffect(() => {
+    if (fitted.current || selected || !initialized || !positions.size) return;
+    fitted.current = true;
+    const frame = requestAnimationFrame(() => {
+      void flow.fitView({ padding: 0.15, maxZoom: 1, duration: 0 });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [flow, initialized, positions, selected]);
+
   /* Find and an outside selection pan the camera; a click on the canvas
      never moves what the person just clicked. */
   useEffect(() => {
@@ -372,10 +394,10 @@ function Canvas({
         nodeTypes={NODE_TYPES}
         onNodesChange={onNodesChange}
         colorMode={theme}
-        fitView
-        fitViewOptions={{ padding: 0.15, maxZoom: 1 }}
         minZoom={0.15}
         maxZoom={1.75}
+        zoomOnScroll={false}
+        preventScrolling={false}
         nodesConnectable={false}
         elementsSelectable
         selectNodesOnDrag={false}

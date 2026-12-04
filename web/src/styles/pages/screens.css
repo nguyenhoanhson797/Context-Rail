@@ -381,6 +381,123 @@
 .rm-loose-head h2 { margin: 0; color: var(--text-2); font-size: var(--fs-md); font-weight: 650; }
 .rm-loose-head span { color: var(--text-4); font-size: var(--fs-2xs); }
 
+/* ---------- project map: the loop in process ---------- */
+.rm-sub { margin: 4px 0 0; max-width: 70ch; color: var(--text-3); font-size: var(--fs-xs); line-height: 1.5; }
+.rm-now {
+  margin-top: 14px;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+.rm-now-head { display: flex; align-items: baseline; gap: 8px; }
+.rm-now-head h2 { margin: 0; color: var(--text-2); font-size: var(--fs-2xs); font-weight: 650; letter-spacing: .06em; text-transform: uppercase; }
+.rm-now-head span { color: var(--text-4); font-size: var(--fs-2xs); }
+.rm-now-rail { display: flex; gap: 8px; margin-top: 8px; overflow-x: auto; padding-bottom: 2px; }
+.rm-lane {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 320px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--st-in-progress);
+  border-radius: var(--r);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.rm-lane:hover { border-color: var(--accent-line); }
+.rm-lane.waiting { border-left-color: var(--amber); background: color-mix(in srgb, var(--amber) 7%, var(--surface)); }
+.rm-lane.blocked { border-left-color: var(--red); }
+.rm-lane.complete { border-left-color: var(--st-done); }
+.rm-lane-top { display: flex; align-items: center; gap: 8px; }
+.rm-lane-top b {
+  display: -webkit-box;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 620;
+  line-height: 1.3;
+}
+.rm-lane-state { flex: none; color: var(--text-4); font-size: var(--fs-2xs); letter-spacing: .05em; text-transform: uppercase; }
+.rm-lane-meta { display: flex; align-items: center; gap: 6px; color: var(--text-4); font-size: var(--fs-2xs); }
+.rm-lane-step { color: var(--text-2); font-size: var(--fs-2xs); font-weight: 600; }
+.rm-lane-why {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--amber);
+  font-size: var(--fs-2xs);
+  line-height: 1.4;
+}
+.rm-steps { display: inline-flex; align-items: center; gap: 3px; }
+.rm-steps i { width: 14px; height: 4px; border-radius: var(--r-full); background: var(--surface-3); }
+.rm-steps i.done { background: var(--st-done); }
+.rm-steps i.on { background: var(--accent); }
+.rm-steps i.on.met { background: var(--st-done); }
+.rm-steps i.on.human { background: var(--amber); }
+.rm-needs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 12px;
+  padding: 9px 12px;
+  border: 1px solid color-mix(in srgb, var(--amber) 34%, var(--border));
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--amber) 7%, var(--surface));
+}
+.rm-needs-head { display: inline-flex; align-items: center; gap: 5px; color: var(--amber); font-size: var(--fs-xs); }
+.rm-needs ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.rm-need {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 460px;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-full);
+  background: var(--surface);
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-2xs);
+  text-align: left;
+  cursor: pointer;
+}
+.rm-need:hover { border-color: var(--amber); }
+.rm-need-kind {
+  flex: none;
+  padding: 0 5px;
+  border-radius: var(--r-full);
+  background: color-mix(in srgb, var(--amber) 16%, var(--surface));
+  color: var(--amber);
+  font-weight: 650;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.rm-need-kind.need-blocked { background: color-mix(in srgb, var(--red) 14%, var(--surface)); color: var(--red); }
+.rm-need-why { color: var(--text-4); }
+.rm-needs-hint { flex-basis: 100%; margin: 0; color: var(--text-4); font-size: var(--fs-2xs); }
+.rm-needs-hint code { color: var(--text-2); font-family: var(--mono); }
+.rm-panel-loops > li { display: block; padding: 6px 0; }
+.rm-panel-loops > li + li { border-top: 1px solid var(--border); }
+.rm-panel-loop { display: flex; flex-direction: column; gap: 3px; }
+.rm-panel-loop b { color: var(--text); font-size: var(--fs-xs); font-weight: 620; }
+.rm-panel-loop.waiting b { color: var(--amber); }
+.rm-panel-loop-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--text-4); font-size: var(--fs-2xs); }
+.rm-panel-loop-why { color: var(--amber); font-size: var(--fs-2xs); }
+.rm-panel-loop-tasks { color: var(--text-3); font-size: var(--fs-2xs); }
+
 /* ---------- project map: canvas ---------- */
 .rm-page .rf-chip.on { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent); }
 .rm-view-btn { display: inline-flex; align-items: center; gap: 5px; width: auto; padding: 0 9px; }
@@ -418,6 +535,15 @@
 .rc-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: calc(100% - 120px); }
 .rc-tools .rf-chip { display: inline-flex; align-items: center; gap: 5px; background: var(--surface); box-shadow: var(--shadow-sm); }
 .rc-hint { color: var(--text-4); font-size: var(--fs-2xs); }
+.rc-card.waiting { border-left-color: var(--amber); }
+.rc-card.waiting:not(.selected) { background: color-mix(in srgb, var(--amber) 6%, var(--surface)); }
+.rc-loop.waiting {
+  border-color: color-mix(in srgb, var(--amber) 40%, var(--border));
+  background: color-mix(in srgb, var(--amber) 9%, var(--surface));
+  color: var(--amber);
+}
+.rc-loop.waiting b { color: var(--amber); }
+.rc-artifacts { color: var(--text-4); font-size: var(--fs-2xs); white-space: nowrap; }
 
 .rc-card {
   display: flex;
@@ -951,3 +1077,24 @@
 @media (prefers-reduced-motion: reduce) {
   .rm-search, .rm-twist, .rm-twist svg { transition: none; }
 }
+
+/* The loop approval dialog: the compact lane button opens it, and the human's
+   own words are the only thing that can enable Record approval. */
+.rm-need-row { display: flex; align-items: stretch; gap: 6px; }
+.rm-need-row .rm-need { flex: 1; min-width: 0; }
+.rm-need-approve { flex: none; align-self: center; }
+.rm-panel-approve { margin-top: 6px; }
+.rm-approve-summary { display: flex; flex-direction: column; gap: 3px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); }
+.rm-approve-summary b { font-size: var(--fs-sm); }
+.rm-approve-summary span { color: var(--text-3); font-size: var(--fs-xs); }
+.rm-approve-summary em { color: var(--amber); font-size: var(--fs-xs); font-style: normal; }
+.rm-approve-label { display: block; font-size: var(--fs-2xs); letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); margin-bottom: 4px; }
+.rm-approve-results { margin: 10px 0; display: flex; flex-direction: column; gap: 6px; }
+.rm-approve-result { display: flex; flex-direction: column; gap: 2px; padding: 7px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-2); }
+.rm-approve-result b { font-size: var(--fs-xs); }
+.rm-approve-result code { font-size: var(--fs-2xs); color: var(--text-2); }
+.rm-approve-result span { font-size: var(--fs-2xs); color: var(--text-3); }
+.rm-approve-field { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; font-size: var(--fs-xs); color: var(--text-2); }
+.rm-approve-words { width: 100%; min-height: 92px; resize: vertical; font: inherit; }
+.rm-approve-gate { margin: 8px 0 0; color: var(--amber); font-size: var(--fs-2xs); line-height: 1.5; }
+.rm-approve-note { margin: 6px 0 0; }

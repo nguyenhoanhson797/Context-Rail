@@ -22,8 +22,8 @@ export function parseAddress(hash: string): {route: string; params: URLSearchPar
     if(!docValid(id))return {route:'notfound',params};params.set('doc',id);return {route:'summary',params};
   }
   const [name,...rest]=head.split('/');
-  /* The bare address is the owner's layer: the Summary. */
-  const route=!name?'summary':Object.hasOwn(ALIASES,name)?ALIASES[name]:name;
+  /* The bare address is the canvas: the picture, the live loop and what waits on you. */
+  const route=!name?'lens':Object.hasOwn(ALIASES,name)?ALIASES[name]:name;
   if(!ROUTES.has(route))return {route:'notfound',params};
   /* A sub-route of the Atlas is its altitude; one the page does not have is an address the app does not know. */
   if(route==='atlas'&&rest.length) {

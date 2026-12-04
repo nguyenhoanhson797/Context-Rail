@@ -391,7 +391,7 @@ export default function App() {
       <section role="group" aria-label="Track"><div className="side-label">Track</div>{slots.map((slot) => navItem(slot.route, slot.title))}</section>
       {/* The declared screens come from the pack; these read the store itself,
           so they are the same four for every project type. */}
-      <section role="group" aria-label="Understand"><div className="side-label">Understand</div>{(['now','lens','activity','doctor'] as Route[]).map((entry) => navItem(entry))}</section>
+      <section role="group" aria-label="Understand"><div className="side-label">Understand</div>{(['lens','now','activity','doctor'] as Route[]).map((entry) => navItem(entry))}</section>
       </nav><div className="side-bot">
         <button type="button" className="sitem rail-util-link" onClick={()=>openOverlay('health')} title={healthLabel}><span className={`rail-health-dot ${healthTone}`} aria-hidden="true"/><span className="trunc">{healthTone==='ok'?'Healthy':healthTone==='bad'?'Health needs attention':healthTone==='warn'?'Health warnings':'Health unknown'}</span></button>
         <button type="button" className="sitem rail-util-link" onClick={()=>openOverlay('rules')}><FileText className="i" strokeWidth={1.8} size={15}/><span className="trunc">Rules</span></button>

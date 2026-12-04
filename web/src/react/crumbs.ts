@@ -19,7 +19,7 @@ import { object, rows, text, type Route } from './contracts';
 
 /** The routes the drill-down chain covers. Every other route keeps the single
     crumb it always had: the page's own name. */
-export const TRAIL_ROUTES = ['overview', 'outcomes', 'traceability', 'lens'] as const;
+export const TRAIL_ROUTES = ['overview', 'outcomes', 'traceability'] as const;
 
 export interface Crumb {
   /** Stable identity for the row; never shown. */
@@ -201,20 +201,7 @@ export function trailOf(route: string, params: URLSearchParams, model: CrumbMode
     });
     return trail;
   }
-  /* the task lens: the outcome the task serves is its parent */
-  const task = params.get('task') || '';
-  if (!task) {
-    return [root(), { key: 'lens', label: 'Lens', route: 'lens', params: {}, current: true }];
-  }
-  const owners = ownersOf(model, (entry) => entry.tasks.includes(task));
-  const trail: Crumb[] = [root(), ...parentCrumb(owners)];
-  trail.push({
-    key: `task:${task}`,
-    label: clip(model.tasks[task] || task),
-    hint: sharedHint(model.tasks[task], owners.length),
-    route: 'lens',
-    params: { task },
-    current: true,
-  });
-  return trail;
+  /* The map is the owner layer's canvas, not a drill-down: it keeps its one
+     declared title and never invents a parent. */
+  return [];
 }

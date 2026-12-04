@@ -70,12 +70,13 @@ class LoopRow:
     preset: str
     recipe: str | None
     step: int
+    etag: str
 
 
 def loop_row(ctx: Context, slug: str) -> LoopRow:
     """The one loop document named ``slug``, refused when it is missing or shared."""
     rows = ctx.index.conn.execute(
-        "SELECT path, title, status, category, preset FROM docs "
+        "SELECT path, title, status, category, preset, etag FROM docs "
         "WHERE slug = ? AND primitive = 'loop' AND broken = 0 ORDER BY path",
         (slug,),
     ).fetchall()
@@ -91,7 +92,7 @@ def loop_row(ctx: Context, slug: str) -> LoopRow:
             f"the slug {slug!r} matches more than one loop",
             {"reason": "loop_ambiguous", "loop": slug},
         )
-    path, title, status, category, preset = rows[0]
+    path, title, status, category, preset, etag = rows[0]
     fields = {
         key: json.loads(value)
         for key, value in ctx.index.conn.execute(
@@ -118,6 +119,7 @@ def loop_row(ctx: Context, slug: str) -> LoopRow:
         preset=preset,
         recipe=recipe if isinstance(recipe, str) and recipe else None,
         step=step,
+        etag=etag,
     )
 
 
@@ -559,6 +561,7 @@ def lane(ctx: Context, row: LoopRow) -> dict[str, Any]:
                 "preset": declared.preset,
                 "select": declared.select,
                 "name": declared.name,
+                "after_work": row.step - 1 > recipe.work_index,
                 "gate": declared.gate,
                 "met": evidence["met"],
                 "missing": evidence["missing"],
@@ -587,6 +590,7 @@ def lane(ctx: Context, row: LoopRow) -> dict[str, Any]:
     return {
         "slug": row.slug,
         "title": row.title or row.slug,
+        "etag": row.etag,
         "status": row.status,
         "state": state,
         "blocked": state == "blocked",
@@ -900,6 +904,7 @@ def show(ctx: Context, slug: str, *, limit: int = 20) -> dict[str, Any]:
                 "preset": declared.preset,
                 "select": declared.select,
                 "name": declared.name,
+                "after_work": row.step - 1 > recipe.work_index,
                 "gate": declared.gate,
                 "met": evidence["met"],
                 "missing": evidence["missing"],
@@ -928,6 +933,7 @@ def show(ctx: Context, slug: str, *, limit: int = 20) -> dict[str, Any]:
     return {
         "slug": row.slug,
         "title": row.title or row.slug,
+        "etag": row.etag,
         "status": row.status,
         "state": state,
         "blocked": state == "blocked",
