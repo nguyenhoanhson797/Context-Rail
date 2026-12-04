@@ -748,6 +748,12 @@ def test_a_markdown_record_with_unquoted_yaml_date_does_not_crash_doctor(
     assert "record_tampered" in _codes(store)
 
 
+def test_a_pack_without_an_operating_block_does_not_crash_doctor(tmp_path: Path) -> None:
+    store = init_pack_store(tmp_path, nested_pack_document("nested"))
+
+    assert _doctor(store)["counts"]["error"] == 0
+
+
 def test_legacy_body_inclusive_markdown_record_digest_is_accepted(
     store_factory,
 ) -> None:

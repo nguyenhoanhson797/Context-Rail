@@ -272,7 +272,7 @@ def _context(store: Path, manifest: Manifest, pack: Pack, ix: Index) -> Any:
         pack=pack,
         index=ix,
         model=model,
-        role_mode=bool(pack.operating.roles),
+        role_mode=bool(pack.operating and pack.operating.roles),
     )
 
 
