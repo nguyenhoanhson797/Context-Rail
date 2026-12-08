@@ -17,12 +17,19 @@ nothing here needs it.
 These records are working material: they stay on disk, untracked, and are never
 published.
 
-- Execute loops design: `docs/superpowers/specs/2026-12-02-execute-loops-design.md`
-- Execute loops plan: `docs/superpowers/plans/2026-12-02-execute-loops.md`
-- Bot workspaces design: `docs/superpowers/specs/2026-12-02-bot-workspaces-design.md`
-- Bot workspaces plan: `docs/superpowers/plans/2026-12-02-bot-workspaces.md`
-- Project map design (active next move): `docs/superpowers/specs/2026-11-26-project-map-design.md`
-- Project map plan (active next move): `docs/superpowers/plans/2026-11-26-project-map.md`
+- Project intelligence roadmap (stage order and gates): `docs/superpowers/plans/2026-12-08-project-intelligence-roadmap.md`
+- Agent experience design (active next move, Stage A): `docs/superpowers/specs/2026-12-08-agent-experience-design.md`
+- Agent experience plan (active next move, Stage A): `docs/superpowers/plans/2026-12-08-agent-experience.md`
+- Code-anchored context design (Stage B): `docs/superpowers/specs/2026-12-08-code-anchored-context-design.md`
+- Code-anchored context plan (Stage B): `docs/superpowers/plans/2026-12-08-code-anchored-context.md`
+- RemGraph provider design (Track R): `docs/superpowers/specs/2026-12-08-remgraph-provider-design.md`
+- RemGraph provider plan (Track R): `docs/superpowers/plans/2026-12-08-remgraph-provider.md`
+- Execute loops design (complete): `docs/superpowers/specs/2026-12-02-execute-loops-design.md`
+- Execute loops plan (complete): `docs/superpowers/plans/2026-12-02-execute-loops.md`
+- Bot workspaces design (complete): `docs/superpowers/specs/2026-12-02-bot-workspaces-design.md`
+- Bot workspaces plan (complete): `docs/superpowers/plans/2026-12-02-bot-workspaces.md`
+- Project map design (complete): `docs/superpowers/specs/2026-11-26-project-map-design.md`
+- Project map plan (complete): `docs/superpowers/plans/2026-11-26-project-map.md`
 - Chat-attested operations design: `docs/superpowers/specs/2026-11-26-chat-attested-operations.md`
 - Agent-signed approval design: `docs/superpowers/specs/2026-11-17-agent-signed-approval.md`
 - Runtime-neutral engine design: `docs/superpowers/specs/2026-11-12-runtime-neutral-engine-design.md`
