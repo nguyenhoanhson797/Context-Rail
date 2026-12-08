@@ -536,6 +536,8 @@ def _next_step(context: Context, tool: Tool, params: dict[str, Any]) -> dict[str
     if not isinstance(item, str) or not item.strip():
         return None
     try:
+        if tool.permission != "read":
+            context.index.sync()
         return next_step(context, item.strip(), tool.name)
     except (WriteRefused, SurfaceError):
         return None

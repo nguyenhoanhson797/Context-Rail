@@ -21,7 +21,10 @@ _NOTES = "--verdict approve|reject --notes-file <file>"
 
 
 def next_step(ctx: Context, item: str, after: str | None = None) -> dict[str, str] | None:
-    """``{command, why}`` for ``item``, or None when it is finished or unknown."""
+    """``{command, why}`` for ``item``, or None when it is finished or unknown.
+
+    Reads ``ctx.index`` as it stands; a caller that wrote first syncs it.
+    """
     from context_rail.context import loops, recipes, surface
     from context_rail.context.results import result_context
     from context_rail.kernel import structure
@@ -29,7 +32,6 @@ def next_step(ctx: Context, item: str, after: str | None = None) -> dict[str, st
     from context_rail.model.primitives import FINISHED_CATEGORIES
     from context_rail.store import query
 
-    ctx.index.sync()
     item = _owner(ctx, item)
     rows = recipes.item_rows(ctx.index, ctx.pack, reach=ctx.reach)
     row = next((row for row in rows if row.slug == item), None)
