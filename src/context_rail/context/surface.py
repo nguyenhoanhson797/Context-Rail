@@ -27,6 +27,7 @@ __all__ = [
     "catalog",
     "explain",
     "explain_workflow",
+    "proof_for",
     "render_card",
     "render_workflows",
     "verbs",
@@ -139,6 +140,13 @@ def card(context: Any, slug: str, *, limit: int = CARD_CHARS) -> dict[str, Any]:
         payload["results"] = _surface_results_summary(wf_results)
     payload.update(_operating_card(context, preset.name, doc["slug"]))
     return _bounded(payload, limit)
+
+
+def proof_for(context: Any, slug: str, status: str) -> dict[str, Any]:
+    """What the gate on ``status`` asks of one item: its checks, review and human."""
+    doc = _document(context, slug)
+    workflow = context.pack.workflow_for(doc["preset"] or "")
+    return _proof(context, workflow, doc, status, _gate(context, workflow, doc, status))
 
 
 def explain(

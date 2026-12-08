@@ -84,6 +84,9 @@ class Tool(NamedTuple):
     #: only after its handler is shown to read nothing of the caller's
     #: environment or working directory and to run no process.
     daemon: bool = False
+    #: The param naming the item a successful call acted on (the session's task
+    #: when absent); the gateway answers it with the item's ``next_step``.
+    step_item: str | None = None
 
 
 def listed_names(listing: str) -> frozenset[str]:
@@ -321,6 +324,7 @@ TOOLS: tuple[Tool, ...] = (
         ),
         handler="context_rail.gateway.handlers.checks:verify",
         audience="agent",
+        step_item="target",
     ),
     Tool(
         name="brief",
@@ -334,6 +338,7 @@ TOOLS: tuple[Tool, ...] = (
         ),
         handler="context_rail.gateway.handlers.briefs:brief",
         audience="agent",
+        step_item="item",
     ),
     Tool(
         name="start",
@@ -437,6 +442,7 @@ TOOLS: tuple[Tool, ...] = (
         ),
         handler="context_rail.gateway.handlers.reports:report",
         audience="agent",
+        step_item="item",
     ),
     Tool(
         name="execution record",
@@ -915,6 +921,7 @@ TOOLS: tuple[Tool, ...] = (
         ),
         handler="context_rail.gateway.handlers.tasks:task",
         audience="agent",
+        step_item="item",
         daemon=True,
     ),
     Tool(
@@ -927,6 +934,7 @@ TOOLS: tuple[Tool, ...] = (
         ),
         handler="context_rail.gateway.handlers.tasks:task_start",
         audience="agent",
+        step_item="item",
     ),
     Tool(
         name="task submit",
@@ -950,6 +958,7 @@ TOOLS: tuple[Tool, ...] = (
         ),
         handler="context_rail.gateway.handlers.tasks:task_submit",
         audience="agent",
+        step_item="item",
     ),
     Tool(
         name="task review",
@@ -968,6 +977,7 @@ TOOLS: tuple[Tool, ...] = (
         ),
         handler="context_rail.gateway.handlers.tasks:task_review",
         audience="agent",
+        step_item="item",
     ),
     Tool(
         name="task block",
@@ -980,6 +990,7 @@ TOOLS: tuple[Tool, ...] = (
         ),
         handler="context_rail.gateway.handlers.tasks:task_block",
         audience="agent",
+        step_item="item",
     ),
     Tool(
         name="task note",
@@ -993,6 +1004,7 @@ TOOLS: tuple[Tool, ...] = (
         ),
         handler="context_rail.gateway.handlers.tasks:task_note",
         audience="agent",
+        step_item="item",
     ),
     Tool(
         name="task brief",

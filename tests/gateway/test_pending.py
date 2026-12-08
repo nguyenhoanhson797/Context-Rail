@@ -66,7 +66,7 @@ def test_a_branch_commit_with_no_candidate_is_listed_until_a_result_records_it(
     [entry] = [e for e in listed["value"]["pending"] if e["kind"] == "commit"]
     assert entry["commit"] == commit
     assert entry["command"].startswith(f"rail task submit {role_store.o1} --commit {commit[:12]}")
-    assert listed["value"]["next"]["command"]
+    assert listed["value"]["next_step"]["command"]
 
     body = tmp_path / "result.md"
     body.write_text(result_body(SECTIONS), encoding="utf-8", newline="\n")

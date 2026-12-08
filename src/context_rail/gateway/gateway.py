@@ -484,9 +484,11 @@ def _invoke(
             return _with_command(refusal, tool.name, params)
         handler = _handler(tool.handler)
         _handler_start = time.perf_counter()
-        result = ok(handler(context, params, resolved_actor))
+        value = handler(context, params, resolved_actor)
         _handler_ms = (time.perf_counter() - _handler_start) * 1000.0
-        return result
+        if tool.step_item is not None and isinstance(value, dict) and "next_step" not in value:
+            value = {**value, "next_step": _next_step(context, tool, params)}
+        return ok(value)
     except Exception as exc:  # the boundary converts every fault into a Result
         return _with_command(_failure(exc), requested, params)
     finally:
@@ -505,6 +507,23 @@ def _invoke(
                 "total_ms": total_ms,
             }
         )
+
+
+def _next_step(context: Context, tool: Tool, params: dict[str, Any]) -> dict[str, str] | None:
+    """The item's next command after a successful call; advisory, so a refusal
+    reading it leaves the call's own result standing."""
+    from context_rail.context.next_step import next_step
+    from context_rail.context.surface import SurfaceError
+
+    item = params.get(tool.step_item or "")
+    if not isinstance(item, str) or not item.strip():
+        item = context.identity.task
+    if not isinstance(item, str) or not item.strip():
+        return None
+    try:
+        return next_step(context, item.strip(), tool.name)
+    except (WriteRefused, SurfaceError):
+        return None
 
 
 def _note_call(facts: dict[str, Any], context: Context, requested: Any) -> None:

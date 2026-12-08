@@ -74,7 +74,7 @@ def pending(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
     return {
         "pending": entries,
         "git": git_state,
-        "next": step,
+        "next_step": step,
         "done": not entries,
         "text": text,
     }

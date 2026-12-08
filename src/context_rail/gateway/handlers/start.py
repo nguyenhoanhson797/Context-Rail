@@ -60,7 +60,7 @@ def _bot_start(ctx: Context, max_chars: int) -> dict[str, Any]:
     )
     task = tasks.task(ctx, {"item": slug}, ctx.actor) if slug is not None else None
     brief = _brief_head(ctx, slug, max_chars) if slug is not None else {}
-    step = _task_next(task) if task is not None else {
+    step = _task_step(ctx, slug) if slug is not None else {
         "command": "rail next",
         "why": "no task is bound or assigned to this bot",
     }
@@ -108,7 +108,7 @@ def _bot_start(ctx: Context, max_chars: int) -> dict[str, Any]:
             "omitted": today["omitted"],
         },
         "pending": unrecorded,
-        "next": step,
+        "next_step": step,
         "text": "\n".join(lines),
     }
 
@@ -128,7 +128,7 @@ def _overview_start(ctx: Context, max_chars: int) -> dict[str, Any]:
             "state": overview.get("state"),
             "omitted": overview.get("omitted"),
         },
-        "next": step,
+        "next_step": step,
         "text": head + "\n\n" + overview["text"],
     }
 
@@ -153,17 +153,16 @@ def _brief_head(ctx: Context, slug: str, max_chars: int) -> dict[str, str]:
     }
 
 
-def _task_next(task: dict[str, Any]) -> dict[str, str]:
-    command = task["command"]
-    if task.get("blocked"):
-        why = "the task is held; resolve what blocks it first"
-    elif command.startswith("rail task start"):
-        why = "the task is ready; start it before working"
-    elif command.startswith("rail change move"):
-        why = f"the workflow's next state is {task['next'][0]}"
-    else:
-        why = "the task has no next state; read it"
-    return {"command": command, "why": why}
+def _task_step(ctx: Context, slug: str) -> dict[str, str]:
+    from context_rail.context.next_step import next_step
+
+    step = next_step(ctx, slug, "start")
+    if step is None:
+        return {
+            "command": "rail pending",
+            "why": "the task is finished; check nothing is left unrecorded",
+        }
+    return step
 
 
 def _max_chars(value: Any) -> int:

@@ -40,8 +40,8 @@ def test_a_bound_bot_gets_its_task_and_the_next_command(role_store: SimpleNamesp
     value = started["value"]
     assert value["view"] == "bot"
     assert value["task"]["slug"] == role_store.o2
-    assert value["next"]["command"] == value["task"]["command"]
-    assert value["next"]["why"]
+    assert value["next_step"]["command"] == f"rail task start {role_store.o2}"
+    assert value["next_step"]["why"]
     assert role_store.o2 in value["text"]
 
 
@@ -66,7 +66,7 @@ def test_the_human_gets_the_overview_head(tmp_path: Path) -> None:
 
     assert is_ok(started), started
     assert started["value"]["view"] == "overview"
-    assert started["value"]["next"]["command"] == "rail next"
+    assert started["value"]["next_step"]["command"] == "rail next"
 
 
 def test_a_role_store_without_a_session_is_sent_to_bot_open(
