@@ -75,7 +75,7 @@ __all__ = [
     "pack_hash",
 ]
 
-INDEX_SCHEMA = 15
+INDEX_SCHEMA = 16
 #: Reported on the document row when a typed payload cannot be projected.
 INVALID_PAYLOAD = "invalid_payload"
 #: The Record kind that carries reports into triage.
@@ -137,6 +137,21 @@ _SCHEMA = (
         value_json TEXT NOT NULL
     )
     """,
+    """
+    CREATE TABLE anchors(
+        path TEXT NOT NULL,
+        slug TEXT NOT NULL,
+        primitive TEXT NOT NULL,
+        form TEXT NOT NULL,
+        file TEXT,
+        symbol TEXT,
+        pattern TEXT,
+        text TEXT NOT NULL
+    )
+    """,
+    "CREATE INDEX anchors_file ON anchors(file, symbol)",
+    "CREATE INDEX anchors_slug ON anchors(slug)",
+    "CREATE INDEX anchors_path ON anchors(path)",
     """
     CREATE TABLE relations(
         src_path TEXT NOT NULL,
@@ -740,7 +755,15 @@ class Index:
         """Drop every indexed row and sync the store from scratch."""
 
         def clear(conn: sqlite3.Connection) -> None:
-            for table in ("docs", "fields", "relations", "tags", "docs_fts", *_PROJECTION_COLUMNS):
+            for table in (
+                "docs",
+                "fields",
+                "anchors",
+                "relations",
+                "tags",
+                "docs_fts",
+                *_PROJECTION_COLUMNS,
+            ):
                 conn.execute(f"DELETE FROM {table}")
 
         with file_lock(local_dir(self.store) / CACHE_LOCK):
@@ -921,6 +944,24 @@ class Index:
                 "INSERT INTO fields(path, key, value_json) VALUES (?, ?, ?)",
                 [(doc.path, key, _json(value)) for key, value in doc.fields.items()],
             )
+        if doc.anchors and doc.primitive is not None:
+            conn.executemany(
+                "INSERT INTO anchors(path, slug, primitive, form, file, symbol, pattern, text) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                [
+                    (
+                        doc.path,
+                        doc.slug,
+                        doc.primitive,
+                        anchor.form,
+                        anchor.file,
+                        anchor.symbol,
+                        anchor.pattern,
+                        anchor.text,
+                    )
+                    for anchor in doc.anchors
+                ],
+            )
         rows = [
             (doc.path, doc.slug, name, target)
             for name, targets in doc.relations.items()
@@ -972,6 +1013,7 @@ class Index:
         for table in _PATH_TABLES:
             conn.execute(f"DELETE FROM {table} WHERE path = ?", (path,))
         conn.execute("DELETE FROM fields WHERE path = ?", (path,))
+        conn.execute("DELETE FROM anchors WHERE path = ?", (path,))
         conn.execute("DELETE FROM relations WHERE src_path = ?", (path,))
         conn.execute("DELETE FROM tags WHERE path = ?", (path,))
         conn.execute("DELETE FROM docs_fts WHERE rowid = ?", (rowid,))
