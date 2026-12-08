@@ -143,7 +143,10 @@ stay durable documents: live messages and sub-agents belong to your harness.
 1. **Brief.** `rail work brief <item> --role implementer` prints the objective,
    the selected scope, the compiled result shape and derived path, the Checks,
    the code area and how to record results. Hand it to your own sub-agent.
-   Nothing in it names a tool or parses `pack.yaml`.
+   `conventions` lists context attached to earlier items that touched the same
+   files; read it before you change them. If you change files outside the
+   expected code area, say why in your result. Nothing in it names a tool or
+   parses `pack.yaml`.
 2. **Work.** Your tool works in its own checkout or git worktree and commits
    when code changed. The rail never creates the worktree and never runs git
    writes for you.

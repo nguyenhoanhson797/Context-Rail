@@ -72,6 +72,14 @@ for a bot and the lead tools for anyone else; `--audience full` lists all, and a
 unlisted tool stays callable. A human can install session hooks that run steps 1
 and 4 with `rail ops adapters render --hooks` (human-only, once).
 
+## Context follows the code
+
+Attach a decision or a note to the item it concerns (`about=<item>`). When
+someone later works or reviews code that item changed, their brief lists it under
+*Context on this code* or *Context this change crosses*, and `rail why <path>`
+answers with it as `context`. A decision nobody attached is invisible to the next
+agent. `rail read map <item>` adds *Code touched* for the branch.
+
 ## Bots and workspaces
 
 A pack's version-2 `operating` block may declare roles: a lead on the project,

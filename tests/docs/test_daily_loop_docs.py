@@ -30,3 +30,12 @@ def test_surfaces_and_hooks_are_documented() -> None:
     assert "--audience" in how
     assert "--hooks" in how
     assert "rail task submit" in (ROOT / "README.md").read_text(encoding="utf-8")
+
+
+def test_derived_context_on_code_is_taught() -> None:
+    how = (ROOT / "docs/how-it-works.md").read_text(encoding="utf-8")
+
+    for phrase in ("Context on this code", "Context this change crosses", "Code touched"):
+        assert phrase in how, phrase
+    for rel in ("skills/context-rail/SKILL.md", "skills/context-rail-loop/SKILL.md"):
+        assert "Context on this code" in (ROOT / rel).read_text(encoding="utf-8"), rel

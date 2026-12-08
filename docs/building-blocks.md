@@ -60,7 +60,9 @@ The **policy** decides which gates exist. A **gate** keeps an **item** out of
 its finished status until its **checks** pass and a review **record** approves
 it. An unfinished `depends_on` blocks the item, and `part_of` builds the tree
 that decides focus and progress. **Notes** give agents their context, and
-**records** keep the history.
+**records** keep the history. Attach a note or a decision to the item it
+concerns (`about`): the rail then shows it, with no more work from you, to
+whoever later works or reviews code that item changed.
 
 The seventh primitive, **loop**, is an execution overlay: a set of items under
 one recipe. `runs_in` attaches the items; it never moves them in the tree. A
