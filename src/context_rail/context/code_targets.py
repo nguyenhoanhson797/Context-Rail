@@ -2,7 +2,7 @@
 
 A code target is answered from two caches: the code graph snapshot (who calls
 it, what it contains) and the run index (which items touched it, and the
-decisions about those items). Neither read starts a process or hashes a source
+context attached to those items). Neither read starts a process or hashes a source
 tree.
 """
 
@@ -13,6 +13,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from context_rail.context.attached import reach_filter, readable
 from context_rail.context.surface import CARD_CHARS, _bounded
 from context_rail.model.codegraph import Neighbors, downstream, resolve, upstream
 from context_rail.store import query
@@ -77,7 +78,7 @@ def normalize_target(arg: str) -> str:
 
 
 def code_view(context: Any, target: str, *, limit: int = CARD_CHARS) -> dict[str, Any]:
-    """Callers, callees, contents, touching items and decisions for one target."""
+    """Callers, callees, contents, touching items and their attached context."""
     wanted = normalize_target(target)
     path, _colon, symbol = wanted.partition(":")
     reach = getattr(context, "reach", None)
@@ -109,31 +110,19 @@ def code_view(context: Any, target: str, *, limit: int = CARD_CHARS) -> dict[str
     items = list(dict.fromkeys(row["item"] for row in touches))
     notes = _notes(context.index, path)
     if reach is not None:
-        items = [item for item in items if _readable_item(context, item)]
+        items = [item for item in items if readable(context, item)]
         touches = [row for row in touches if row["item"] in items]
-        notes = [note for note in notes if _readable_item(context, note)]
+        notes = [note for note in notes if readable(context, note)]
     view.setdefault("callers", [])
     view.setdefault("callees", [])
     view.setdefault("contains", [])
     view["items"] = items
     view["candidates"] = [row["record"] for row in touches]
-    view["decisions"] = _decisions(context.index, items)
+    view["context"] = _context(context, items)
     view["notes"] = notes
     if commit is not None and not ids and not touches and not notes:
         raise LookupError("not_found")
     return _bounded(view, limit)
-
-
-def _readable_item(context: Any, slug: str) -> bool:
-    reach = getattr(context, "reach", None)
-    if reach is None:
-        return True
-    row = context.index.conn.execute(
-        "SELECT path, preset FROM docs WHERE slug = ? LIMIT 1", (slug,)
-    ).fetchone()
-    if row is None:
-        return False
-    return reach.can_read(slug, path=row[0], preset=row[1])
 
 
 def _graph_line(state: dict[str, Any]) -> str:
@@ -174,11 +163,19 @@ def _notes(index: Any, path: str) -> list[str]:
     return [row[0] for row in rows]
 
 
-def _decisions(index: Any, items: list[str]) -> list[dict[str, Any]]:
-    found: list[dict[str, Any]] = []
-    for item in items:
-        for record in query.records_about(index, item, limit=20):
-            if record["kind"] == "decision.made":
-                reason = (record["data"] or {}).get("reason")
-                found.append({"id": record["id"], "item": item, "reason": reason})
-    return found[:_LISTED]
+def _context(context: Any, items: list[str]) -> list[dict[str, Any]]:
+    """What is attached to the items that touched the target: notes, checks and
+    titled records, which include the decisions made about them."""
+    rows = query.attachments_of(
+        context.index, items, limit=_LISTED, visible=reach_filter(context)
+    )
+    return [
+        {
+            "slug": row["slug"],
+            "title": row["title"],
+            "kind": row["kind"],
+            "via": row["via"],
+            "at": row["at"],
+        }
+        for row in rows
+    ]

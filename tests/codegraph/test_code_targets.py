@@ -81,6 +81,13 @@ def code_store(git_approved_store: SimpleNamespace) -> SimpleNamespace:
         actor="cto",
     )
     assert note["ok"], note
+    decision = invoke(
+        "add",
+        {"preset": "note", "title": "Totals stay positive", "rel": ["about=feature-a"]},
+        store=store,
+        actor="human",
+    )
+    assert decision["ok"], decision
     return SimpleNamespace(store=store, root=root, head=head)
 
 
@@ -99,7 +106,10 @@ def test_why_on_a_symbol_combines_both_graphs(code_store: SimpleNamespace) -> No
     assert value["callees"] == ["src/pay.py:pay"]
     assert value["items"] == ["feature-a"]
     assert value["candidates"] == ["01JCAND00000000000000000C1"]
-    assert [row["reason"] for row in value["decisions"]] == ["totals never go below zero"]
+    assert [(row["slug"], row["via"]) for row in value["context"]] == [
+        ("totals-stay-positive", "feature-a")
+    ]
+    assert "decisions" not in value
     assert value["notes"] == ["src-app-py"]
     assert value["graph"] == f"fresh @{code_store.head[:7]}"
 
@@ -200,3 +210,32 @@ def test_slugs_still_resolve_first(code_store: SimpleNamespace) -> None:
 
     assert value["slug"] == "feature-a"
     assert "missing" in value
+
+
+def test_why_context_follows_the_callers_read_reach(code_store: SimpleNamespace) -> None:
+    from context_rail.context.code_targets import code_view
+    from context_rail.model.pack import load_pack
+    from context_rail.store.index import Index
+
+    class Reach:
+        def __init__(self, hidden: set[str]) -> None:
+            self.hidden = hidden
+
+        def can_read_code(self, path: str) -> bool:
+            return True
+
+        def can_read(self, slug: str, *, path: str, preset: str | None) -> bool:
+            return slug not in self.hidden
+
+    index = Index.open(code_store.store, load_pack("basic", code_store.store))
+    index.sync()
+    try:
+        def context_of(hidden: set[str]) -> list[str]:
+            ctx = SimpleNamespace(store=code_store.store, index=index, reach=Reach(hidden))
+            return [row["slug"] for row in code_view(ctx, "src/app.py")["context"]]
+
+        assert context_of(set()) == ["totals-stay-positive"]
+        assert context_of({"totals-stay-positive"}) == []
+        assert context_of({"feature-a"}) == []
+    finally:
+        index.close()
