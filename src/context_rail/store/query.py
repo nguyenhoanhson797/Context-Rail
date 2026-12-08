@@ -66,6 +66,8 @@ __all__ = [
     "show",
     "totals_for_candidates",
     "attempt_facts",
+    "attachments_of",
+    "items_touching",
     "untriaged_reports",
 ]
 
@@ -506,6 +508,113 @@ def code_touches(
         {"item": item, "record": record, "at": at, "symbol": symbol}
         for item, record, at in rows
     ]
+
+
+_ATTACH_CHUNK = 400
+
+
+def items_touching(
+    ix: Index,
+    files: Iterable[str],
+    *,
+    globs: Iterable[str] = (),
+    exclude_items: Iterable[str] = (),
+    limit: int,
+) -> list[tuple[str, str]]:
+    """``(item, file)`` for items whose candidates changed ``files`` or any path
+    matching ``globs``, newest touch first, one row per item.
+
+    ``limit`` bounds both the paths a glob can match and the rows returned.
+    """
+    from context_rail.model.fields import glob_regex
+
+    bound = max(limit, 0)
+    skipped = set(exclude_items)
+    paths = list(dict.fromkeys(files))
+    patterns = [glob_regex(glob) for glob in dict.fromkeys(globs)]
+    if patterns:
+        matched = 0
+        for (path,) in ix.conn.execute(
+            "SELECT path FROM code_touch GROUP BY path ORDER BY MAX(at) DESC, path"
+        ):
+            if matched >= bound:
+                break
+            if path not in paths and any(pattern.match(path) for pattern in patterns):
+                paths.append(path)
+                matched += 1
+    touched: list[tuple[str, str, str]] = []
+    for start in range(0, len(paths), _ATTACH_CHUNK):
+        chunk = paths[start : start + _ATTACH_CHUNK]
+        marks = ",".join("?" for _ in chunk)
+        touched += ix.conn.execute(
+            f"SELECT item, path, MAX(at) FROM code_touch WHERE path IN ({marks}) "
+            "GROUP BY item, path",
+            chunk,
+        ).fetchall()
+    touched.sort(key=lambda row: (row[2], row[0], row[1]), reverse=True)
+    found: dict[str, str] = {}
+    for item, path, _at in touched:
+        if item not in skipped and item not in found:
+            found[item] = path
+    return list(found.items())[:bound]
+
+
+def attachments_of(
+    ix: Index,
+    slugs: Iterable[str],
+    *,
+    exclude: Iterable[str] = (),
+    limit: int,
+    visible: Callable[[str, str, str | None], bool] | None = None,
+) -> list[dict[str, Any]]:
+    """Notes, checks and titled records that point at any of ``slugs``.
+
+    One row per document, newest first (``via`` is the slug it points at). Items
+    and untitled system event records never attach. ``exclude`` names documents to
+    leave out; ``visible(slug, path, preset)`` is the caller's reach filter,
+    applied before ``limit`` so a cut never hides a readable row.
+    """
+    wanted = list(dict.fromkeys(slugs))
+    skipped = set(exclude)
+    found: dict[str, dict[str, Any]] = {}
+    for start in range(0, len(wanted), _ATTACH_CHUNK):
+        chunk = wanted[start : start + _ATTACH_CHUNK]
+        marks = ",".join("?" for _ in chunk)
+        for doc, title, primitive, preset, path, at, rel, via, kind in ix.conn.execute(
+            "SELECT d.slug, d.title, d.primitive, d.preset, d.path, "
+            "COALESCE(d.record_at, d.updated, d.created, ''), r.rel, r.dst, "
+            "(SELECT value_json FROM fields f WHERE f.path = d.path AND f.key = 'kind') "
+            "FROM relations r JOIN docs d ON d.path = r.src_path "
+            f"WHERE r.dst IN ({marks}) AND d.primitive != 'item' AND d.broken = 0 "
+            "AND (d.primitive != 'record' OR COALESCE(d.title, '') != '')",
+            chunk,
+        ):
+            if doc in skipped or doc in found:
+                continue
+            if visible is not None and not visible(doc, path, preset):
+                continue
+            found[doc] = {
+                "slug": doc,
+                "title": title or doc,
+                "primitive": primitive,
+                "preset": preset,
+                "kind": _string_field(kind),
+                "rel": rel,
+                "via": via,
+                "at": str(at or ""),
+            }
+    rows = sorted(found.values(), key=lambda row: (row["at"], row["slug"]), reverse=True)
+    return rows[: max(limit, 0)]
+
+
+def _string_field(raw: Any) -> str | None:
+    if raw is None:
+        return None
+    try:
+        value = json.loads(raw)
+    except ValueError:
+        return None
+    return value if isinstance(value, str) else None
 
 
 _CANDIDATE_SELECT = (
