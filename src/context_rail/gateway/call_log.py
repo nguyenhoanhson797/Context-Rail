@@ -21,6 +21,7 @@ __all__ = [
     "MAX_BYTES",
     "ROTATED_NAME",
     "append",
+    "read_entries",
     "suggested_tool",
 ]
 
@@ -58,6 +59,35 @@ def _write(local: Path, line: str) -> None:
         pass
     with open(path, "a", encoding="utf-8", newline="\n") as handle:
         handle.write(line)
+
+
+def read_entries(
+    local: Path, *, since: str | None = None, until: str | None = None
+) -> tuple[list[dict[str, Any]], int]:
+    """Entries oldest first within ``[since, until]``, and how many lines were malformed."""
+    entries: list[dict[str, Any]] = []
+    skipped = 0
+    for name in (ROTATED_NAME, LOG_NAME):
+        try:
+            text = (Path(local) / name).read_text(encoding="utf-8")
+        except FileNotFoundError:
+            continue
+        for line in text.splitlines():
+            if not line.strip():
+                continue
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                skipped += 1
+                continue
+            at = entry.get("at") if isinstance(entry, dict) else None
+            if not isinstance(at, str) or not isinstance(entry.get("tool"), str):
+                skipped += 1
+                continue
+            if (since is not None and at < since) or (until is not None and at > until):
+                continue
+            entries.append(entry)
+    return entries, skipped
 
 
 def suggested_tool(command: Any) -> str | None:

@@ -318,6 +318,7 @@ rail ops measure versions --target-class skill|profile --target NAME
 rail ops measure fix --item SLUG [--until ISO]
 rail ops measure usage --group-by item|model|harness|role|profile|skill
                        [--item SLUG] [--since ISO] [--until ISO] [--limit N]
+rail ops measure calls [--since ISO] [--until ISO] [--limit N]
 rail ops sync [--remote NAME] [--branch NAME]
 rail ops sync install
 rail ops adapters render [--harness agents|claude|cursor|gemini]... [--dry-run]

@@ -209,6 +209,10 @@ rail ops rollback --target-class profile --target implementer --version 1
   a CTO `update` that raises `budgets.attempts/seconds/tokens/credits`.
 - Skills: `name == file stem`, `description` non-empty, `allowed_tools` is a
   free-form list your tool understands; version auto-increments.
+- `measure calls` summarizes the local call log: calls and refusals per tool,
+  how often a refusal's named command came next, how often a session began
+  with `start`, and tools never called. The log holds no parameters or
+  content; `RAIL_CALL_LOG=0` turns it off.
 - Start with `measure usage` to see where effort went, then `measure versions`
   to compare a candidate change. Both are observational only, never an
   auto-rollout; if the comparison regresses, `rollback` restores the earlier

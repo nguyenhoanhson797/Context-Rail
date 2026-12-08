@@ -567,6 +567,17 @@ TOOLS: tuple[Tool, ...] = (
         handler="context_rail.gateway.handlers.measure:measure_usage",
     ),
     Tool(
+        name="measure calls",
+        summary="Summarize how callers used the tool table from the local call log.",
+        permission="read",
+        params=(
+            Param("since", "str", help="UTC timestamp: calls from then on"),
+            Param("until", "str", help="UTC timestamp: calls until then"),
+            Param("limit", "int", default=20, help="tool rows (1-100)"),
+        ),
+        handler="context_rail.gateway.handlers.measure:measure_calls",
+    ),
+    Tool(
         name="rollback",
         summary="Restore a retained skill or profile version into a new version.",
         permission="write",

@@ -75,6 +75,7 @@ VISIBLE_ALIASES: dict[str, str] = {
     "ops measure versions": "measure versions",
     "ops measure fix": "measure fix",
     "ops measure usage": "measure usage",
+    "ops measure calls": "measure calls",
     "serve mcp": "mcp serve",
     "serve ui": "ui serve",
 }
@@ -185,6 +186,7 @@ LEGACY_TO_SURFACE: dict[str, str] = {
     "measure versions": "ops measure versions",
     "measure fix": "ops measure fix",
     "measure usage": "ops measure usage",
+    "measure calls": "ops measure calls",
     "sync": "ops sync",
     "sync install": "ops sync install",
     "sync driver": "sync driver",
