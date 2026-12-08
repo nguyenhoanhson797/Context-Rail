@@ -42,6 +42,7 @@ _CENTER_DEPTH = 1
 _NEXT_CAP = 5
 _SIBLING_CAP = 12
 _LIST_CAP = 40
+_CODE_DIRS = 6
 _SEP = " > "
 
 
@@ -314,6 +315,7 @@ def resolve_map(
         payload["attachments"] = _attachments(ctx, center_slug)
         payload["dependencies"] = _dependencies(ctx, tree, center_slug)
         payload["siblings"] = _siblings(tree, center_slug)
+        payload["code_touched"] = _code_touched(ctx, _subtree(tree, center_slug))
         blocks.append(_center_lines(tree, center_slug, payload))
     if words is not None:
         scope = None if center_slug is None else _subtree(tree, center_slug)
@@ -558,6 +560,14 @@ def _center_lines(tree: MapTree, slug: str, payload: dict[str, Any]) -> list[str
     for row in payload["attachments"]:
         kind = row.get("kind") or row["preset"] or row["primitive"]
         lines.append(f"Attached {kind}: {row['slug']} \"{row['title']}\" via {row['rel']}")
+    if payload["code_touched"]:
+        lines.append(
+            "Code touched: "
+            + "; ".join(
+                f"{row['dir']}/ ({row['files']} {'file' if row['files'] == 1 else 'files'})"
+                for row in payload["code_touched"]
+            )
+        )
     if payload["siblings"]:
         lines.append(
             "Siblings: " + "; ".join(row["slug"] for row in payload["siblings"])
@@ -689,6 +699,21 @@ def _attachments(ctx: Context, slug: str) -> list[dict[str, Any]]:
         ctx.index, [slug], limit=_LIST_CAP, visible=reach_filter(ctx)
     )
     return [{key: value for key, value in row.items() if key != "via"} for row in rows]
+
+
+def _code_touched(ctx: Context, slugs: set[str]) -> list[dict[str, Any]]:
+    """The folders the subtree's candidates changed files in, busiest first."""
+    from context_rail.store import query
+
+    reach = ctx.reach
+    counts: dict[str, int] = {}
+    for path in query.touched_files(ctx.index, slugs):
+        if reach is not None and not reach.can_read_code(path):
+            continue
+        folder = path.rpartition("/")[0] or "."
+        counts[folder] = counts.get(folder, 0) + 1
+    ranked = sorted(counts.items(), key=lambda row: (-row[1], row[0]))[:_CODE_DIRS]
+    return [{"dir": folder, "files": files} for folder, files in ranked]
 
 
 def _dependencies(ctx: Context, tree: MapTree, slug: str) -> dict[str, list[dict[str, Any]]]:

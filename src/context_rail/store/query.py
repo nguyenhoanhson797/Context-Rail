@@ -68,6 +68,7 @@ __all__ = [
     "attempt_facts",
     "attachments_of",
     "items_touching",
+    "touched_files",
     "untriaged_reports",
 ]
 
@@ -511,6 +512,22 @@ def code_touches(
 
 
 _ATTACH_CHUNK = 400
+
+
+def touched_files(ix: Index, items: Iterable[str], *, limit: int = 5000) -> list[str]:
+    """Distinct files the candidates of ``items`` changed, sorted, at most ``limit``."""
+    wanted = list(dict.fromkeys(items))
+    found: set[str] = set()
+    for start in range(0, len(wanted), _ATTACH_CHUNK):
+        chunk = wanted[start : start + _ATTACH_CHUNK]
+        marks = ",".join("?" for _ in chunk)
+        found.update(
+            path
+            for (path,) in ix.conn.execute(
+                f"SELECT DISTINCT path FROM code_touch WHERE item IN ({marks})", chunk
+            )
+        )
+    return sorted(found)[: max(limit, 0)]
 
 
 def items_touching(
