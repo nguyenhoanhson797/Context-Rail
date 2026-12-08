@@ -627,7 +627,7 @@ def effective_decision(
         if context.identity.kind == "anonymous":
             return "human-only"
     if tool.name == "adapters sync":
-        return "human-only" if params.get("force") else "cto-alone"
+        return "human-only" if params.get("force") or params.get("hooks") else "cto-alone"
     if tool.name == "bot render" and params.get("force") is True:
         return "human-only"
     if tool.name == "add" and context is not None:
@@ -750,13 +750,16 @@ def _authorize(
         return _authorize_approval(context, actor, actor_named)
     if tool.name == "consent":
         return _authorize_consent(context, actor, actor_named)
-    if tool.name == "adapters sync" and params.get("force"):
-        # Replacing a hand-edited generated file is a human action even under a
+    if tool.name == "adapters sync" and (params.get("force") or params.get("hooks")):
+        # Replacing a hand-edited generated file, or installing hooks that change
+        # how the person's tool behaves, is a human action even under a
         # delegation, so it is checked before the delegation is considered.
         if context is None or not context.identity.human:
             return fail(
                 "PERMISSION_DENIED",
-                "forcing generated adapter files is a human-only action",
+                "forcing generated adapter files is a human-only action"
+                if params.get("force")
+                else "installing session hooks is a human-only action; later renders keep them current",
                 {"tool": tool.name, "actor": actor},
             )
         reason = validate_confirmation("adapters_force", "adapters", params.get("confirm"))
@@ -1062,7 +1065,7 @@ def _confirmation(
 ) -> tuple[str, str | None]:
     """The confirmation action and target a human-only call needs."""
     if tool.name == "adapters sync":
-        return ("adapters_force", "adapters") if params.get("force") else ("approve", None)
+        return ("adapters_force", "adapters") if params.get("force") or params.get("hooks") else ("approve", None)
     if tool.name == "delegate":
         return "delegate", params.get("to")
     return "approve", _confirmation_target(tool, params, context)

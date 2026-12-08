@@ -117,6 +117,8 @@ class _Target:
     existing_text: str | None
     whole_file: bool = False
     conflict: str | None = None
+    #: Owned by the recorded digest, not by in-file markers (a JSON file has none).
+    digest_owned: bool = False
 
     @property
     def display(self) -> str:
@@ -154,9 +156,12 @@ def sync(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
     skills, profiles, sources = _sources(store, ctx)
     requested = args.get("harness") or []
     harnesses = _harnesses(requested)
-    targets = _plan(root, skills, profiles, harnesses, _roles(ctx))
-    rendered = {target.display for target in targets}
     recorded = _recorded_digests(ctx)
+    targets = _plan(root, skills, profiles, harnesses, _roles(ctx))
+    hooks_display = adapters.CLAUDE_SETTINGS_REL
+    if args.get("hooks") is True or hooks_display in recorded:
+        targets.append(_hooks_target(root, recorded.get(hooks_display), forced=forced))
+    rendered = {target.display for target in targets}
     retirements = _retirements(root, rendered, harnesses, recorded, forced=forced)
     carried = {
         display: digest
@@ -384,6 +389,8 @@ def _reconcile(target: _Target, *, forced: bool) -> tuple[str, str, str | None]:
         return "write", current, None
     if target.existing_text == target.new_text:
         return "unchanged", current, None
+    if target.digest_owned:
+        return "write", current, None
     existing = target.existing_text
     state = adapters.read_managed(existing)
     if state is None:
@@ -621,6 +628,40 @@ def _whole(
         existing_text=existing_text,
         whole_file=True,
         conflict=unreadable,
+    )
+
+
+_HOOKS_NOT_OURS = (
+    "it exists and rail did not write it; add the hooks to it by hand "
+    "(`rail start --format hook` at session start, `rail pending --format hook` at the end)"
+)
+
+
+def _hooks_target(root: Path, recorded: str | None, *, forced: bool) -> _Target:
+    """The session-hooks file: replaced only while it still matches what rail last wrote."""
+    rel = adapters.adapter_rel("claude-hooks")
+    path = adapters.resolve_adapter(root, rel)
+    existing = _read(path)
+    existing_text, conflict = _decode(existing, rel)
+    text, digest = adapters.render_claude_hooks()
+    if (
+        conflict is None
+        and existing_text is not None
+        and existing_text != text
+        and not forced
+        and adapters.payload_digest(existing_text) != recorded
+    ):
+        conflict = _HOOKS_NOT_OURS
+    return _Target(
+        rel=rel,
+        path=path,
+        new_text=text,
+        digest=digest,
+        existing_bytes=existing,
+        existing_text=existing_text,
+        whole_file=True,
+        conflict=conflict,
+        digest_owned=True,
     )
 
 

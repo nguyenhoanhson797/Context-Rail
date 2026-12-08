@@ -542,6 +542,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("force", "bool", help="replace a hand-edited block (human only)"),
             Param("confirm", "str", help="the typed phrase FORCE ADAPTERS adapters"),
             Param("harness", "str", repeat=True, help="agents, claude, cursor or gemini"),
+            Param("hooks", "bool", help="also write the Claude session hooks (human only the first time)"),
             Param("approved_by", "str", help="the human whose chat approval this carries"),
             Param("user_approval", "str", help="the human's exact approval words from chat"),
             Param("key", "str", help="idempotency key"),
