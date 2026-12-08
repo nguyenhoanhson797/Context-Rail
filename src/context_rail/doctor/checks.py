@@ -63,6 +63,8 @@ SEVERITIES: dict[str, str] = {
     "broken_relation": "error",
     UNKNOWN_RELATION: "error",
     INVALID_ANCHORS: "error",
+    "anchor_unresolved": "warning",
+    "anchor_unchecked": "warning",
     "record_tampered": "error",
     "intent_pending": "error",
     "approval_missing": "error",
@@ -233,6 +235,7 @@ def run_doctor(store: Path, manifest: Manifest, pack: Pack, ix: Index) -> dict[s
         _operating_issues(store, manifest, pack, rows, relations, children, ix)
     )
     issues.extend(_loop_issues(pack, rows, fields, policy, ix))
+    issues.extend(_anchor_issues(store, ix))
     issues.extend(_profile_issues(context, rows))
     issues.extend(_seat_issues(store, pack, ix))
     issues.extend(_bot_workspace_issues(store, pack, ix))
@@ -368,6 +371,116 @@ def _quality_legacy_issues(
             )
         )
     return issues
+
+
+_ANCHORS_SHOWN = 5
+
+
+def _anchor_issues(store: Path, ix: Index) -> list[dict[str, Any]]:
+    """Live anchors whose code is gone, and one note when some cannot be checked.
+
+    A path is checked against the snapshot and the worktree; a symbol or a glob
+    only against a snapshot of the current HEAD, because an older one cannot
+    tell a renamed symbol from one added since.
+    """
+    from contextlib import nullcontext
+
+    from context_rail.core.locate import worktree_git_dir
+    from context_rail.store import query
+    from context_rail.store.codegraph import freshness, open_graph
+    from context_rail.store.location import StoreLocationError
+
+    rows = ix.conn.execute(
+        "SELECT a.path, a.slug, a.form, a.file, a.symbol, a.pattern, a.text "
+        "FROM anchors a JOIN docs d ON d.path = a.path WHERE d.broken = 0 "
+        "ORDER BY a.path, a.text"
+    ).fetchall()
+    if not rows:
+        return []
+    live = query.live_rule_slugs(ix, {row[1] for row in rows})
+    rows = [row for row in rows if row[1] in live]
+    if not rows:
+        return []
+    graph = None
+    current = False
+    try:
+        state = freshness(store)
+        if state["graph"] is not None:
+            graph = open_graph(store, state["graph"])
+            current = graph is not None and state["state"] == "fresh"
+    except StoreLocationError:
+        graph = None
+    located = worktree_git_dir(store)
+    worktree = None if located is None else located[1]
+    missing: dict[str, tuple[str, list[str]]] = {}
+    unchecked = 0
+    with graph if graph is not None else nullcontext():
+        for path, slug, form, file, symbol, pattern, text in rows:
+            found = _anchor_found(form, file, symbol, pattern, graph, current, worktree)
+            if found is None:
+                unchecked += 1
+            elif not found:
+                missing.setdefault(path, (slug, []))[1].append(text)
+    issues = []
+    for path, (slug, texts) in missing.items():
+        shown = ", ".join(texts[:_ANCHORS_SHOWN])
+        more = len(texts) - _ANCHORS_SHOWN
+        issues.append(
+            _issue(
+                "anchor_unresolved",
+                path,
+                f"{path!r} is anchored to code that is no longer there: {shown}"
+                + (f" (+{more} more)" if more > 0 else ""),
+                f"rail update {slug} --anchor <path> ... (or --no-anchors)",
+                {"anchors": texts},
+            )
+        )
+    if unchecked:
+        issues.append(
+            _issue(
+                "anchor_unchecked",
+                "rail.yaml",
+                f"{unchecked} anchors could not be checked: symbols and globs need a "
+                "code graph snapshot of the current HEAD, paths need a worktree",
+                "rail ops codegraph refresh",
+                {"unchecked": unchecked},
+            )
+        )
+    return issues
+
+
+def _anchor_found(
+    form: str,
+    file: str | None,
+    symbol: str | None,
+    pattern: str | None,
+    graph: Any,
+    current: bool,
+    worktree: Path | None,
+) -> bool | None:
+    """Whether the code an anchor names exists; None when it cannot be told."""
+    from context_rail.model.codegraph import resolve
+    from context_rail.model.fields import glob_regex
+
+    if form == "path":
+        name = file or ""
+        if graph is not None and resolve(graph, name):
+            return True
+        if worktree is not None:
+            return (worktree / name).exists()
+        return False if current else None
+    if not current:
+        return None
+    if form == "symbol":
+        return bool(resolve(graph, f"{file}:{symbol}"))
+    matcher = glob_regex(pattern or "")
+    if any(matcher.match(name) for name in graph.files()):
+        return True
+    # The graph lists source files only: a glob over docs or config still
+    # stands while the directory it starts from does.
+    literal = (pattern or "").split("*", 1)[0].split("?", 1)[0].split("[", 1)[0]
+    folder = literal.rsplit("/", 1)[0] if "/" in literal else ""
+    return worktree is not None and bool(folder) and (worktree / folder).is_dir()
 
 
 def _loop_issues(

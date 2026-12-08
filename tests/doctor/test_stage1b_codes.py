@@ -434,6 +434,7 @@ def test_the_doctor_emits_no_other_stage1b_prefix_code() -> None:
             "loop_member_missing",
             "task_two_loops",
         }
+        | {"invalid_anchors", "anchor_unresolved", "anchor_unchecked"}
     )
 
 
