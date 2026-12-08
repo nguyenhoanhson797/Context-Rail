@@ -6,8 +6,11 @@ from types import SimpleNamespace
 from typing import Any
 
 from context_rail.context.attached import attached_to_code
+from context_rail.context.work_brief import EXPECTED_AREA
 from context_rail.core.result import is_ok
 from context_rail.gateway.gateway import invoke
+from context_rail.model.codegraph import Node, Snapshot
+from context_rail.store.codegraph import save_snapshot
 from helpers import run_git, write_candidate
 
 PLAIN = "Follow the repository's own conventions."
@@ -120,3 +123,37 @@ def test_a_document_outside_the_callers_reach_is_left_out(
         assert rows({"old-work"}) == []
     finally:
         index.close()
+
+
+def _constraints(item: SimpleNamespace, role: str) -> str:
+    brief = invoke(
+        "brief", {"item": item.slug, "role": role}, store=item.store, actor="dev"
+    )
+    assert is_ok(brief), brief
+    return brief["value"]["sections"]["constraints"]
+
+
+def test_the_expected_code_area_is_stated_only_when_one_exists(
+    leaf_item: SimpleNamespace,
+) -> None:
+    assert EXPECTED_AREA not in _constraints(leaf_item, "implementer")
+
+    head = run_git(leaf_item.root, "rev-parse", "HEAD").stdout.strip()
+    save_snapshot(
+        leaf_item.store,
+        Snapshot(
+            provider="builtin",
+            provider_version="1",
+            commit=head,
+            built_at="2026-11-07T00:00:00Z",
+            calls=True,
+            lines=True,
+            files_listed=1,
+            files_parsed=1,
+            skipped=(),
+            nodes=(Node("src/app.py", "file", "app.py", "src/app.py", None, None),),
+            edges=(),
+        ),
+    )
+
+    assert EXPECTED_AREA in _constraints(leaf_item, "implementer")

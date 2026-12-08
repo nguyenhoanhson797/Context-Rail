@@ -58,6 +58,10 @@ NAME_MODE_ROLES = ("implementer", "reviewer")
 NO_SNAPSHOT = (
     "no code graph snapshot for this commit; run `rail ops codegraph refresh` to build one"
 )
+EXPECTED_AREA = (
+    "Expected code area: see *code area*. If you change files outside it, say why "
+    "in your result."
+)
 _NEIGHBOURS = 12
 _FLOOR = 240
 _TRIM_ORDER = (
@@ -159,6 +163,7 @@ def build_work_brief(
             pack_role,
             reviewing,
             result_required=compiled_results is not None,
+            has_area=bool(area_paths),
         ),
         "selected files": _selected_files(globs, candidate, reviewing),
         "checks": _check_lines(checks),
@@ -410,6 +415,7 @@ def _constraints(
     reviewing: bool,
     *,
     result_required: bool = False,
+    has_area: bool = False,
 ) -> str:
     lines: list[str] = []
     state = item_budget(ctx.index, ctx.policy, item)
@@ -429,6 +435,8 @@ def _constraints(
             "Never stage files to make a Check pass, and never widen your own "
             "tools, autonomy or budget."
         )
+        if has_area:
+            lines.append(EXPECTED_AREA)
     if role is not None:
         lines.append(f"Code write reach: {_code_reach(role)}. Never change a file outside it.")
         if role.workspace != "none":
