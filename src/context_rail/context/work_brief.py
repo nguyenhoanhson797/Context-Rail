@@ -16,6 +16,7 @@ from context_rail.context.attached import context_for_code, render_attached
 from context_rail.context import results as result_context_mod
 from context_rail.context.budget import item_budget
 from context_rail.context.role_brief import acting, render_role, role_guide
+from context_rail.context.scope import scope_line, scope_view
 from context_rail.context.seat_brief import seat_brief_for
 from context_rail.model.candidate import DIFF_TEXT_CAP
 from context_rail.model.codegraph import effective_code_graph
@@ -563,7 +564,11 @@ def _check_evidence(checks: Sequence[dict[str, Any]]) -> str:
 def _review_parts(
     ctx: Context, candidate: dict[str, Any], checks: Sequence[dict[str, Any]]
 ) -> tuple[str, str]:
-    return _diff(ctx, candidate), _check_evidence(checks)
+    return _diff(ctx, candidate), (
+        _check_evidence(checks)
+        + "\n"
+        + scope_line(scope_view(ctx, candidate["item"], candidate))
+    )
 
 
 def _diff(ctx: Context, candidate: dict[str, Any]) -> str:

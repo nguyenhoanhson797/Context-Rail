@@ -27,17 +27,20 @@ __all__ = [
     "CODE_AREA_CHARS",
     "CODE_AREA_ENTRIES",
     "NO_AREA",
+    "OUTSIDE_SHOWN",
     "Area",
     "anchor_seed_ids",
     "area_files",
     "configured_graph",
     "fit_lines",
+    "outside_area",
     "predict_area",
     "render_area",
 ]
 
 CODE_AREA_CHARS = 2000
 CODE_AREA_ENTRIES = CODE_AREA_MAX
+OUTSIDE_SHOWN = 20
 NO_AREA = "no code area predicted (mention a path or path:Symbol in the item)"
 _TOKEN = re.compile(r"[\w.\-/]+\.[A-Za-z0-9]+(?::[A-Za-z_][\w.]*)?")
 _OVERLAPS_SHOWN = 3
@@ -123,6 +126,29 @@ def area_files(graph: Neighbors, area: Area) -> tuple[str, ...]:
         if node is not None and node.file not in files:
             files.append(node.file)
     return tuple(files)
+
+
+def outside_area(
+    files_changed: Sequence[str],
+    *,
+    allowed_files: Sequence[str],
+    allowed_globs: Sequence[str],
+) -> list[str]:
+    """The changed files that neither are in ``allowed_files`` nor match a glob."""
+    from context_rail.model.fields import glob_regex
+
+    files = set(allowed_files)
+    matchers = []
+    for pattern in dict.fromkeys(allowed_globs):
+        try:
+            matchers.append(glob_regex(pattern.replace("\\", "/")))
+        except re.error:
+            continue
+    return [
+        path
+        for path in files_changed
+        if path not in files and not any(matcher.match(path) for matcher in matchers)
+    ]
 
 
 def render_area(
