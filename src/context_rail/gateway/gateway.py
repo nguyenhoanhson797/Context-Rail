@@ -543,7 +543,7 @@ def _log_call(facts: dict[str, Any], result: dict[str, Any]) -> None:
         ),
         "chars": len(json.dumps(result, default=str)),
         "ms": round(float(facts.get("ms") or 0.0), 1),
-        "session": sha256_hex(session)[:12] if session else None,
+        "session": sha256_hex(str(session).encode("utf-8"))[:12] if session else None,
     }
     try:
         local = local_dir(Path(store))

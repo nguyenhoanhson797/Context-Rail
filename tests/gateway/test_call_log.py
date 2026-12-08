@@ -105,3 +105,17 @@ def test_an_unwritable_log_never_changes_the_result(
 )
 def test_a_named_command_maps_to_its_canonical_tool(command: object, tool: str | None) -> None:
     assert call_log.suggested_tool(command) == tool
+
+
+def test_a_session_call_logs_only_a_short_hash_of_the_session(tmp_path: Path) -> None:
+    from context_rail.gateway.execution import caller_identity
+
+    store = init_store(tmp_path)
+    token = "rail-session-token-not-for-the-log"
+
+    with caller_identity(None, None, session=token):
+        invoke("types", {}, store=store)
+
+    entry = _lines(store)[-1]
+    assert len(entry["session"]) == 12
+    assert token not in json.dumps(entry)
