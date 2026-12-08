@@ -107,6 +107,9 @@ _REFUSED_TOOLS = (
     "loop add",
     "loop remove",
     "loop show",
+    "alias propose",
+    "alias accept",
+    "alias reject",
 )
 _ARGS: dict[str, dict[str, Any]] = {
     "approve": {"target": "charter", "confirm": "APPROVE charter", "confirmer": "v"},
@@ -218,6 +221,9 @@ _ARGS: dict[str, dict[str, Any]] = {
     "loop add": {"loop": "batch", "task": "t0"},
     "loop remove": {"loop": "batch", "task": "t0"},
     "loop show": {"loop": "batch"},
+    "alias propose": {"phrase": "round off", "slug": "t0"},
+    "alias accept": {"record": "none"},
+    "alias reject": {"record": "none"},
 }
 
 _ZONK = f"""---
