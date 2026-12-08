@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from context_rail.context import code_area, recipes, surface
-from context_rail.context.attached import attached_to_code, render_attached
+from context_rail.context.attached import context_for_code, render_attached
 from context_rail.context import results as result_context_mod
 from context_rail.context.budget import item_budget
 from context_rail.context.role_brief import acting, render_role, role_guide
@@ -133,8 +133,9 @@ def build_work_brief(
     checks = query.check_states(ctx.index, item)
     globs = sorted({glob for row in checks for glob in row["inputs"]})
     earlier = _earlier_files(ctx, item)
+    own = query.item_anchors(ctx.index, item)
     area, area_paths = _area_text(
-        ctx, candidate, title=title, body=body, globs=globs, earlier=earlier
+        ctx, candidate, title=title, body=body, globs=globs, earlier=earlier, anchors=own
     )
     compiled_results = result_context_mod.compiled_results_for_item(ctx, item)
 
@@ -154,8 +155,8 @@ def build_work_brief(
             ctx,
             item,
             reviewing,
-            files=_context_files(candidate, area_paths, earlier, reviewing),
-            globs=() if reviewing else globs,
+            files=_context_files(candidate, area_paths, earlier, own, reviewing),
+            globs=() if reviewing else [*globs, *(a["pattern"] for a in own if a["pattern"])],
         ),
         "constraints": _constraints(
             ctx,
@@ -390,7 +391,7 @@ def _conventions(
     else:
         text = "Follow the repository's own conventions."
         heading = "Context on this code:"
-    rows = attached_to_code(ctx, files, globs=globs, item=item)
+    rows = context_for_code(ctx, files, globs=globs, item=item)
     if not rows:
         return text
     return f"{text}\n\n{heading}\n{render_attached(rows)}"
@@ -400,12 +401,14 @@ def _context_files(
     candidate: dict[str, Any] | None,
     area_paths: Sequence[str],
     earlier: Sequence[str],
+    own: Sequence[dict[str, Any]],
     reviewing: bool,
 ) -> list[str]:
     if reviewing:
         changed = [] if candidate is None else candidate["data"].get("files_changed") or ()
         return list(dict.fromkeys(changed))
-    return list(dict.fromkeys([*area_paths, *earlier]))
+    anchored = [anchor["file"] for anchor in own if anchor["file"]]
+    return list(dict.fromkeys([*anchored, *area_paths, *earlier]))
 
 
 def _constraints(
@@ -609,6 +612,7 @@ def _area_text(
     body: str,
     globs: Sequence[str],
     earlier: Sequence[str],
+    anchors: Sequence[dict[str, Any]] = (),
 ) -> tuple[str, tuple[str, ...]]:
     """The code area text and the files its seeds and callers live in."""
     manifest_graph = ctx.manifest.code_graph
@@ -623,7 +627,11 @@ def _area_text(
         return NO_SNAPSHOT, ()
     with graph:
         area = code_area.predict_area(
-            graph, text=f"{title}\n{body}", globs=globs, earlier=earlier
+            graph,
+            text=f"{title}\n{body}",
+            globs=globs,
+            earlier=earlier,
+            anchor_seeds=code_area.anchor_seed_ids(graph, anchors),
         )
         paths = code_area.area_files(graph, area)
     text = code_area.render_area(

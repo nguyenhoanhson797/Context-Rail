@@ -17,7 +17,15 @@ from context_rail.store import query
 if TYPE_CHECKING:
     from context_rail.gateway.gateway import Context
 
-__all__ = ["LINES_SHOWN", "attached_to_code", "reach_filter", "readable", "render_attached"]
+__all__ = [
+    "LINES_SHOWN",
+    "attached_to_code",
+    "context_for_code",
+    "reach_filter",
+    "rules_for_code",
+    "readable",
+    "render_attached",
+]
 
 LINES_SHOWN = 8
 _ITEMS = 20
@@ -89,10 +97,67 @@ def attached_to_code(
     return [{**row, "file": file_of[row["via"]]} for row in rows]
 
 
+def rules_for_code(
+    ctx: Context,
+    files: Iterable[str],
+    *,
+    symbols: Iterable[str] = (),
+    item: str | None = None,
+) -> list[dict[str, Any]]:
+    """Live notes and records anchored to ``files``, newest first.
+
+    A rule attached to the work in hand is left out: the brief's own context
+    already shows it. Each row names the ``anchor`` that matched.
+    """
+    own = (
+        set()
+        if item is None
+        else {row["slug"] for row in query.attachments_of(ctx.index, [item], limit=_OWN)}
+    )
+    visible = reach_filter(ctx)
+    rows = query.anchored(
+        ctx.index,
+        files=files,
+        symbols=symbols,
+        primitives=("note", "record"),
+        limit=_FETCH,
+    )
+    return [
+        {**row, "via": None}
+        for row in rows
+        if row["slug"] not in own
+        and (visible is None or visible(row["slug"], row["path"], row["preset"]))
+    ]
+
+
+def context_for_code(
+    ctx: Context,
+    files: Iterable[str],
+    *,
+    globs: Iterable[str] = (),
+    symbols: Iterable[str] = (),
+    item: str | None = None,
+) -> list[dict[str, Any]]:
+    """Rules anchored to the code first, then what is attached to the items that
+    touched it; one row per document, in one list for one cap."""
+    paths = list(dict.fromkeys(files))
+    rows = rules_for_code(ctx, paths, symbols=symbols, item=item)
+    seen = {row["slug"] for row in rows}
+    rows += [
+        row
+        for row in attached_to_code(ctx, paths, globs=globs, item=item)
+        if row["slug"] not in seen
+    ]
+    return rows
+
+
 def render_attached(rows: Sequence[dict[str, Any]], *, shown: int = LINES_SHOWN) -> str:
-    """One line per attachment, then how many more ``rail why <path>`` lists."""
+    """One line per row, then how many more ``rail why <path>`` lists. An
+    anchored rule reads ``[anchored <anchor>]``; the rest say which item they came via."""
     lines = [
-        f"- {row['slug']} {row['title']} (via {row['via']}, touched {row['file']})"
+        f"- [anchored {row['anchor']}] {row['slug']} {row['title']}"
+        if row.get("anchor")
+        else f"- {row['slug']} {row['title']} (via {row['via']}, touched {row['file']})"
         for row in rows[:shown]
     ]
     if len(rows) > shown:

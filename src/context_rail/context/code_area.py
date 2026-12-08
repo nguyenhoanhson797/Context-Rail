@@ -28,6 +28,7 @@ __all__ = [
     "CODE_AREA_ENTRIES",
     "NO_AREA",
     "Area",
+    "anchor_seed_ids",
     "area_files",
     "configured_graph",
     "fit_lines",
@@ -60,8 +61,10 @@ def predict_area(
     text: str,
     globs: Sequence[str] = (),
     earlier: Sequence[str] = (),
+    anchor_seeds: Sequence[str] = (),
 ) -> Area:
-    """Seeds from mentions in ``text``, check input globs, then earlier changes."""
+    """Seeds from the item's own anchors, mentions in ``text``, check input
+    globs, then earlier changes."""
     seeds: list[str] = []
 
     def add(ids: Sequence[str]) -> None:
@@ -69,6 +72,7 @@ def predict_area(
             if node_id not in seeds:
                 seeds.append(node_id)
 
+    add(anchor_seeds)
     for token in _TOKEN.findall(text):
         found = resolve(graph, token.rstrip("."))
         if len(found) == 1:
@@ -91,6 +95,24 @@ def predict_area(
         if node_id not in seeds
     )
     return Area(tuple(seeds), callers)
+
+
+def anchor_seed_ids(graph: Neighbors, anchors: Sequence[dict[str, Any]]) -> tuple[str, ...]:
+    """The graph nodes an item's own anchors name: a file, a unique symbol, or
+    every file a glob matches. Unknown or ambiguous anchors seed nothing."""
+    from context_rail.model.fields import glob_regex
+
+    ids: list[str] = []
+    for anchor in anchors:
+        if anchor["form"] == "glob":
+            regex = glob_regex(anchor["pattern"])
+            ids += [path for path in graph.files() if regex.match(path)]
+            continue
+        target = anchor["file"] + (f":{anchor['symbol']}" if anchor["symbol"] else "")
+        found = resolve(graph, target)
+        if len(found) == 1:
+            ids.append(found[0])
+    return tuple(dict.fromkeys(ids))
 
 
 def area_files(graph: Neighbors, area: Area) -> tuple[str, ...]:

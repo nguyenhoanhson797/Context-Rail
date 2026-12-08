@@ -13,7 +13,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from context_rail.context.attached import reach_filter, readable
+from context_rail.context.attached import reach_filter, readable, rules_for_code
 from context_rail.context.surface import CARD_CHARS, _bounded
 from context_rail.model.codegraph import Neighbors, downstream, resolve, upstream
 from context_rail.store import query
@@ -118,9 +118,11 @@ def code_view(context: Any, target: str, *, limit: int = CARD_CHARS) -> dict[str
     view.setdefault("contains", [])
     view["items"] = items
     view["candidates"] = [row["record"] for row in touches]
-    view["context"] = _context(context, items)
+    view["context"] = _context(
+        context, items, path, (ids[0].partition(":")[2] or symbol) if symbol else ""
+    )
     view["notes"] = notes
-    if commit is not None and not ids and not touches and not notes:
+    if commit is not None and not ids and not touches and not notes and not view["context"]:
         raise LookupError("not_found")
     return _bounded(view, limit)
 
@@ -163,12 +165,20 @@ def _notes(index: Any, path: str) -> list[str]:
     return [row[0] for row in rows]
 
 
-def _context(context: Any, items: list[str]) -> list[dict[str, Any]]:
-    """What is attached to the items that touched the target: notes, checks and
-    titled records, which include the decisions made about them."""
-    rows = query.attachments_of(
-        context.index, items, limit=_LISTED, visible=reach_filter(context)
-    )
+def _context(
+    context: Any, items: list[str], path: str, symbol: str
+) -> list[dict[str, Any]]:
+    """Rules anchored to the target first, then what is attached to the items
+    that touched it: notes, checks and titled records, which include decisions."""
+    rules = rules_for_code(context, [path], symbols=[symbol] if symbol else ())
+    seen = {row["slug"] for row in rules}
+    rows = [
+        row
+        for row in query.attachments_of(
+            context.index, items, limit=_LISTED, visible=reach_filter(context)
+        )
+        if row["slug"] not in seen
+    ]
     return [
         {
             "slug": row["slug"],
@@ -176,6 +186,7 @@ def _context(context: Any, items: list[str]) -> list[dict[str, Any]]:
             "kind": row["kind"],
             "via": row["via"],
             "at": row["at"],
+            **({"anchor": row["anchor"]} if row.get("anchor") else {}),
         }
-        for row in rows
+        for row in [*rules, *rows][:_LISTED]
     ]
