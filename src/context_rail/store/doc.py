@@ -208,6 +208,7 @@ def _build(
             anchors = parse_anchors(normalized["anchors"])
         except ModelError:
             problems.append(INVALID_ANCHORS)
+            fields["anchors"] = normalized["anchors"]
     return Doc(
         slug=slug,
         primitive=primitive,

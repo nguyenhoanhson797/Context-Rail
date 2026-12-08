@@ -15,6 +15,7 @@ from context_rail.core.util import dump_frontmatter, load_yaml, slugify
 from context_rail.kernel import gates, rights
 from context_rail.kernel.relations import endpoint_problem, reachable
 from context_rail.model.cto import Profile, parse_profile
+from context_rail.model.anchors import ANCHOR_PRIMITIVES, parse_anchors
 from context_rail.model.errors import ModelError
 from context_rail.model.manifest import render_path
 from context_rail.model.metadata import (
@@ -561,6 +562,13 @@ def parse_set_values(values: list[str]) -> dict[str, Any]:
             raise WriteRefused(
                 "VALIDATION_FAILED", f"{key!r} is a relation; use --rel", {"key": key}
             )
+        if key == "anchors":
+            raise WriteRefused(
+                "VALIDATION_FAILED",
+                "anchors are checked on the way in; use --anchor <path> (repeat), "
+                "or --no-anchors to remove them",
+                {"key": key, "reason": "use_anchor"},
+            )
         try:
             fields[key] = load_yaml(text)
         except yaml.YAMLError:
@@ -747,7 +755,28 @@ def doc_frontmatter(doc: Doc) -> dict[str, Any]:
         if targets:
             front[name] = [f"[[{target}]]" for target in targets]
     front.update(doc.fields)
+    if doc.anchors:
+        front["anchors"] = [anchor.text for anchor in doc.anchors]
     return front
+
+
+def anchor_arguments(values: Any, primitive: str | None) -> list[str]:
+    """The ``--anchor`` strings, validated for ``primitive``; empty when none."""
+    texts = [] if values is None else list(values)
+    if not texts:
+        return []
+    if primitive not in ANCHOR_PRIMITIVES:
+        raise WriteRefused(
+            "VALIDATION_FAILED",
+            "only an item, a note or a record can have anchors",
+            {"reason": "anchors_not_allowed", "primitive": primitive},
+        )
+    try:
+        return [anchor.text for anchor in parse_anchors(texts)]
+    except ModelError as exc:
+        raise WriteRefused(
+            exc.code, exc.message, {**(exc.details or {}), "reason": "invalid_anchors"}
+        ) from None
 
 
 def compose_doc(front: dict[str, Any], body: str) -> bytes:

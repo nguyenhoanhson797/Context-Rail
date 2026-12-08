@@ -297,7 +297,13 @@ def show(
         # A document can vanish between the index sync and the body read.
         raise LookupError("not_found") from None
     visible = body[:body_chars]
-    return {
+    anchors = [
+        text
+        for (text,) in ix.conn.execute(
+            "SELECT text FROM anchors WHERE path = ? ORDER BY rowid", (found_path,)
+        )
+    ]
+    shown = {
         "doc": {
             "slug": found_slug,
             "path": found_path,
@@ -320,6 +326,9 @@ def show(
         "body": visible,
         "body_omitted": len(body) - len(visible),
     }
+    if anchors:
+        shown["doc"]["anchors"] = anchors
+    return shown
 
 
 def records_about(
