@@ -157,6 +157,10 @@ _CONFIRM_SLUG = {
 _COMPILED_SURFACE = frozenset(
     {"types", "next", "model", "explain", "why", "map", "bot list", "brief"}
 )
+#: A proposal is a record about a document the caller can read, so no profile
+#: list narrows it; a decision edits the target, so it needs what ``update`` needs.
+_OPEN_TO_PROFILES = frozenset({"alias propose"})
+_DECIDES_AS_UPDATE = frozenset({"alias accept", "alias reject"})
 #: Tools whose dry_run is a read-only preview, so it needs no actor.
 _PREVIEW_TOOLS = frozenset({"upgrade"})
 
@@ -646,6 +650,10 @@ def effective_decision(
         from context_rail.gateway.handlers.checks import verify_decision
 
         return verify_decision(context, params)
+    if tool.name == "alias accept":
+        from context_rail.gateway.handlers.aliases import accept_decision
+
+        return accept_decision(context, params)
     if tool.name not in PROTECTED_METHODS:
         return tool.decision
     from context_rail.gateway.handlers.common import protected_change
@@ -856,7 +864,8 @@ def _authorize(
             profile is not None
             and tool.name not in ("mcp serve", "ui serve")
             and tool.name not in _COMPILED_SURFACE
-            and tool.name not in allowed
+            and tool.name not in _OPEN_TO_PROFILES
+            and ("update" if tool.name in _DECIDES_AS_UPDATE else tool.name) not in allowed
         ):
             return fail(
                 "PERMISSION_DENIED",

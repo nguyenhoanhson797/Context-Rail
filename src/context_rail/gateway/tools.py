@@ -1525,6 +1525,41 @@ TOOLS: tuple[Tool, ...] = (
         handler="context_rail.gateway.handlers.agent:disable",
         audience="operator",
     ),
+    Tool(
+        name="alias propose",
+        summary="Propose a phrase the project uses for an item or a note; the target is not changed.",
+        permission="write",
+        params=(
+            Param("phrase", "str", required=True, positional=True, help="the phrase (1-6 words)"),
+            Param("slug", "str", required=True, positional=True, help="the item or note it names"),
+            Param("key", "str", help="idempotency key"),
+        ),
+        handler="context_rail.gateway.handlers.aliases:propose",
+        audience="operator",
+    ),
+    Tool(
+        name="alias accept",
+        summary="Add a proposed phrase to its target's aliases and close the proposal.",
+        permission="write",
+        params=(
+            Param("record", "str", required=True, positional=True, help="the alias.proposed record"),
+            Param("key", "str", help="idempotency key"),
+        ),
+        handler="context_rail.gateway.handlers.aliases:accept",
+        audience="operator",
+    ),
+    Tool(
+        name="alias reject",
+        summary="Close a proposed phrase without changing its target.",
+        permission="write",
+        params=(
+            Param("record", "str", required=True, positional=True, help="the alias.proposed record"),
+            Param("reason", "str", help="why the phrase does not belong"),
+            Param("key", "str", help="idempotency key"),
+        ),
+        handler="context_rail.gateway.handlers.aliases:reject",
+        audience="operator",
+    ),
 )
 
 
@@ -1547,7 +1582,7 @@ for _tool in TOOLS:
 del _tool, _param
 
 _TOOLS_BY_NAME = {tool.name: tool for tool in TOOLS}
-_SURFACE_LEAVES = {"init", "start", "pending", "approve", "consent", "types", "check list", "next", "today", "task", "task start", "task submit", "task review", "task block", "task note", "task brief", "task assign", "task handoff", "loop new", "loop start", "loop advance", "loop done", "loop drop", "loop add", "loop remove", "loop show", "model", "explain", "why", "do", "serve daemon", "bot list", "bot grant", "bot revoke", "bot open", "bot render", "bot close", "bot show", "bot whoami", "bot journal add", "bot journal show", "bot handoff", "bot enable", "bot disable"}
+_SURFACE_LEAVES = {"init", "start", "pending", "approve", "consent", "types", "check list", "next", "today", "task", "task start", "task submit", "task review", "task block", "task note", "task brief", "task assign", "task handoff", "loop new", "loop start", "loop advance", "loop done", "loop drop", "loop add", "loop remove", "loop show", "model", "explain", "why", "do", "serve daemon", "bot list", "bot grant", "bot revoke", "bot open", "bot render", "bot close", "bot show", "bot whoami", "bot journal add", "bot journal show", "bot handoff", "bot enable", "bot disable", "alias propose", "alias accept", "alias reject"}
 
 
 def _alias_tool(alias: str, canonical: str, *, hidden: bool) -> Tool:

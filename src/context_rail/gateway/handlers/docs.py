@@ -474,11 +474,13 @@ def update(
     actor: str,
     *,
     engine_fields: Mapping[str, Any] | None = None,
+    extra_records: Sequence[dict[str, Any]] = (),
 ) -> dict[str, Any]:
     """Change fields, tags or body; never status, identity or a record.
 
     ``engine_fields`` lets a lifecycle handler change one engine-owned field in
     the same guarded write; callers on the generic surface cannot reach it.
+    ``extra_records`` are written in the same commit as the change.
     """
     values = parse_set_values(args["set"])
     if engine_fields:
@@ -632,7 +634,7 @@ def update(
             actor=actor,
             key=key,
             index=index,
-            extra_records=tuple(extra),
+            extra_records=(*extra, *extra_records),
             allow_record_relocation=records,
         )
     return _response(store, index, result)

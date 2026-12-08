@@ -23,7 +23,12 @@ from context_rail.store.doc import parse_doc
 from context_rail.store.index import Index
 
 __all__ = [
+    "ALIAS_ACCEPTED",
+    "ALIAS_PROPOSED",
+    "ALIAS_REJECTED",
     "QueryError",
+    "alias_proposal",
+    "alias_proposals",
     "approval_for",
     "brief_rows",
     "candidate_by_record",
@@ -649,6 +654,96 @@ def alias_matches(ix: Index, text: str, limit: int = 10) -> list[dict[str, Any]]
         }
         for slug, phrase, path, primitive, preset, title in ranked[:limit]
     ]
+
+
+ALIAS_PROPOSED = "alias.proposed"
+ALIAS_ACCEPTED = "alias.accepted"
+ALIAS_REJECTED = "alias.rejected"
+
+
+def _alias_records(ix: Index, kinds: Sequence[str]) -> list[dict[str, Any]]:
+    """Alias records of ``kinds``, newest first, with their data decoded."""
+    marks = ",".join("?" for _ in kinds)
+    select = (
+        "SELECT d.slug, k.value_json, "
+        "(SELECT f.value_json FROM fields f WHERE f.path = d.path AND f.key = 'data'), "
+        "(SELECT f.value_json FROM fields f WHERE f.path = d.path AND f.key = 'at'), "
+        "(SELECT f.value_json FROM fields f WHERE f.path = d.path AND f.key = 'actor') "
+        "FROM fields k JOIN docs d ON d.path = k.path "
+        f"WHERE k.key = 'kind' AND k.value_json IN ({marks}) "
+        "AND d.primitive = 'record' AND d.broken = 0 "
+        "ORDER BY d.record_at DESC, d.slug DESC"
+    )
+    found: list[dict[str, Any]] = []
+    for slug, kind, data, at, actor in ix.conn.execute(
+        select, [json.dumps(kind) for kind in kinds]
+    ):
+        try:
+            payload = json.loads(data) if data is not None else {}
+        except ValueError:
+            payload = {}
+        found.append(
+            {
+                "record": slug,
+                "kind": _string_field(kind),
+                "data": payload if isinstance(payload, dict) else {},
+                "at": _string_field(at),
+                "actor": _string_field(actor),
+            }
+        )
+    return found
+
+
+def _decided_proposals(ix: Index) -> dict[str, str]:
+    """The proposal ids an accept or reject resolved, each with the record that did."""
+    decided: dict[str, str] = {}
+    for row in _alias_records(ix, (ALIAS_ACCEPTED, ALIAS_REJECTED)):
+        resolves = row["data"].get("resolves")
+        for proposal in resolves if isinstance(resolves, list) else ():
+            if isinstance(proposal, str):
+                decided.setdefault(proposal, row["record"])
+    return decided
+
+
+def alias_proposals(
+    ix: Index, limit: int = 20, *, target: str | None = None, phrase: str | None = None
+) -> tuple[list[dict[str, Any]], int]:
+    """Open alias proposals, newest first, and how many exist in total.
+
+    A proposal is open until an ``alias.accepted`` or ``alias.rejected`` record
+    resolves it. ``target`` and ``phrase`` narrow the list before it is counted.
+    """
+    limit = _bounded(limit, FEED_LIMIT_BOUNDS, "limit")
+    decided = _decided_proposals(ix)
+    open_rows = [
+        {
+            "record": row["record"],
+            "phrase": row["data"].get("phrase"),
+            "target": row["data"].get("target"),
+            "at": row["at"],
+            "actor": row["actor"],
+        }
+        for row in _alias_records(ix, (ALIAS_PROPOSED,))
+        if row["record"] not in decided
+        and (target is None or row["data"].get("target") == target)
+        and (phrase is None or row["data"].get("phrase") == phrase)
+    ]
+    return open_rows[:limit], len(open_rows)
+
+
+def alias_proposal(ix: Index, record_id: str) -> dict[str, Any] | None:
+    """One alias proposal by record id, with the record that decided it, or None."""
+    for row in _alias_records(ix, (ALIAS_PROPOSED,)):
+        if row["record"] == record_id:
+            return {
+                "record": record_id,
+                "phrase": row["data"].get("phrase"),
+                "target": row["data"].get("target"),
+                "at": row["at"],
+                "actor": row["actor"],
+                "decided_by": _decided_proposals(ix).get(record_id),
+            }
+    return None
 
 
 def live_rule_slugs(ix: Index, slugs: Iterable[str]) -> set[str]:

@@ -286,6 +286,18 @@ def human_waits(context: Context, limit: int) -> tuple[list[dict[str, Any]], int
         }
         for proposal in proposals
     )
+    phrases, phrases_total = query.alias_proposals(context.index, limit)
+    rows.extend(
+        {
+            "kind": "alias",
+            "item": row["target"],
+            "report": None,
+            "reason": f"\"{row['phrase']}\" proposed by {row['actor'] or 'someone'}"
+            f" -> rail alias accept {row['record']} (or reject)",
+            "at": row["at"],
+        }
+        for row in phrases
+    )
     over = budget_module.items_over_budget(context.index, context.policy)
     rows.extend(
         {
@@ -298,7 +310,7 @@ def human_waits(context: Context, limit: int) -> tuple[list[dict[str, Any]], int
         for slug, state in over.items()
     )
     shown = rows[:limit]
-    return shown, max(reports_total + proposals_total + len(over) - len(shown), 0)
+    return shown, max(reports_total + proposals_total + phrases_total + len(over) - len(shown), 0)
 
 
 # ── the brief ─────────────────────────────────────────────────────────────
