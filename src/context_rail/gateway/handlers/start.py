@@ -16,6 +16,7 @@ DEFAULT_CHARS = 4000
 _CHARS = (500, 16000)
 _BRIEF_SECTIONS = ("objective", "constraints", "conventions")
 _TODAY_HEAD = 5
+_PENDING_HEAD = 3
 _OVERVIEW_LIMIT = 10
 _SESSION_COMMAND = "rail bot open <bot> --print-env"
 
@@ -70,6 +71,7 @@ def _bot_start(ctx: Context, max_chars: int) -> dict[str, Any]:
         "task": identity.task,
     }
     others = [entry for entry in today["tasks"] if entry["slug"] != slug]
+    unrecorded = _pending_head(ctx)
     lines = [f"Context Rail: bot {seat.seat} ({seat.role})"]
     if task is not None:
         lines.append(f"Task: {task['slug']} \"{task['title']}\" [{task['state']}]")
@@ -86,6 +88,10 @@ def _bot_start(ctx: Context, max_chars: int) -> dict[str, Any]:
             "\nAlso assigned: "
             + ", ".join(f"{entry['slug']} ({entry['state']})" for entry in others)
         )
+    if unrecorded:
+        lines.append(
+            "Pending: " + "; ".join(entry["command"] for entry in unrecorded)
+        )
     if today["handoffs"]:
         lines.append(
             "Open handoffs: "
@@ -101,6 +107,7 @@ def _bot_start(ctx: Context, max_chars: int) -> dict[str, Any]:
             "handoffs": today["handoffs"],
             "omitted": today["omitted"],
         },
+        "pending": unrecorded,
         "next": step,
         "text": "\n".join(lines),
     }
@@ -124,6 +131,13 @@ def _overview_start(ctx: Context, max_chars: int) -> dict[str, Any]:
         "next": step,
         "text": head + "\n\n" + overview["text"],
     }
+
+
+def _pending_head(ctx: Context) -> list[dict[str, Any]]:
+    from context_rail.gateway.handlers import pending
+
+    listed = pending.pending(ctx, {}, ctx.actor)["pending"]
+    return [entry for entry in listed if entry["kind"] != "handoff"][:_PENDING_HEAD]
 
 
 def _brief_head(ctx: Context, slug: str, max_chars: int) -> dict[str, str]:
