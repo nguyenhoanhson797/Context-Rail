@@ -38,6 +38,7 @@ from context_rail.store.placement import (
 from context_rail.doctor import stage2
 from context_rail.store.doc import (
     BAD_ENCODING,
+    INVALID_ANCHORS,
     PARSE_ERROR,
     UNKNOWN_RELATION,
     parse_doc,
@@ -61,6 +62,7 @@ SEVERITIES: dict[str, str] = {
     "duplicate_slug": "error",
     "broken_relation": "error",
     UNKNOWN_RELATION: "error",
+    INVALID_ANCHORS: "error",
     "record_tampered": "error",
     "intent_pending": "error",
     "approval_missing": "error",
@@ -569,6 +571,18 @@ def _doc_issues(
                 UNKNOWN_RELATION,
                 row.path,
                 f"{row.path!r} declares a relation-shaped field that is not a relation",
+            )
+        )
+
+    if INVALID_ANCHORS in row.problems:
+        issues.append(
+            _issue(
+                INVALID_ANCHORS,
+                row.path,
+                f"{row.path!r} has anchors that are not 1 to 20 distinct paths, "
+                "path:Symbol or globs inside the repository, or sits on a document "
+                "that cannot carry them",
+                "rail update <slug> --anchor <path> ... (or --no-anchors)",
             )
         )
 

@@ -53,6 +53,8 @@ DOC_RESERVED_KEYS = (
     "created",
     "updated",
     "digest",
+    "anchors",
+    "aliases",
 )
 #: Frontmatter keys the engine owns; ``--set`` may not replace them.
 MANAGED_KEYS = frozenset(
