@@ -93,6 +93,7 @@ rail bot journal show [<slug>] [--body-chars N] [--limit N]
 rail bot handoff <bot> --text TEXT [--reply SLUG] [--key KEY]
 rail <bot> [command ...]
 
+rail start [--max-chars N] [--format json|hook]
 rail today [--limit N]
 rail task [<item>] [--limit N]
 rail task start [<item>] [--key KEY]

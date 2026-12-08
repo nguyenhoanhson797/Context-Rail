@@ -632,6 +632,16 @@ def _finish(tool: str, result: dict[str, Any], *, text_output: bool = False) -> 
         _emit(result, stderr=True)
         code = (result.get("error") or {}).get("code")
         return 2 if code in INFRA_CODES else 1
+    value = result.get("value")
+    if (
+        result.get("ok") is True
+        and isinstance(value, dict)
+        and value.get("format") == "hook"
+        and isinstance(value.get("text"), str)
+    ):
+        # A session hook injects stdout into the agent's context as is.
+        _write(sys.stdout, value["text"])
+        return 0
     _emit(result)
     if text_output:
         _emit_text(result)

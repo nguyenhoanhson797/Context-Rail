@@ -336,6 +336,17 @@ TOOLS: tuple[Tool, ...] = (
         audience="agent",
     ),
     Tool(
+        name="start",
+        summary="Begin a session: who you are, your task, its brief head and the next command.",
+        permission="read",
+        params=(
+            Param("max_chars", "int", help="text budget, 500 to 16000 (default 4000)"),
+            Param("format", "str", default="json", help="json, or hook for plain text"),
+        ),
+        handler="context_rail.gateway.handlers.start:start",
+        audience="agent",
+    ),
+    Tool(
         name="result",
         summary=(
             "Record one workflow-shaped Markdown result for an Item. Effort is "
@@ -1489,7 +1500,7 @@ for _tool in TOOLS:
 del _tool, _param
 
 _TOOLS_BY_NAME = {tool.name: tool for tool in TOOLS}
-_SURFACE_LEAVES = {"init", "approve", "consent", "types", "check list", "next", "today", "task", "task start", "task submit", "task review", "task block", "task note", "task brief", "task assign", "task handoff", "loop new", "loop start", "loop advance", "loop done", "loop drop", "loop add", "loop remove", "loop show", "model", "explain", "why", "do", "serve daemon", "bot list", "bot grant", "bot revoke", "bot open", "bot render", "bot close", "bot show", "bot whoami", "bot journal add", "bot journal show", "bot handoff", "bot enable", "bot disable"}
+_SURFACE_LEAVES = {"init", "start", "approve", "consent", "types", "check list", "next", "today", "task", "task start", "task submit", "task review", "task block", "task note", "task brief", "task assign", "task handoff", "loop new", "loop start", "loop advance", "loop done", "loop drop", "loop add", "loop remove", "loop show", "model", "explain", "why", "do", "serve daemon", "bot list", "bot grant", "bot revoke", "bot open", "bot render", "bot close", "bot show", "bot whoami", "bot journal add", "bot journal show", "bot handoff", "bot enable", "bot disable"}
 
 
 def _alias_tool(alias: str, canonical: str, *, hidden: bool) -> Tool:

@@ -103,3 +103,23 @@ def test_result_enabled_hot_item_and_cto_brief_stay_under_warm_budgets(tmp_path)
         )
         print(f"result-enabled {tool} ({actor}) @1000+hot100+256KiB: {reading:.1f} ms (budget 300 ms)")
         assert reading < 300
+
+
+@pytest.mark.perf
+@pytest.mark.parametrize(
+    "n,warm_ms",
+    [(1000, 600), pytest.param(10000, 2000, marks=pytest.mark.slow)],
+)
+def test_start_stays_within_the_overview_and_brief_budgets_combined(
+    tmp_path, n: int, warm_ms: int
+) -> None:
+    store = make_store(tmp_path, n)
+
+    def checked() -> None:
+        result = invoke("start", {}, store=store, actor="cto")
+        assert result["ok"], result
+
+    checked()
+    reading = median_ms(checked, 5)
+    print(f"start warm read @{n}: {reading:.1f} ms (budget {warm_ms} ms)")
+    assert reading < warm_ms
