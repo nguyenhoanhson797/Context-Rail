@@ -111,6 +111,12 @@ rolls each loop up, and a `canvas` screen in `surface.yaml` draws the same tree
 with step chips and assignees. `rail today` adds the assigned task's loop, step
 and state; `rail task` returns the current step and the evidence it still needs.
 
+When two live loops change the same file, the candidate's response lists the
+other loop under `overlaps` (the loop, its items and the shared files), and
+`rail overview` names each overlapping pair once under quality. Split the
+work, sequence the loops, or accept the overlap in the review. A loop that is
+done or dropped, and a task's own loop, never count.
+
 `rail gate` is a read-only governance check. Nothing executes until the charter
 is approved, or the charter binds `mode: solo` (one human owns the project;
 approval ceremony is skipped, the quality gates still apply). The approval

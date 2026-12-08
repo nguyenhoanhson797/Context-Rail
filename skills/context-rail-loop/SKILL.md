@@ -153,7 +153,11 @@ stay durable documents: live messages and sub-agents belong to your harness.
 3. **Candidate (code work only).** `rail work candidate <item> --commit <sha>`
    records the commit, the files it changed and, when you pass them, the model,
    harness, usage and duration. For discovery, research, design or other
-   commitless work, skip `candidate` and never fabricate a commit SHA.
+   commitless work, skip `candidate` and never fabricate a commit SHA. Read
+   `overlaps` in the response: each entry is another live loop whose items
+   changed the same files. Split the work so the loops stop sharing files,
+   sequence the loops so one lands first, or say in the review that you accept
+   the overlap. The master's `rail overview` lists each overlapping pair.
 4. **Result.** `rail work result <item> --body-file <md>` writes an immutable
    workflow-shaped Markdown record under `records/`:
    - Body limit: `256 KiB` (`262,144` bytes) checked on raw input bytes; BOM/CRLF
