@@ -19,11 +19,13 @@ from typing import TYPE_CHECKING, Any
 
 from context_rail.core.util import now_iso
 from context_rail.gateway.handlers.common import (
+    STDIN,
     checkout,
     compose_doc,
     default_parent,
     prepare_document_fields,
     preset_for,
+    read_stdin_text,
     record_data,
     slug_of_path,
     unique_slug,
@@ -219,7 +221,11 @@ def _check_cluster_reach(ctx: Context, rows: Sequence[dict[str, Any]]) -> None:
 def _load_report_file(report_file: str) -> dict[str, Any]:
     path = Path(report_file)
     try:
-        text = path.read_text(encoding="utf-8-sig")
+        text = (
+            read_stdin_text("report_file")
+            if report_file == STDIN
+            else path.read_text(encoding="utf-8-sig")
+        )
     except FileNotFoundError:
         raise WriteRefused(
             "NOT_FOUND", f"report file {report_file!r} does not exist", {"path": report_file}

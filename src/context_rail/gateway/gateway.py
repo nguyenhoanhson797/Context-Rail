@@ -477,6 +477,7 @@ def _invoke(
             # A reused context must not inherit a previous call's delegation.
             context.delegated_action = None
             context.delegated_by = None
+        _default_to_bound_task(tool, params, context)
         _auth_start = time.perf_counter()
         refusal = _authorize(tool, params, context, resolved_actor, actor_named)
         _auth_ms = (time.perf_counter() - _auth_start) * 1000.0
@@ -507,6 +508,20 @@ def _invoke(
                 "total_ms": total_ms,
             }
         )
+
+
+def _default_to_bound_task(
+    tool: Tool, params: dict[str, Any], context: Context | None
+) -> None:
+    """Name the session's task for a tool whose item the caller left out."""
+    if tool.step_item is None or context is None:
+        return
+    declared = next((p for p in tool.params if p.name == tool.step_item), None)
+    if declared is None or declared.required or params.get(tool.step_item) is not None:
+        return
+    task = context.identity.task
+    if isinstance(task, str) and task.strip():
+        params[tool.step_item] = task.strip()
 
 
 def _next_step(context: Context, tool: Tool, params: dict[str, Any]) -> dict[str, str] | None:

@@ -18,6 +18,9 @@ store refuses `--actor`: open a bot session instead.
 is unset or empty (`session_env_unset`), the call refuses with `VALIDATION_FAILED`
 rather than falling back to `RAIL_SESSION`.
 Every command accepts `--key` for idempotency where it writes.
+A `--body-file`, `--notes-file` or `--report-file` of `-` reads piped standard
+input (at most 256 KiB; never over MCP). A bound bot session may leave out the
+item on `brief`, `candidate`, `result` and `review`: it defaults to the task.
 Exit codes: `0` success, `1` refusal, `2` infrastructure failure.
 
 ## Daily

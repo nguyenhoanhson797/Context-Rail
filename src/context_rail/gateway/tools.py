@@ -331,7 +331,7 @@ TOOLS: tuple[Tool, ...] = (
         summary="Read the context an agent needs to work an Item: objective, checks, scope and how to record results.",
         permission="read",
         params=(
-            Param("item", "str", required=True, positional=True, help="leaf Item slug"),
+            Param("item", "str", positional=True, help="leaf Item slug; defaults to the session's task"),
             Param("role", "str", help="implementer or reviewer; with roles, a pack role"),
             Param("commit", "str", help="the candidate a reviewer judges: a sha, a branch or HEAD"),
             Param("max_chars", "int", help="character budget (100-32000); only lowers the default"),
@@ -369,7 +369,7 @@ TOOLS: tuple[Tool, ...] = (
         ),
         permission="write",
         params=(
-            Param("item", "str", required=True, positional=True, help="the Item the result is about"),
+            Param("item", "str", positional=True, help="the Item the result is about; defaults to the session's task"),
             Param(
                 "body_file",
                 "str",
@@ -389,13 +389,14 @@ TOOLS: tuple[Tool, ...] = (
         ),
         handler="context_rail.gateway.handlers.results:record_result",
         audience="operator",
+        step_item="item",
     ),
     Tool(
         name="candidate",
         summary="Record a commit any tool produced for an Item, with its changed files and usage.",
         permission="write",
         params=(
-            Param("item", "str", required=True, positional=True, help="leaf Item slug"),
+            Param("item", "str", positional=True, help="leaf Item slug; defaults to the session's task"),
             Param("commit", "str", required=True, help="the commit: a sha, a branch or HEAD"),
             Param("base", "str", help="the commit the work started from (default: where it left the default branch)"),
             Param("profile", "str", help="the profile document the work followed"),
@@ -407,13 +408,14 @@ TOOLS: tuple[Tool, ...] = (
         ),
         handler="context_rail.gateway.handlers.candidates:record_candidate",
         audience="operator",
+        step_item="item",
     ),
     Tool(
         name="review",
         summary="Record a reviewer's verdict on an Item's current result or candidate.",
         permission="write",
         params=(
-            Param("item", "str", required=True, positional=True, help="leaf Item slug"),
+            Param("item", "str", positional=True, help="leaf Item slug; defaults to the session's task"),
             Param(
                 "commit",
                 "str",
@@ -429,6 +431,7 @@ TOOLS: tuple[Tool, ...] = (
         ),
         handler="context_rail.gateway.handlers.reviews:record_review",
         audience="lead",
+        step_item="item",
     ),
     Tool(
         name="report",

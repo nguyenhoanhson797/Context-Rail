@@ -54,6 +54,7 @@ _RECEIPT_KEYS = {
     "candidate_commit",
     "body_hash",
     "replayed",
+    "next_step",
 }
 
 

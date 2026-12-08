@@ -55,7 +55,7 @@ def test_cli_help_and_mcp_schemas_expose_result_and_review_contract_flags(
         "key",
     }
     assert result_schema["additionalProperties"] is False
-    assert set(result_schema["required"]) == {"item", "body_file"}
+    assert set(result_schema["required"]) == {"body_file"}
 
     review_schema = tools["review"]["inputSchema"]
     assert {"commit", "result", "notes_file", "set"} <= set(review_schema["properties"])

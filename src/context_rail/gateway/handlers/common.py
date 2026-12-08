@@ -623,10 +623,59 @@ def unique_slug(index: Index, base: str) -> str:
     return candidate
 
 
+#: A body, notes or report file argument of ``-`` reads standard input.
+STDIN = "-"
+STDIN_MAX_BYTES = 262144
+
+
+def read_stdin(param: str, *, limit: int = STDIN_MAX_BYTES) -> bytes:
+    """Standard input up to ``limit`` bytes; a terminal, an MCP channel or more is refused."""
+    import sys
+
+    from context_rail.gateway.execution import SERVING
+
+    if SERVING.get():
+        raise WriteRefused(
+            "VALIDATION_FAILED",
+            f"{param} '-' reads standard input, which is the MCP channel here; pass a file",
+            {"param": param, "reason": "stdin_unavailable"},
+        )
+    stream = sys.stdin
+    buffer = getattr(stream, "buffer", None)
+    if stream is None or buffer is None or stream.isatty():
+        raise WriteRefused(
+            "VALIDATION_FAILED",
+            f"{param} '-' needs piped input, and none is attached",
+            {"param": param, "reason": "stdin_unavailable"},
+        )
+    data = buffer.read(limit + 1)
+    if len(data) > limit:
+        raise WriteRefused(
+            "VALIDATION_FAILED",
+            f"standard input for {param} exceeds {limit} bytes",
+            {"param": param, "limit": limit, "reason": "stdin_too_large"},
+        )
+    return data
+
+
+def read_stdin_text(param: str, *, limit: int = STDIN_MAX_BYTES) -> str:
+    """Standard input as UTF-8 text, with a leading BOM removed."""
+    try:
+        return read_stdin(param, limit=limit).decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise WriteRefused(
+            "VALIDATION_FAILED",
+            f"standard input for {param} is not valid UTF-8",
+            {"param": param, "reason": "not_utf8"},
+        ) from None
+
+
 def load_body(body_file: str | None) -> str | None:
     """The text of ``--body-file``, with CRLF normalized; None when unset."""
     if body_file is None:
         return None
+    if body_file == STDIN:
+        return read_stdin_text("body_file").replace("\r\n", "\n").replace("\r", "\n")
     path = Path(body_file)
     try:
         data = path.read_bytes()

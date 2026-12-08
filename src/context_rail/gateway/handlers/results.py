@@ -8,9 +8,11 @@ from typing import TYPE_CHECKING, Any
 
 from context_rail.context import loops as loop_context
 from context_rail.gateway.handlers.common import (
+    STDIN,
     parse_set_values,
     prepare_document_fields,
     preset_for,
+    read_stdin_text,
     skill_pins_for,
 )
 from context_rail.gateway.handlers.independence import independence_refusal
@@ -105,6 +107,11 @@ def read_result_body(path: Path) -> str:
     return normalize_result_body(decoded)
 
 
+def read_stdin_result_body(param: str) -> str:
+    """The result body piped on standard input, normalized like a file's."""
+    return normalize_result_body(read_stdin_text(param, limit=RESULT_BODY_MAX_BYTES))
+
+
 def artifact_fields(
     artifact: CompiledArtifact,
     workflow: str,
@@ -191,7 +198,7 @@ def _prepare(
     model_name = _optional_free_text(args.get("model"), "model")
     harness = _optional_free_text(args.get("harness"), "harness")
 
-    body_path = _resolve_external_body_path(ctx.store, body_arg)
+    body_path = None if body_arg == STDIN else _resolve_external_body_path(ctx.store, body_arg)
 
     item_row = _resolve_item(ctx, slug)
     item_path, workflow_name = item_row
@@ -210,7 +217,7 @@ def _prepare(
         artifact, workflow_name, args.get("set") or (), preset_obj=preset_obj
     )
 
-    body = read_result_body(body_path)
+    body = read_result_body(body_path) if body_path is not None else read_stdin_result_body("body_file")
     try:
         validate_result_body(body, artifact.sections)
         effort = parse_effort_block(body)
