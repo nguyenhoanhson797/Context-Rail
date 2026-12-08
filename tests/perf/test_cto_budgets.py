@@ -13,12 +13,14 @@ from helpers import median_ms
 from perf.gen import make_store
 
 TOOLS = ("cto brief", "status", "digest")
+WARM_READ_MS = 300
+LARGE_WARM_READ_MS = 1000
 
 
 @pytest.mark.perf
 @pytest.mark.parametrize(
     "n,warm_ms",
-    [(1000, 300), pytest.param(10000, 1000, marks=pytest.mark.slow)],
+    [(1000, WARM_READ_MS), pytest.param(10000, LARGE_WARM_READ_MS, marks=pytest.mark.slow)],
 )
 def test_brief_status_digest_warm_reads(tmp_path, n: int, warm_ms: int) -> None:
     store = make_store(tmp_path, n)
@@ -46,7 +48,7 @@ def test_brief_status_digest_warm_reads(tmp_path, n: int, warm_ms: int) -> None:
 @pytest.mark.perf
 @pytest.mark.parametrize(
     "n,warm_ms",
-    [(1000, 300), pytest.param(10000, 1000, marks=pytest.mark.slow)],
+    [(1000, WARM_READ_MS), pytest.param(10000, LARGE_WARM_READ_MS, marks=pytest.mark.slow)],
 )
 def test_work_brief_warm_read(tmp_path, n: int, warm_ms: int) -> None:
     store = make_store(tmp_path, n)

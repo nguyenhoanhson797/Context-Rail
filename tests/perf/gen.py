@@ -14,7 +14,10 @@ from context_rail.model.manifest import DEFAULT_MANIFEST, initial_manifest
 STAMP = "2026-10-28T00:00:00Z"
 STATUSES = ("todo", "doing", "done")
 
-__all__ = ["make_store"]
+__all__ = ["add_code_context", "large_snapshot", "make_store"]
+
+SNAPSHOT_FILES = 500
+SNAPSHOT_PER_FILE = 9
 
 
 def make_store(
@@ -156,6 +159,85 @@ def make_store(
     if roles:
         _write_roles(store)
     return store
+
+
+def large_snapshot() -> Any:
+    """A 500-file snapshot, nine functions a file, each calling two others."""
+    from context_rail.model.codegraph import Edge, Node, Snapshot
+
+    nodes: list[Node] = []
+    edges: list[Edge] = []
+    for number in range(SNAPSHOT_FILES):
+        path = f"src/m{number}.py"
+        nodes.append(Node(path, "file", f"m{number}.py", path, None, None))
+        for index in range(SNAPSHOT_PER_FILE):
+            symbol = f"{path}:f{index}"
+            nodes.append(Node(symbol, "function", f"f{index}", path, index * 4 + 1, index * 4 + 3))
+            edges.append(Edge(path, symbol, "contains", "extracted"))
+            edges.append(
+                Edge(symbol, f"src/m{(number + 1) % SNAPSHOT_FILES}.py:f{index}", "calls", "inferred")
+            )
+            edges.append(
+                Edge(
+                    symbol,
+                    f"src/m{(number + 7) % SNAPSHOT_FILES}.py:f{(index + 1) % SNAPSHOT_PER_FILE}",
+                    "calls",
+                    "inferred",
+                )
+            )
+    return Snapshot(
+        provider="builtin",
+        provider_version="1",
+        commit="a" * 40,
+        built_at="2026-11-07T00:00:00Z",
+        calls=True,
+        lines=True,
+        files_listed=SNAPSHOT_FILES,
+        files_parsed=SNAPSHOT_FILES,
+        skipped=(),
+        nodes=tuple(nodes),
+        edges=tuple(edges),
+    )
+
+
+def add_code_context(
+    store: Path, items: int, *, candidates_per_item: int = 2, files_per_candidate: int = 5, attached: int = 3
+) -> None:
+    """Candidates that touched snapshot files, and notes about each of the first ``items`` tasks.
+
+    The defaults give 20,000 ``code_touch`` rows over 2,000 items with three
+    attachments each.
+    """
+    from helpers import write_candidate
+
+    for item in range(items):
+        for number in range(candidates_per_item):
+            files = [
+                f"src/m{(item * 7 + number * 3 + step) % SNAPSHOT_FILES}.py"
+                for step in range(files_per_candidate)
+            ]
+            write_candidate(
+                store,
+                f"01JCTX{item:010d}{number:03d}",
+                f"t{item}",
+                f"{item % 16:x}" * 40,
+                at=f"2026-11-{1 + (item % 27):02d}T10:{number:02d}:00Z",
+                files_changed=files,
+            )
+        for note in range(attached):
+            _write(
+                store,
+                f"notes/note/c{item}-{note}.md",
+                "note",
+                "note",
+                f"Context {item} {note}",
+                0,
+                "note",
+                item,
+                status=None,
+                tags=[],
+                relations={"about": f"t{item}"},
+            )
 
 
 def _write_contractless_basic(store: Path) -> None:
