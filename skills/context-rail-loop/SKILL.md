@@ -28,6 +28,12 @@ Code:
   1 Brief ─→ 2 Work/commit ─→ 3 Candidate ─→ 4 Result --commit ─→ 5 Verify ─→ 6 Review ─→ 7 Move ─→ 8 Report ─→ 9 Digest
 ```
 
+Begin every session with `rail start` and end it with `rail pending`; each
+response about an item names the `next_step`. For code, `rail task submit
+<item> --commit <sha> --body-file <md>` records the candidate and the result in
+one call; the separate `candidate` then `result --commit` calls remain for the
+explicit two-step form.
+
 Steps 1, 3–6 and 7/8 are rail commands. Working/committing is your tool, in
 your own checkout. Move is `rail change move`, which the item's gate allows or
 refuses.

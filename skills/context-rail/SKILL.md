@@ -53,6 +53,25 @@ Global options go **before** the command (`rail --store path read status`).
 `change add` takes positional arguments: `rail change add <preset> "<title>"`.
 Exit codes: `0` success, `1` refusal, `2` infrastructure failure.
 
+## The daily loop for an agent
+
+Four steps, in this order, every session:
+
+1. `rail start`: who you are, your task and the head of its brief, anything
+   unrecorded, and the next command. A response about an item carries
+   `next_step: {command, why}`; run it.
+2. Work in your own tool and commit.
+3. `rail task submit --commit <sha> --body-file <md>` records the candidate and
+   the result together (`--body-file -` reads stdin); a reviewer runs
+   `rail task review --verdict approve|reject --notes-file <md>`.
+4. `rail pending` before you stop: it lists unrecorded work and the command for
+   each piece.
+
+On a refusal, run the `command` it names. `rail serve mcp` lists the agent tools
+for a bot and the lead tools for anyone else; `--audience full` lists all, and an
+unlisted tool stays callable. A human can install session hooks that run steps 1
+and 4 with `rail ops adapters render --hooks` (human-only, once).
+
 ## Bots and workspaces
 
 A pack's version-2 `operating` block may declare roles: a lead on the project,

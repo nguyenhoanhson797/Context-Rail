@@ -248,6 +248,7 @@ and exits `0` / `1` / `2`. Global flags: `rail --store <path> --actor <who> --se
 
 | I want to… | Command |
 |---|---|
+| Begin a session | `rail start` (who you are, your task, what is unrecorded, the next command) |
 | See where things stand | `rail overview` |
 | See the whole picture | `rail read map` (one branch: `rail read map <slug>`) |
 | Get my next card | `rail next` |
@@ -258,6 +259,8 @@ and exits `0` / `1` / `2`. Global flags: `rail --store <path> --actor <who> --se
 | Find broken references | `rail ops doctor` |
 | Check gates | `rail gate` |
 | Hand out work | `rail work brief <item> --role implementer` (old `rail loop brief`) |
+| Record code work | `rail task submit <item> --commit <sha> --body-file <md>` (candidate and result in one call) |
+| Before I stop | `rail pending` (unrecorded work, with the command for each) |
 | See what work cost | `rail ops measure usage --group-by model` |
 | Approve a pack | `rail --actor human approve pack:<name> ...` |
 
@@ -335,9 +338,15 @@ human's typed phrase. Nothing measures, applies or rolls back automatically.
 | Surface | Command | For |
 |---|---|---|
 | CLI | `rail` / `ctx-rail` | agents + humans |
-| MCP | `rail serve mcp` | any MCP client (one stdio tool table) |
+| MCP | `rail serve mcp [--audience agent|lead|full]` | any MCP client; a bot lists about 16 agent tools, anyone else the lead tools, and unlisted tools stay callable |
 | Loopback UI | `rail serve ui` | humans: Flow/Plan/Records, token-gated, loopback-only |
 | Daemon | `rail serve daemon` | one warm process per store; the CLI starts it, uses it and stops it after 10 idle minutes |
+
+Every tool declares who it is for (`agent`, `lead` or `operator`), and `rail --help`
+groups the commands that way. `rail ops adapters render --hooks` (human-only, the
+first time) writes Claude Code session hooks: `rail start --format hook` at the
+start and `rail pending --format hook` at the end. A settings file rail did not
+write is never overwritten.
 
 The daemon serves the everyday reads (`overview`, `read`, `next`, `types`,
 `model`, `explain`, `why`, `gate`) and `change add|update|move|link`. A served

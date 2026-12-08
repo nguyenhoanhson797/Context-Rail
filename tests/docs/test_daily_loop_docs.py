@@ -1,0 +1,32 @@
+"""The public docs and skills teach the daily start, record and pending loop."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+
+TAUGHT = (
+    "README.md",
+    "docs/how-it-works.md",
+    "skills/context-rail/SKILL.md",
+    "skills/context-rail-loop/SKILL.md",
+)
+
+
+@pytest.mark.parametrize("rel", TAUGHT)
+def test_the_daily_loop_is_taught_where_agents_and_people_read(rel: str) -> None:
+    text = (ROOT / rel).read_text(encoding="utf-8")
+
+    assert "rail start" in text, rel
+    assert "rail pending" in text, rel
+
+
+def test_surfaces_and_hooks_are_documented() -> None:
+    how = (ROOT / "docs/how-it-works.md").read_text(encoding="utf-8")
+
+    assert "--audience" in how
+    assert "--hooks" in how
+    assert "rail task submit" in (ROOT / "README.md").read_text(encoding="utf-8")
