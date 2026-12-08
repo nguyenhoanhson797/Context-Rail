@@ -86,6 +86,24 @@ every brief and `rail why <path>` for that code as `[anchored <anchor>]`. Run
 `rail ops doctor` in CI so an anchor whose code was renamed or deleted is
 reported (`anchor_unresolved`).
 
+## The project's words
+
+Teams call things by names no slug holds. Give an item or a note the phrases the
+team uses: `--alias "billing run"` on `rail change add` or `rail change update`
+(1 to 12 phrases of at most 6 words; `--alias` replaces the whole list and
+`--no-aliases` clears it). `rail show`, `rail why` and `rail read map --find`
+then take such a phrase, and a brief predicts its code area from the anchors of
+the documents whose alias its text holds. When a phrase finds nothing, the
+`NOT_FOUND` answer says how to teach it: after you find the right document,
+`rail alias propose "<phrase>" <slug>`. The proposal waits in `rail overview`
+until someone with write reach on the target runs `rail alias accept <record>`
+(or `rail alias reject <record>`); an agent proposes, a human or a lead decides.
+`rail ops doctor` warns with `alias_conflict` when two live documents hold the
+same phrase.
+
+A candidate's response also carries `outside_area`: the changed files that are
+not in the item's expected code area. Explain them in your result.
+
 ## Bots and workspaces
 
 A pack's version-2 `operating` block may declare roles: a lead on the project,

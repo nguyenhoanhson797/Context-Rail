@@ -441,6 +441,24 @@ never blocks a brief, a candidate or a review. Override a binary with
   `anchor_unresolved` when the code an anchor names is gone and, once,
   `anchor_unchecked` when it cannot tell; read its warnings in CI after the code
   graph refresh so a rename cannot silently drop a rule.
+- **Scope drift is reported, never enforced.** A candidate's response carries
+  `outside_area`: `inside`, `outside` with the changed files that are neither
+  anchored, predicted, callers, tests reaching them nor in a Check's input globs
+  (at most 20 and a count), or `not assessed` when nothing was predicted. The
+  review brief's `evidence` section repeats it as one `scope:` line next to the
+  result text. It is computed when read and stored nowhere.
+- **The project's words.** `--alias "<phrase>"` on an item or a note (1 to 12
+  phrases, 1 to 6 words each, whole-word matching, no stemming) lets `rail show`,
+  `rail why` and `rail read map --find` take a phrase, and lets a brief seed its
+  predicted area from the anchors of the documents whose alias its text holds.
+  `--alias` replaces the list and `--no-aliases` clears it. Aliases grow from
+  misses: a phrase that finds nothing is `NOT_FOUND` with
+  `once you find it: rail alias propose "<phrase>" <slug>`. A proposal is a
+  record that never edits its target; `rail overview` lists it until someone
+  with write reach on the target runs `rail alias accept <record>` or
+  `rail alias reject <record>`. Accepting adds the phrase and resolves the
+  proposal in one commit. `rail ops doctor` warns with `alias_conflict` when two
+  live documents claim one phrase.
 - **`rail read map <item>`** adds *Code touched*: the folders its branch's
   candidates changed files in, with file counts.
 - **Implementers never write the store.** They state decisions in

@@ -89,6 +89,9 @@ rail read digest [--since ISO] [--limit N] [--max-chars N]
 rail read find [--primitive P] [--preset P] [--tag T] [--status S]
                [--category C] [--text Q] [--rel REL=SLUG] [--limit N]
 rail read show <slug> [--path PATH] [--body-chars N]
+rail alias propose "<phrase>" <slug> [--key KEY]
+rail alias accept <record> [--key KEY]
+rail alias reject <record> [--reason TEXT] [--key KEY]
 rail read ledger [--item SLUG] [--profile NAME] [--since ISO] [--limit N]
 rail model
 rail types [--item SLUG] [--limit N]
@@ -128,6 +131,13 @@ tree with markers and rollups; `<item>` reads one branch with its etag,
 pack v3 each task also carries its live loop and current step, and each loop is
 rolled up. `read loops [<loop>]` is the loop-first view: every live loop as one
 lane with recipe, current step, owner, per-task evidence and blockers.
+`read show`, `why` and `read map --find` also take a phrase an item or note holds
+as an alias (`--alias` on `add`/`update`; it replaces the list, `--no-aliases`
+clears it). A phrase nothing holds is `NOT_FOUND` with the hint
+`once you find it: rail alias propose "<phrase>" <slug>`. A proposal never edits
+its target; `overview` lists it until someone with write reach on the target runs
+`alias accept` or `alias reject`. A candidate's response carries `outside_area`,
+the changed files outside the item's expected code area.
 `read show --path PATH` selects one document when several share a slug, such as
 a skill copied into each profile. `types` is role-aware with `--item`. `next` is
 focus-aware: `--all` ignores the queue scope but never a gate, claim or
@@ -465,6 +475,7 @@ MCP clients see the canonical table, generated from the same source as the CLI:
 | Loop | `loop new`, `loop start`, `loop advance`, `loop done`, `loop drop`, `loop add`, `loop remove`, `loop show` |
 | Ops | `doctor`, `ci`, `reindex`, `rollback`, `pack list`, `pack show`, `pack validate`, `pack create`, `pack use`, `measure versions`, `measure fix`, `measure usage`, `codegraph setup`, `codegraph refresh`, `codegraph status`, `codegraph adopt`, `sync`, `sync driver`, `adapters sync` |
 | Bot | `bot list`, `bot grant`, `bot revoke`, `bot open`, `bot close`, `bot show`, `bot enable`, `bot disable`, `bot render`, `bot whoami`, `bot journal add`, `bot journal show`, `bot handoff` |
+| Alias | `alias propose`, `alias accept`, `alias reject` |
 | Bot day | `today`, `task`, `task start`, `task submit`, `task review`, `task block`, `task note`, `task brief`, `task assign`, `task handoff` |
 | Transports | `mcp serve`, `ui serve`, `serve daemon` |
 

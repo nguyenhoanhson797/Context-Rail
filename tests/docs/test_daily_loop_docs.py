@@ -55,3 +55,18 @@ def test_anchoring_a_rule_to_code_and_checking_it_in_ci_is_taught(rel: str) -> N
     assert "anchor_unresolved" in text, rel
     if rel != "skills/context-rail-ops/SKILL.md":
         assert "--anchor" in text, rel
+
+
+@pytest.mark.parametrize(
+    "rel",
+    (
+        "docs/how-it-works.md",
+        "skills/context-rail/SKILL.md",
+        "skills/context-rail-loop/SKILL.md",
+    ),
+)
+def test_the_project_vocabulary_and_scope_drift_are_taught(rel: str) -> None:
+    text = (ROOT / rel).read_text(encoding="utf-8")
+
+    for phrase in ("alias propose", "alias accept", "outside_area"):
+        assert phrase in text, (rel, phrase)

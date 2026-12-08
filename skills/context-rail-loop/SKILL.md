@@ -159,6 +159,11 @@ stay durable documents: live messages and sub-agents belong to your harness.
    changed the same files. Split the work so the loops stop sharing files,
    sequence the loops so one lands first, or say in the review that you accept
    the overlap. The master's `rail overview` lists each overlapping pair.
+   Read `outside_area` too: `inside`, or `outside` with the changed files that
+   are not in the item's expected code area (at most 20, then a count), or
+   `not assessed` when no area was predicted. It only reports; a file outside
+   the area is fine when the result says why, and the reviewer's brief repeats
+   it as a `scope:` line next to your result text.
 4. **Result.** `rail work result <item> --body-file <md>` writes an immutable
    workflow-shaped Markdown record under `records/`:
    - Body limit: `256 KiB` (`262,144` bytes) checked on raw input bytes; BOM/CRLF
@@ -195,6 +200,16 @@ stay durable documents: live messages and sub-agents belong to your harness.
    channel (target class, expectation, observation, impact, evidence) when
    something in the rail or environment needs attention, even when nothing
    happened.
+
+**When a phrase finds nothing.** `rail show`, `rail why` and
+`rail read map --find` accept the words the team uses. A phrase that is not a
+slug resolves when exactly one document holds it as an alias; a phrase several
+documents hold is refused with the candidates, and one nothing holds is
+`NOT_FOUND` with the hint `once you find it: rail alias propose "<phrase>" <slug>`.
+Find the document by other means first, then propose the phrase for it. A
+proposal never edits the target: someone with write reach on it runs
+`rail alias accept <record>` (or `rail alias reject <record>`), so the
+vocabulary does not change behind anyone's back.
 
 ## Bots, workspaces and adoption
 
