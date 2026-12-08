@@ -75,7 +75,8 @@ def code_store(git_approved_store: SimpleNamespace) -> SimpleNamespace:
         {
             "preset": "code",
             "title": "src/app.py",
-            "set": ["source_path=src/app.py", "kind=file"],
+            "anchor": ["src/app.py"],
+            "set": ["kind=file"],
         },
         store=store,
         actor="cto",
@@ -107,10 +108,10 @@ def test_why_on_a_symbol_combines_both_graphs(code_store: SimpleNamespace) -> No
     assert value["items"] == ["feature-a"]
     assert value["candidates"] == ["01JCAND00000000000000000C1"]
     assert [(row["slug"], row["via"]) for row in value["context"]] == [
-        ("totals-stay-positive", "feature-a")
+        ("src-app-py", None),
+        ("totals-stay-positive", "feature-a"),
     ]
-    assert "decisions" not in value
-    assert value["notes"] == ["src-app-py"]
+    assert "decisions" not in value and "notes" not in value
     assert value["graph"] == f"fresh @{code_store.head[:7]}"
 
 
@@ -234,8 +235,10 @@ def test_why_context_follows_the_callers_read_reach(code_store: SimpleNamespace)
             ctx = SimpleNamespace(store=code_store.store, index=index, reach=Reach(hidden))
             return [row["slug"] for row in code_view(ctx, "src/app.py")["context"]]
 
-        assert context_of(set()) == ["totals-stay-positive"]
-        assert context_of({"totals-stay-positive"}) == []
-        assert context_of({"feature-a"}) == []
+        assert context_of(set()) == ["src-app-py", "totals-stay-positive"]
+        assert context_of({"totals-stay-positive"}) == ["src-app-py"]
+        assert context_of({"src-app-py"}) == ["totals-stay-positive"]
+        assert context_of({"feature-a"}) == ["src-app-py"]
+        assert context_of({"feature-a", "src-app-py"}) == []
     finally:
         index.close()

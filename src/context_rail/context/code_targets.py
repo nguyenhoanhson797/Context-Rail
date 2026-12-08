@@ -8,7 +8,6 @@ tree.
 
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 from typing import Any
@@ -108,11 +107,9 @@ def code_view(context: Any, target: str, *, limit: int = CARD_CHARS) -> dict[str
     touch_symbol = ids[0] if ids and symbol else (wanted if symbol else None)
     touches = query.code_touches(context.index, path, touch_symbol, limit=_LISTED)
     items = list(dict.fromkeys(row["item"] for row in touches))
-    notes = _notes(context.index, path)
     if reach is not None:
         items = [item for item in items if readable(context, item)]
         touches = [row for row in touches if row["item"] in items]
-        notes = [note for note in notes if readable(context, note)]
     view.setdefault("callers", [])
     view.setdefault("callees", [])
     view.setdefault("contains", [])
@@ -121,8 +118,7 @@ def code_view(context: Any, target: str, *, limit: int = CARD_CHARS) -> dict[str
     view["context"] = _context(
         context, items, path, (ids[0].partition(":")[2] or symbol) if symbol else ""
     )
-    view["notes"] = notes
-    if commit is not None and not ids and not touches and not notes and not view["context"]:
+    if commit is not None and not ids and not touches and not view["context"]:
         raise LookupError("not_found")
     return _bounded(view, limit)
 
@@ -153,16 +149,6 @@ def _neighbors(graph: Neighbors, ids: tuple[str, ...]) -> dict[str, Any]:
         "callees": list(downstream(graph, ids, depth=1, limit=_LISTED)),
         "contains": contained[:_LISTED],
     }
-
-
-def _notes(index: Any, path: str) -> list[str]:
-    rows = index.conn.execute(
-        "SELECT d.slug FROM docs d JOIN fields f ON f.path = d.path "
-        "WHERE d.preset = 'code' AND d.broken = 0 "
-        "AND f.key = 'source_path' AND f.value_json = ? ORDER BY d.slug LIMIT ?",
-        (json.dumps(path), _LISTED),
-    ).fetchall()
-    return [row[0] for row in rows]
 
 
 def _context(

@@ -32,7 +32,8 @@ def test_every_shipped_pack_offers_the_code_preset(tmp_path: Path, pack: str) ->
     args = {
         "preset": "code",
         "title": f"src/{pack}.py",
-        "set": [f"source_path=src/{pack}.py", "kind=file"],
+        "set": ["kind=file"],
+        "anchor": [f"src/{pack}.py"],
     }
     roles = getattr(load_pack(pack, store).operating, "roles", None)
     if roles:
@@ -52,7 +53,8 @@ def test_code_dependencies_are_the_reverse_impact_list(tmp_path: Path) -> None:
         {
             "preset": "code",
             "title": "src/config.py",
-            "set": ["source_path=src/config.py", "kind=file"],
+            "set": ["kind=file"],
+            "anchor": ["src/config.py"],
         },
         store=store,
         actor="cto",
@@ -62,7 +64,8 @@ def test_code_dependencies_are_the_reverse_impact_list(tmp_path: Path) -> None:
         {
             "preset": "code",
             "title": "src/app.py",
-            "set": ["source_path=src/app.py", "kind=file"],
+            "set": ["kind=file"],
+            "anchor": ["src/app.py"],
         },
         store=store,
         actor="cto",
@@ -83,7 +86,7 @@ def test_code_dependencies_are_the_reverse_impact_list(tmp_path: Path) -> None:
     assert is_ok(linked), linked
 
     shown = invoke("show", {"slug": config["value"]["slug"]}, store=store)["value"]
-    assert shown["doc"]["fields"]["source_path"] == "src/config.py"
+    assert shown["doc"]["anchors"] == ["src/config.py"]
     assert shown["in"]["depends_on"] == [app["value"]["slug"]]
 
     dependents = invoke(

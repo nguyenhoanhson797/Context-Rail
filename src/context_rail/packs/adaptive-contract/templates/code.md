@@ -3,8 +3,9 @@
 An optional hand-written note for what the code graph cannot see: runtime coupling,
 configuration read by code, and why a module exists.
 
-- Source:
-- Symbol:
+Add it with `--anchor <path>` (or `--anchor <path>:<Symbol>`) so `why` and every brief
+that touches that code show it.
+
 - Why it exists:
 - Invariants:
 - Tests:
