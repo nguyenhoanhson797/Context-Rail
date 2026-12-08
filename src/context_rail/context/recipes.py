@@ -655,7 +655,8 @@ def _brief_sections(
         ]
         rejected_total -= len(rejected) - len(kept_reviews)
         rejected = kept_reviews
-    available = [_candidate_line(row) for row in candidates]
+    available = _overlap_lines(context, limit)
+    available.extend(_candidate_line(row) for row in candidates)
     available.extend(
         f"review rejected {row['review']} — {row['item'] or '-'} "
         f"(commit {(row['candidate_commit'] or '-')[:12]})"
@@ -701,6 +702,19 @@ def _brief_sections(
     conventions_section.entries.extend(memory)
     omitted["conventions"] = memory_omitted
     return sections, omitted
+
+
+def _overlap_lines(context: Context, limit: int) -> list[str]:
+    """One warning per pair of live loops that changed the same files."""
+    from context_rail.context import loops
+
+    lines: list[str] = []
+    for pair in loops.overlapping_pairs(context, limit=limit):
+        files = pair["files"]
+        shown = ", ".join(files[:3]) + (f" (+{len(files) - 3} more)" if len(files) > 3 else "")
+        first, second = pair["loops"]
+        lines.append(f"loops overlap: {first} and {second} both changed {shown}")
+    return lines
 
 
 # ── the digest ────────────────────────────────────────────────────────────

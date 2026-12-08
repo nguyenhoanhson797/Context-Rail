@@ -200,6 +200,9 @@ def _value(
         "attempt": row["attempt"],
         "files_changed": list(data.get("files_changed", [])),
         "files_truncated": bool(data.get("files_truncated", False)),
+        "overlaps": loop_context.overlaps_for(
+            ctx, row["item"], list(data.get("files_changed", []))
+        ),
         "replayed": replayed,
         "budget": {
             "state": state.state,

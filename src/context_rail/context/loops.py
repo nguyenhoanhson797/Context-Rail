@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -492,10 +493,46 @@ def task_loops(ctx: Context, task: str) -> list[LoopRow]:
 def live_loops(ctx: Context) -> list[LoopRow]:
     """Every loop in the active category, in slug order."""
     names = ctx.index.conn.execute(
-        "SELECT slug FROM docs WHERE primitive = 'loop' AND category = 'active' "
-        "AND broken = 0 ORDER BY slug"
+        f"SELECT l.slug FROM docs l WHERE {query.LIVE_LOOP} ORDER BY l.slug"
     ).fetchall()
     return [loop_row(ctx, name) for (name,) in names]
+
+
+_OVERLAPS_SHOWN = 5
+_OVERLAP_PATHS = 5
+
+
+def overlaps_for(
+    ctx: Context, item: str, files: Sequence[str], *, limit: int = _OVERLAPS_SHOWN
+) -> list[dict[str, Any]]:
+    """Other live loops that changed any of ``files``, as the caller may see them.
+
+    The item's own live loop is left out: work inside one loop is already
+    sequenced by its steps.
+    """
+    own = next((row.slug for row in task_loops(ctx, item) if row.category == "active"), None)
+    found = query.overlaps(ctx.index, files, exclude_loop=own, limit=limit * 4)
+    rows = [row for row in found if _loop_visible(ctx, loop_row(ctx, row["loop"]))]
+    from context_rail.context.attached import readable
+
+    return [
+        {
+            "loop": row["loop"],
+            "items": [slug for slug in row["items"] if readable(ctx, slug)][:_OVERLAP_PATHS],
+            "files": row["files"][:_OVERLAP_PATHS],
+        }
+        for row in rows[:limit]
+    ]
+
+
+def overlapping_pairs(ctx: Context, *, limit: int = _OVERLAPS_SHOWN) -> list[dict[str, Any]]:
+    """Pairs of live loops changing the same files, both visible to the caller."""
+    pairs = query.loop_overlaps(ctx.index, limit=limit * 4)
+    return [
+        pair
+        for pair in pairs
+        if all(_loop_visible(ctx, loop_row(ctx, name)) for name in pair["loops"])
+    ][:limit]
 
 
 def _loop_owner(ctx: Context, loop: str) -> str | None:
