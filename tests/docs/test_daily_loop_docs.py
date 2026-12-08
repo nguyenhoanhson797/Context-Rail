@@ -39,3 +39,19 @@ def test_derived_context_on_code_is_taught() -> None:
         assert phrase in how, phrase
     for rel in ("skills/context-rail/SKILL.md", "skills/context-rail-loop/SKILL.md"):
         assert "Context on this code" in (ROOT / rel).read_text(encoding="utf-8"), rel
+
+
+@pytest.mark.parametrize(
+    "rel",
+    (
+        "docs/how-it-works.md",
+        "skills/context-rail/SKILL.md",
+        "skills/context-rail-ops/SKILL.md",
+    ),
+)
+def test_anchoring_a_rule_to_code_and_checking_it_in_ci_is_taught(rel: str) -> None:
+    text = (ROOT / rel).read_text(encoding="utf-8")
+
+    assert "anchor_unresolved" in text, rel
+    if rel != "skills/context-rail-ops/SKILL.md":
+        assert "--anchor" in text, rel

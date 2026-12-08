@@ -80,6 +80,12 @@ someone later works or reviews code that item changed, their brief lists it unde
 answers with it as `context`. A decision nobody attached is invisible to the next
 agent. `rail read map <item>` adds *Code touched* for the branch.
 
+Anchor a rule that must hold before anyone touches some code: `rail change add
+note "<title>" --anchor <path>` (or `<path>:<Symbol>`, or a glob). It then leads
+every brief and `rail why <path>` for that code as `[anchored <anchor>]`. Run
+`rail ops doctor` in CI so an anchor whose code was renamed or deleted is
+reported (`anchor_unresolved`).
+
 ## Bots and workspaces
 
 A pack's version-2 `operating` block may declare roles: a lead on the project,

@@ -243,7 +243,11 @@ perf tests, so use the lanes above when the machine is busy.
 
 ## Before you ship
 
-- `rail ops doctor` clean (or only informational findings).
+- `rail ops doctor` clean (or only informational findings). In CI, run it after
+  the code graph refresh: `anchor_unresolved` means a rule is anchored to code
+  that was renamed or deleted (fix it with `rail change update <slug> --anchor
+  <path>`), and `anchor_unchecked` means no snapshot of the current HEAD was
+  there to check symbols and globs against.
 - `rail gate` passes; approval hashes match.
 - The default branch is the one the charter names.
 - The store is committed; the index and `.rail-local/` are not.

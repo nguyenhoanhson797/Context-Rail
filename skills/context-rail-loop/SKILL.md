@@ -144,7 +144,8 @@ stay durable documents: live messages and sub-agents belong to your harness.
    the selected scope, the compiled result shape and derived path, the Checks,
    the code area and how to record results. Hand it to your own sub-agent.
    `conventions` lists *Context on this code*: what is attached to earlier items
-   that touched the same files; read it before you change them. If you change files outside the
+   that touched the same files, led by any rule anchored to that code
+   (`[anchored <anchor>]`); read it before you change them. If you change files outside the
    expected code area, say why in your result. Nothing in it names a tool or
    parses `pack.yaml`.
 2. **Work.** Your tool works in its own checkout or git worktree and commits

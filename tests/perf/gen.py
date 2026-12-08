@@ -240,6 +240,36 @@ def add_code_context(
             )
 
 
+def add_anchored_rules(store: Path, rules: int, *, globs: int = 200) -> None:
+    """``rules`` notes anchored to snapshot code, the first ``globs`` of them by glob.
+
+    A glob such as ``src/m7*.py`` covers every file whose name starts that way,
+    so the first rules match many files and the rest name exactly one.
+    """
+    for number in range(rules):
+        position = number % SNAPSHOT_FILES
+        anchor = (
+            f"src/m{number}*.py"
+            if number < globs
+            else f"src/m{position}.py:f{number % SNAPSHOT_PER_FILE}"
+            if number % 2
+            else f"src/m{position}.py"
+        )
+        _write(
+            store,
+            f"notes/note/r{number}.md",
+            "note",
+            "note",
+            f"Rule {number}",
+            0,
+            "note",
+            number,
+            status=None,
+            tags=[],
+            anchors=[anchor],
+        )
+
+
 def _write_contractless_basic(store: Path) -> None:
     """Install a minimal local ``basic`` pack without ``results``."""
     import context_rail
@@ -458,11 +488,14 @@ def _write(
     status: str | None,
     tags: list[str],
     relations: dict[str, str] | None = None,
+    anchors: list[str] | None = None,
 ) -> None:
     front: dict = {"primitive": primitive, "preset": preset, "title": title}
     if status is not None:
         front["status"] = status
     front["tags"] = tags
+    if anchors:
+        front["anchors"] = anchors
     front["created"] = STAMP
     front["updated"] = STAMP
     for name, slug in (relations or {}).items():

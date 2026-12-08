@@ -428,6 +428,19 @@ never blocks a brief, a candidate or a review. Override a binary with
   most eight lines, newest first, then `+N more: rail why <path>`. It shows only
   what the caller may read. The `constraints` section names the expected code
   area; if you change files outside it, say why in your result.
+- **Anchor a rule to its code.** When a rule must hold before anyone touches
+  some code (an invariant, a "never do this here"), add the note with an anchor:
+  `rail change add note "<title>" --anchor src/billing/charge.py`, or
+  `--anchor src/billing/charge.py:Charger.round` for a symbol, or
+  `--anchor 'src/billing/**'` for a glob (up to 20 per document;
+  `rail change update <slug> --anchor ...` replaces them, `--no-anchors`
+  clears them). A live anchored rule (not superseded) comes first in every brief
+  and in `rail why` for that code, marked `[anchored <anchor>]`, even before
+  anyone has changed the file. An item's own anchors name the code it is about
+  and seed its predicted code area. `rail ops doctor` reports
+  `anchor_unresolved` when the code an anchor names is gone and, once,
+  `anchor_unchecked` when it cannot tell; read its warnings in CI after the code
+  graph refresh so a rename cannot silently drop a rule.
 - **`rail read map <item>`** adds *Code touched*: the folders its branch's
   candidates changed files in, with file counts.
 - **Implementers never write the store.** They state decisions in
@@ -442,7 +455,9 @@ candidate. `rail ops doctor` reports `code_map_not_adopted` (info). Run
 rewrite the cto, implementer and reviewer profiles and the `review-checklist`
 skill and to delete the `code-map` skill copies. A copy you edited is left
 alone and listed under `customized` with its difference from the pack. Existing
-`code` notes stay as hand-written intent notes.
+`code` notes stay as hand-written intent notes, found by their anchors: a note
+that still has a `source_path` field is moved into `anchors` by
+`rail --actor human ops upgrade`.
 
 ## Upgrading an existing video store
 
