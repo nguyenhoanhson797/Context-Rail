@@ -79,7 +79,6 @@ __all__ = [
     "live_rule_slugs",
     "loop_overlaps",
     "overlaps",
-    "touched_files",
     "untriaged_reports",
 ]
 
@@ -536,6 +535,19 @@ def code_touches(
     return [
         {"item": item, "record": record, "at": at, "symbol": symbol}
         for item, record, at in rows
+    ]
+
+
+def item_touched_files(ix: Index, item: str, limit: int = 3) -> list[str]:
+    """The files candidates of ``item`` changed, newest first."""
+    limit = _bounded(limit, LIMIT_BOUNDS, "limit")
+    return [
+        row[0]
+        for row in ix.conn.execute(
+            "SELECT path FROM code_touch WHERE item = ? "
+            "GROUP BY path ORDER BY MAX(at) DESC, path LIMIT ?",
+            (_text(item, "item"), limit),
+        )
     ]
 
 

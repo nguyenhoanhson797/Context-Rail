@@ -135,8 +135,15 @@ def build_work_brief(
     globs = sorted({glob for row in checks for glob in row["inputs"]})
     earlier = _earlier_files(ctx, item)
     own = query.item_anchors(ctx.index, item)
+    spoken = code_area.alias_anchors(ctx, f"{title}\n{body}", item=item)
     area, area_paths = _area_text(
-        ctx, candidate, title=title, body=body, globs=globs, earlier=earlier, anchors=own
+        ctx,
+        candidate,
+        title=title,
+        body=body,
+        globs=globs,
+        earlier=earlier,
+        anchors=[*own, *spoken],
     )
     compiled_results = result_context_mod.compiled_results_for_item(ctx, item)
 

@@ -325,10 +325,30 @@ def resolve_map(
             if (scope is None or slug in scope)
             and all(word in f"{tree.rows[slug].title} {slug}".lower() for word in words)
         ]
+        heading = f"Found {len(matches)} for {find!r}"
+        if not matches:
+            from context_rail.model.anchors import MAX_ALIAS_CHARS, MAX_ALIAS_WORDS
+            from context_rail.store import query
+
+            spoken = [
+                row
+                for row in query.alias_matches(ctx.index, str(find))
+                if row["slug"] in tree.rows and (scope is None or row["slug"] in scope)
+            ]
+            matches = sorted(
+                {row["slug"] for row in spoken}, key=tree.order.__getitem__
+            )
+            if matches:
+                payload["aliases"] = sorted({row["phrase"] for row in spoken})
+                heading = f"Found {len(matches)} for {find!r} by alias"
+            elif len(words) <= MAX_ALIAS_WORDS and len(str(find)) <= MAX_ALIAS_CHARS:
+                hint = f'once you find it: rail alias propose "{find}" <slug>'
+                payload["hint"] = hint
+                heading += f" ({hint})"
         payload["matches"] = [
             {**tree.node(slug), "path": _trail(tree, slug)} for slug in matches[:_LIST_CAP]
         ]
-        blocks.append(_listing(tree, f"Found {len(matches)} for {find!r}", matches))
+        blocks.append(_listing(tree, heading, matches))
     if since is not None:
         moved = sorted(tree.changed, key=tree.order.__getitem__)
         payload["changed"] = [

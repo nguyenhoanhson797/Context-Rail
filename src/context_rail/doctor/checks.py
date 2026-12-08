@@ -67,6 +67,7 @@ SEVERITIES: dict[str, str] = {
     INVALID_ALIASES: "error",
     "anchor_unresolved": "warning",
     "anchor_unchecked": "warning",
+    "alias_conflict": "warning",
     "record_tampered": "error",
     "intent_pending": "error",
     "approval_missing": "error",
@@ -238,6 +239,7 @@ def run_doctor(store: Path, manifest: Manifest, pack: Pack, ix: Index) -> dict[s
     )
     issues.extend(_loop_issues(pack, rows, fields, policy, ix))
     issues.extend(_anchor_issues(store, ix))
+    issues.extend(_alias_conflict_issues(ix))
     issues.extend(_profile_issues(context, rows))
     issues.extend(_seat_issues(store, pack, ix))
     issues.extend(_bot_workspace_issues(store, pack, ix))
@@ -449,6 +451,36 @@ def _anchor_issues(store: Path, ix: Index) -> list[dict[str, Any]]:
             )
         )
     return issues
+
+
+def _alias_conflict_issues(ix: Index) -> list[dict[str, Any]]:
+    """One warning per phrase that two live documents both claim as an alias."""
+    from context_rail.store import query
+
+    rows = ix.conn.execute(
+        "SELECT a.phrase, a.slug, a.path FROM aliases a JOIN docs d ON d.path = a.path "
+        "WHERE d.broken = 0 AND a.phrase IN ("
+        "SELECT phrase FROM aliases GROUP BY phrase HAVING COUNT(DISTINCT slug) > 1) "
+        "ORDER BY a.phrase, a.slug, a.path"
+    ).fetchall()
+    if not rows:
+        return []
+    live = query.live_rule_slugs(ix, {row[1] for row in rows})
+    claimed: dict[str, dict[str, str]] = {}
+    for phrase, slug, path in rows:
+        if slug in live:
+            claimed.setdefault(phrase, {}).setdefault(slug, path)
+    return [
+        _issue(
+            "alias_conflict",
+            next(iter(owners.values())),
+            f"{phrase!r} is an alias of {len(owners)} documents: {', '.join(owners)}",
+            "keep it on one: rail update <slug> --alias ... (or --no-aliases)",
+            {"phrase": phrase, "slugs": list(owners)},
+        )
+        for phrase, owners in claimed.items()
+        if len(owners) > 1
+    ]
 
 
 def _anchor_found(

@@ -24,11 +24,13 @@ if TYPE_CHECKING:
     from context_rail.gateway.gateway import Context
 
 __all__ = [
+    "ALIAS_DOCS",
     "CODE_AREA_CHARS",
     "CODE_AREA_ENTRIES",
     "NO_AREA",
     "OUTSIDE_SHOWN",
     "Area",
+    "alias_anchors",
     "anchor_seed_ids",
     "area_files",
     "configured_graph",
@@ -41,6 +43,8 @@ __all__ = [
 CODE_AREA_CHARS = 2000
 CODE_AREA_ENTRIES = CODE_AREA_MAX
 OUTSIDE_SHOWN = 20
+ALIAS_DOCS = 5
+_ALIAS_TOUCHED = 3
 NO_AREA = "no code area predicted (mention a path or path:Symbol in the item)"
 _TOKEN = re.compile(r"[\w.\-/]+\.[A-Za-z0-9]+(?::[A-Za-z_][\w.]*)?")
 _OVERLAPS_SHOWN = 3
@@ -116,6 +120,31 @@ def anchor_seed_ids(graph: Neighbors, anchors: Sequence[dict[str, Any]]) -> tupl
         if len(found) == 1:
             ids.append(found[0])
     return tuple(dict.fromkeys(ids))
+
+
+def alias_anchors(ctx: Context, text: str, *, item: str | None = None) -> list[dict[str, Any]]:
+    """Where the project's own words in ``text`` point.
+
+    Each live document whose alias ``text`` holds gives its anchors; an item
+    without anchors gives the files its candidates changed. ``item`` itself and
+    documents outside the caller's read reach are left out.
+    """
+    from context_rail.context.attached import readable
+    from context_rail.store import query
+
+    found: list[dict[str, Any]] = []
+    for row in query.alias_matches(ctx.index, text, limit=ALIAS_DOCS):
+        slug = row["slug"]
+        if slug == item or not readable(ctx, slug):
+            continue
+        anchors = query.item_anchors(ctx.index, slug)
+        if not anchors and row["primitive"] == "item":
+            anchors = [
+                {"form": "path", "file": path, "symbol": None, "pattern": None, "text": path}
+                for path in query.item_touched_files(ctx.index, slug, _ALIAS_TOUCHED)
+            ]
+        found.extend(anchors)
+    return found
 
 
 def area_files(graph: Neighbors, area: Area) -> tuple[str, ...]:

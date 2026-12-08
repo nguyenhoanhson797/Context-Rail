@@ -89,7 +89,9 @@ def _predicted_files(
             graph,
             text=text,
             globs=globs,
-            anchor_seeds=code_area.anchor_seed_ids(graph, anchors),
+            anchor_seeds=code_area.anchor_seed_ids(
+                graph, [*anchors, *code_area.alias_anchors(ctx, text, item=item)]
+            ),
         )
         files = list(code_area.area_files(graph, area))
         targets = list(area.entries())

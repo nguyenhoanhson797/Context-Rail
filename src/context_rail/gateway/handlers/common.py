@@ -432,6 +432,49 @@ def read_refusal(ctx: Context, slug: str, *, path: str | None = None) -> WriteRe
     return read_row_refusal(ctx, slug, path=row[0], preset=row[1])
 
 
+def slug_or_alias(
+    ctx: Context, text: str, *, primitives: Sequence[str] | None = None
+) -> tuple[str, str | None]:
+    """The slug ``text`` names, and the alias phrase that found it, if any.
+
+    A slug always wins. Otherwise ``text`` is a phrase: one readable document
+    holding it as an alias resolves, several are refused with their candidates,
+    and none is NOT_FOUND with the command that teaches the project the phrase.
+    """
+    name = text.strip()
+    if ctx.index.conn.execute("SELECT 1 FROM docs WHERE slug = ? LIMIT 1", (name,)).fetchone():
+        return name, None
+    from context_rail.context.attached import readable
+
+    found: dict[str, dict[str, Any]] = {}
+    for row in query.alias_matches(ctx.index, name):
+        if (primitives is None or row["primitive"] in primitives) and readable(ctx, row["slug"]):
+            found.setdefault(row["slug"], row)
+    if len(found) == 1:
+        (slug, row), = found.items()
+        return slug, row["phrase"]
+    if found:
+        raise WriteRefused(
+            "CONFLICT",
+            f"{name!r} is an alias of {len(found)} documents; name one of them",
+            {
+                "reason": "alias_ambiguous",
+                "candidates": [
+                    {"slug": slug, "phrase": row["phrase"], "title": row["title"]}
+                    for slug, row in found.items()
+                ],
+            },
+        )
+    details: dict[str, Any] = {"reason": "not_found"}
+    try:
+        parse_aliases([name])
+    except ModelError:
+        pass
+    else:
+        details["hint"] = f'once you find it: rail alias propose "{name}" <slug>'
+    raise WriteRefused("NOT_FOUND", f"nothing is named {name!r}", details)
+
+
 def read_row_refusal(
     ctx: Context, slug: str, *, path: str, preset: str | None
 ) -> WriteRefused | None:
