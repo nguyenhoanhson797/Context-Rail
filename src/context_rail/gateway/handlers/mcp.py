@@ -19,7 +19,18 @@ def serve(ctx: Context, args: dict[str, Any], actor: str) -> None:
             "an MCP connection is already serving",
             {"reason": "transport_already_serving"},
         )
+    from context_rail.gateway.tools import LISTINGS
+
+    audience = args.get("audience") or "full"
+    if audience not in LISTINGS:
+        raise WriteRefused(
+            "VALIDATION_FAILED",
+            f"audience must be one of {', '.join(LISTINGS)}",
+            {"reason": "unknown_audience", "audience": audience, "allowed": list(LISTINGS)},
+        )
     from context_rail.gateway.mcp_server import run_stdio
 
-    run_stdio(ctx.store, EXPLICIT_ACTOR.get(), session=caller_session())
+    run_stdio(
+        ctx.store, EXPLICIT_ACTOR.get(), session=caller_session(), audience=audience
+    )
     return None

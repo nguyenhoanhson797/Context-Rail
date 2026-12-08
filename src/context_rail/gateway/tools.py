@@ -28,6 +28,7 @@ from context_rail.core.tool_names import (
 
 __all__ = [
     "AUDIENCES",
+    "LISTINGS",
     "GROUP_SUMMARIES",
     "LEGACY_GROUPS",
     "LEGACY_TO_SURFACE",
@@ -40,6 +41,7 @@ __all__ = [
     "Tool",
     "canonical_tool",
     "daemon_eligible",
+    "listed_names",
     "removed_message",
     "reserved_bot_names",
 ]
@@ -61,6 +63,8 @@ class Param(NamedTuple):
 
 #: Who a tool is listed for, smallest first; each listing includes the ones before it.
 AUDIENCES: tuple[str, ...] = ("agent", "lead", "operator")
+#: The listings ``mcp serve`` offers: an audience's tools, or the full table.
+LISTINGS: tuple[str, ...] = ("agent", "lead", "full")
 
 
 class Tool(NamedTuple):
@@ -80,6 +84,16 @@ class Tool(NamedTuple):
     #: only after its handler is shown to read nothing of the caller's
     #: environment or working directory and to run no process.
     daemon: bool = False
+
+
+def listed_names(listing: str) -> frozenset[str]:
+    """The canonical tool names one listing shows; an unknown listing is refused."""
+    if listing not in LISTINGS:
+        raise ValueError(f"unknown listing {listing!r}")
+    if listing == "full":
+        return frozenset(tool.name for tool in TOOLS)
+    reach = AUDIENCES[: AUDIENCES.index(listing) + 1]
+    return frozenset(tool.name for tool in TOOLS if tool.audience in reach)
 
 
 def daemon_eligible(tool: Tool, supplied: Mapping[str, Any]) -> bool:
@@ -635,7 +649,14 @@ TOOLS: tuple[Tool, ...] = (
         name="mcp serve",
         summary="Serve the tool table over one MCP stdio connection.",
         permission="read",
-        params=(),
+        params=(
+            Param(
+                "audience",
+                "str",
+                default="full",
+                help="tools to list: agent, lead or full; unlisted tools stay callable",
+            ),
+        ),
         handler="context_rail.gateway.handlers.mcp:serve",
         audience="operator",
     ),

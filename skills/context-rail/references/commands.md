@@ -334,7 +334,7 @@ rail --actor human ops pack use --name NAME --expect RAIL_YAML_ETAG
 ## Transports
 
 ```text
-rail serve mcp
+rail serve mcp [--audience agent|lead|full]
 rail serve ui [--port N]
 ```
 

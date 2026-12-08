@@ -79,3 +79,39 @@ def test_calling_an_unlisted_tool_is_refused_by_the_guard(
     error = outcome["structured"]["error"]
     assert error["code"] == "PERMISSION_DENIED"
     assert error["details"]["reason"] == "method_not_in_role"
+
+
+def test_the_agent_audience_lists_only_agent_tools_the_seat_may_use(
+    role_store: SimpleNamespace,
+) -> None:
+    from context_rail.gateway.tools import listed_names
+
+    session = validator_session(role_store)
+    full = {tool["name"] for tool in mcp_list(role_store.store, session=session)}
+
+    listed = {
+        tool["name"]
+        for tool in mcp_list(role_store.store, session=session, audience="agent")
+    }
+
+    assert listed
+    assert listed == full & listed_names("agent")
+
+
+def test_an_unlisted_read_tool_stays_callable(role_store: SimpleNamespace) -> None:
+    session = validator_session(role_store)
+
+    outcome = mcp_call(role_store.store, "types", {}, session=session, audience="agent")
+
+    assert outcome["rpc_error"] is None
+    assert outcome["is_error"] is False, outcome["structured"]
+
+
+def test_mcp_serve_refuses_an_unknown_audience(role_store: SimpleNamespace) -> None:
+    with as_human():
+        refused = invoke(
+            "mcp serve", {"audience": "everyone"}, store=role_store.store, actor=None
+        )
+
+    assert not is_ok(refused)
+    assert refused["error"]["details"]["reason"] == "unknown_audience"
