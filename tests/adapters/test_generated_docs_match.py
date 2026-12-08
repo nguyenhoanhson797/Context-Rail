@@ -63,12 +63,13 @@ def test_the_managed_block_names_the_record_loop(approved_store: Path) -> None:
     files = dict(_payload(approved_store, ["claude"]))
     body = files["CLAUDE.md"]
     for step in (
+        "rail start",
         "rail work brief",
-        "rail work candidate",
+        "rail task submit",
         "rail check run",
-        "rail work review",
+        "rail task review",
         "rail change move",
-        "rail work report",
+        "rail pending",
     ):
         assert step in body, step
     assert "The rail does not run agents" in body

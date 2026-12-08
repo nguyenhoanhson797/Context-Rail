@@ -52,20 +52,6 @@ RECORD_KIND = "adapters.synced"
 AGENTS = "AGENTS.md"
 
 
-def _commands(roles: tuple[str, ...]) -> str:
-    """The record loop, naming the roles that take a brief in this store."""
-    names = ", ".join(roles)
-    return (
-        f"- `rail overview` shows work and human waits; `rail work brief <item> --role <role>` "
-        f"gives the work order ({names}) for your own tool/sub-agents.\n"
-        "- Research/commitless work: `rail work result <item> --body-file <md>` (never fabricate a commit).\n"
-        "- Code work: commit, `rail work candidate <item> --commit <sha>`, then `rail work result <item> --body-file <md> --commit <sha>`.\n"
-        "- `rail check run <item>`, separate reviewer `rail work brief <item> --role <role>` + "
-        "`rail work review <item> --verdict approve|reject --notes-file <md>`, then `rail change move <item> <status>`.\n"
-        "- `rail work report <item> --report-file <json>` logs diagnostics; human-only actions need the printed confirm phrase."
-    )
-
-
 @dataclass(frozen=True)
 class _Skill:
     """One workspace skill Note, read from its store file."""
@@ -654,52 +640,46 @@ def _decode(data: bytes | None, rel: str) -> tuple[str | None, str | None]:
         return None, f"{display} is not valid UTF-8; convert it to UTF-8 by hand"
 
 
+_LIST_CAP = 6
+_DESCRIPTION_CAP = 80
+
+
 def _agents_payload(
     skills: list[_Skill], profiles: list[_Profile], roles: tuple[str, ...]
 ) -> str:
-    profile_summary = (
-        "; ".join(f"`{p.name}` ({p.title})" for p in profiles)
-        if profiles
-        else "none yet"
-    )
-    skill_summary = (
-        "; ".join(_skill_line(skill) for skill in skills)
-        if skills
-        else "none yet"
-    )
+    """The managed block: one short first contact, never a manual.
+
+    It stays under 40 lines and 2,500 characters; the long guidance lives in the
+    ``rail-recover`` and ``rail-coordinate`` skills.
+    """
+    names = ", ".join(roles)
     lines = [
         "# Context Rail",
-        "Store (`context-rail/`) is the truth; SQLite is a cache; Records in `records/` are immutable; JSON envelope exits 0/1/2.",
-        "## Read before you act",
-        "Never parse `pack.yaml`, `rail.yaml` or the charter. Ask: `rail types`, `rail next` (`--all`/`--into`/`--focus-only`), "
-        "`rail read show <slug>`, `rail why <slug>`, `rail explain <name>`, `rail model`, `rail overview`, `rail read map`, `rail read status`, "
-        "`rail read digest`, `rail read ledger`, `rail gate`.",
-        "## Role mode",
-        "Run `rail agent show` first. Enabled means the CLI uses the local agent credential: run commands directly, with no `RAIL_SESSION` and no seat-open step. Disabled means ask the owner once to run `rail agent enable <seat> --role <role> --anchor <anchor>` in a terminal or the local UI. Never ask for a token in chat; `--actor` is refused in role mode.",
-        "## Write, Human-only & Refusals",
-        "- Read first and pass `--expect <etag>`, `--key <idempotency-key>`, `--rel part_of=<slug>`, `--set <field>=<value>` (no path/parent/title); change status only via `rail change move` or `rail do <action>`; run `rail ops reindex` after hand edits.",
-        "- Human-only: `ops migrate`, `ops pack use`, `ops delegate`, and every `--force` render. Operational actions (`ops upgrade`, `ops adapters render`, `ops rollback`) are available to the live project lead while the charter approval is current; a `delegation` block may narrow or pin these to one named lead. A name-based store takes `--actor human` (or `RAIL_ACTOR=human`) plus the printed phrase; a role-mode store needs the human on a terminal or through the UI, or the agent passes `--approved-by <human> --user-approval \"<their exact words from chat>\"` and the record keeps that claim as unverified evidence. `approve` records its signer; the charter's `approval.agents` says whether an agent may sign. Never widen a delegation, never claim a human signature you did not receive, and never lower a gate.",
-        "- Refusals: read `error.code`/`error.details` — `CONFLICT` re-read; `AMBIGUOUS_FOCUS` pass `--into`; `NO_FOCUS` pass `--rel part_of=` or start container; `stale` re-run `rail check run`; `approval_mismatch` reapprove `pack:<name>` then the charter (a named lead may sign when the charter allows it).",
-        "## Start here",
-        "- CTO owns design within charter and requires one registered item + Markdown result record per assignment (incl. discovery).",
-        "- Coordinators: `rail overview`. Workers: `rail work brief <item> --role <role>` for your role, rules, compiled result shape, and skills.",
-        "## The loop",
-        "The rail does not run agents; your tool runs sub-agents and merges in git. Rail keeps work order, proof and record:",
-        _commands(roles),
-        "## Effort and cost",
-        "- Record what the tool reported on `rail work candidate` (`--model`, `--harness`, "
-        "`--usage NAME=NUMBER|unknown`, `--duration SECONDS`) or in a result's leading `---` block. "
-        "`rail ops measure usage --group-by item|model|harness|role|profile|skill` rolls it up; "
-        "`unknown` stays unknown, money is never a counter, and a budget warns rather than refuses.",
-        "- Steering: compare a skill or profile with `rail ops measure versions --target-class skill|profile "
-        "--target <path> --before <n> --after <n>`; `rail ops rollback` restores an earlier version as a new one "
-        "when the target and delegation allow. Measurement never applies or rolls back a change by itself.",
-        "## Transports, Profiles & Skills",
-        "- MCP (`rail serve mcp`, canonical names `status|next|show|add|move|result|candidate|review|...`) and loopback UI (`rail serve ui`).",
-        f"- Profiles: {profile_summary}.",
-        f"- Skills (bodies live in your brief / `.agents/skills/`): {skill_summary}",
+        "The store (`context-rail/`) is the project's truth. The rail does not run agents: your tool does the work and records it here.",
+        "## Every session",
+        "1. Run `rail start`: who you are, your task and its brief, anything unrecorded, and the next command. Every response's `next_step` names the step after it.",
+        f"2. Read what you need: `rail work brief [<item>] --role <role>` (roles: {names}), `rail read show <slug>`, `rail why <file|slug>`, `rail types`, `rail next`. Never parse `pack.yaml`, `rail.yaml` or the charter.",
+        "3. Record, never fabricate. Code: commit, then `rail task submit --commit <sha> --body-file <md>` (`-` reads stdin). Research: `rail task submit --body-file <md>`. A separate reviewer runs `rail task review --verdict approve|reject --notes-file <md>`. Prove with `rail check run <item>`, then `rail change move <item> <status> --expect <etag>`.",
+        "4. Before you stop, run `rail pending`: it lists unrecorded work and the command that records each piece.",
+        "## When a command is refused",
+        "Read `error.code` and `error.details`, then run the `command` the refusal names. `CONFLICT`: re-read, retry with the new `--expect`. `AMBIGUOUS_FOCUS`: pass `--into`. `stale`: re-run `rail check run`. A role-mode store with no bot: ask the owner once for `rail bot enable <bot> --role <role> --anchor <anchor>`; never ask for a token in chat.",
+        "## Boundaries",
+        "Human-only: `ops migrate`, `ops pack use`, `ops delegate` and every `--force`. `approve` records its signer: never claim a human signature you did not receive. The `rail-recover` and `rail-coordinate` skills hold the details.",
+        "## Tools",
+        "MCP: `rail serve mcp --audience agent`. Loopback UI: `rail serve ui`.",
+        f"Profiles: {_listed([f'`{p.name}`' for p in profiles])}.",
+        f"Skills (`.agents/skills/`): {_listed([_skill_line(skill) for skill in skills])}.",
     ]
     return "\n".join(lines).rstrip("\n") + "\n"
+
+
+def _listed(entries: list[str]) -> str:
+    """At most ``_LIST_CAP`` entries, then how many were left out."""
+    if not entries:
+        return "none yet"
+    shown = "; ".join(entries[:_LIST_CAP])
+    rest = len(entries) - _LIST_CAP
+    return shown if rest <= 0 else f"{shown}; +{rest} more"
 
 
 def _sources(
@@ -815,13 +795,15 @@ def _roles(ctx: Context) -> tuple[str, ...]:
 def _skill_line(skill: _Skill) -> str:
     description = skill.doc.fields.get("description")
     text = description if isinstance(description, str) else ""
+    if len(text) > _DESCRIPTION_CAP:
+        text = text[: _DESCRIPTION_CAP - 1].rstrip() + "…"
     return f"`{skill.name}` ({text})".rstrip()
 
 
 def _claude_agent_body(role: str) -> str:
     return (
         f"# Context Rail {role}\n\n"
-        f"You act as the Context Rail {role}. Start with "
+        f"You act as the Context Rail {role}. Start with `rail start`, then "
         f"`rail work brief <item> --role {role}` (the CTO starts with `rail overview`) "
         "and follow its role section.\n"
     )

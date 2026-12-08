@@ -26,10 +26,9 @@ def test_agents_payload_describes_native_subagent_loop(approved_store: Path) -> 
     text = _agents(approved_store)
 
     assert "rail work brief" in text
-    assert "rail work candidate" in text
-    assert "rail work review" in text
-    assert "sub-agent" in text
-    assert "rail work report" in text
+    assert "rail task submit" in text
+    assert "rail task review" in text
+    assert "your tool does the work" in text
     assert "rail check run" in text
 
 
@@ -46,11 +45,15 @@ def test_human_only_actions_include_the_upgrade_and_its_delegation(
 ) -> None:
     text = _agents(approved_store)
 
-    assert "ops upgrade" in text
     assert "ops delegate" in text
-    assert "live project lead" in text
-    assert "charter approval is current" in text
-    assert "role-mode store" in text
+    assert "Human-only" in text
+    coordinate = (
+        Path(__file__).resolve().parents[2] / "src/context_rail/skills/rail-coordinate/SKILL.md"
+    ).read_text(encoding="utf-8")
+    assert "ops upgrade" in coordinate
+    assert "live project lead" in coordinate
+    assert "charter approval is current" in coordinate
+    assert "role-mode store" in coordinate
 
 
 @pytest.mark.parametrize("role", ["cto", "implementer", "reviewer"])

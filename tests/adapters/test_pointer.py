@@ -74,10 +74,10 @@ def test_managed_block_indexes_skills_without_bodies(skill_store: Path, tmp_path
 def test_managed_block_says_start_here(skill_store: Path) -> None:
     assert is_ok(invoke("adapters sync", {}, store=skill_store, actor="cto"))
     agents = (skill_store.parent / AGENTS).read_text(encoding="utf-8")
-    assert "## Start here" in agents
-    assert agents.index("## Start here") < agents.index("## The loop")
-    assert "rail overview" in agents
-    assert "rail work brief <item> --role" in agents
+    assert "## Every session" in agents
+    assert agents.index("## Every session") < agents.index("## When a command is refused")
+    assert "rail start" in agents
+    assert "rail work brief [<item>] --role" in agents
 
 
 def test_claude_agent_file_points_at_the_brief(approved_store: Path) -> None:
