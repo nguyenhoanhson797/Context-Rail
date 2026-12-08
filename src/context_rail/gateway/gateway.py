@@ -49,6 +49,7 @@ from context_rail.gateway.execution import (
     HAS_TTY,
     HUMAN_CHANNEL,
     LENS_SEAT,
+    SERVING,
     caller_actor_env,
     caller_session,
     resolve_actor_name,
@@ -355,6 +356,21 @@ def invoke(
     and the caller owns closing it. A mismatch is ignored and a store-bound
     one is built in its place.
     """
+    facts: dict[str, Any] = {}
+    result = _invoke(name, args, store=store, actor=actor, context=context, facts=facts)
+    _log_call(facts, result)
+    return result
+
+
+def _invoke(
+    name: str,
+    args: dict[str, Any] | None,
+    *,
+    store: Path | str | None,
+    actor: str | None,
+    context: Context | None,
+    facts: dict[str, Any],
+) -> dict[str, Any]:
     _started = time.perf_counter()
     resolved_actor, actor_named = _resolve_actor(actor)
     named_token = ACTOR_NAMED.set(actor_named)
@@ -474,17 +490,74 @@ def invoke(
     except Exception as exc:  # the boundary converts every fault into a Result
         return _with_command(_failure(exc), requested, params)
     finally:
+        if context is not None:
+            _note_call(facts, context, requested)
         if context is not None and injected is None:
             context.close()
         ACTOR_NAMED.reset(named_token)
+        total_ms = (time.perf_counter() - _started) * 1000.0
+        facts["ms"] = total_ms
         _LAST_TIMING.update(
             {
                 "tool": requested,
                 "authorize_ms": _auth_ms,
                 "handler_ms": _handler_ms,
-                "total_ms": (time.perf_counter() - _started) * 1000.0,
+                "total_ms": total_ms,
             }
         )
+
+
+def _note_call(facts: dict[str, Any], context: Context, requested: Any) -> None:
+    """Keep the content-free facts the call log needs before the context closes."""
+    identity = getattr(context, "identity", None)
+    role = getattr(identity, "role", None)
+    facts["store"] = getattr(context, "store", None)
+    facts["tool"] = canonical_tool(requested) if isinstance(requested, str) else None
+    facts["identity"] = getattr(identity, "kind", None)
+    facts["role"] = getattr(role, "name", None)
+
+
+def _log_call(facts: dict[str, Any], result: dict[str, Any]) -> None:
+    store = facts.get("store")
+    if store is None:
+        return
+    import json
+
+    from context_rail.core.locate import local_dir
+    from context_rail.core.util import now_iso, sha256_hex
+    from context_rail.gateway import call_log
+
+    error = result.get("error") if not result.get("ok") else None
+    details = error.get("details") if isinstance(error, dict) else None
+    session = caller_session()
+    entry = {
+        "at": now_iso(),
+        "tool": facts.get("tool"),
+        "transport": _transport(),
+        "identity": facts.get("identity"),
+        "role": facts.get("role"),
+        "ok": bool(result.get("ok")),
+        "code": error.get("code") if isinstance(error, dict) else None,
+        "suggested": call_log.suggested_tool(
+            details.get("command") if isinstance(details, dict) else None
+        ),
+        "chars": len(json.dumps(result, default=str)),
+        "ms": round(float(facts.get("ms") or 0.0), 1),
+        "session": sha256_hex(session)[:12] if session else None,
+    }
+    try:
+        local = local_dir(Path(store))
+    except (OSError, ValueError):
+        return
+    call_log.append(local, entry)
+
+
+def _transport() -> str:
+    if SERVING.get():
+        return "mcp"
+    if HUMAN_CHANNEL.get() and not HAS_TTY.get():
+        return "ui"
+    return "cli"
 
 
 def _usable_context(
