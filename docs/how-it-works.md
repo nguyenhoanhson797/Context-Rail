@@ -416,9 +416,9 @@ never blocks a brief, a candidate or a review. Override a binary with
 - **`rail why` / `rail read show`** accept `path` and `path:Symbol`. The answer's
   `context` lists what is attached (notes, checks, titled records, so decisions
   too) to the items that touched the file.
-- **Context follows the code.** A brief's `conventions` section adds *Context on
-  this code* for an implementer, and *Context this change crosses* for a
-  reviewer: what is attached to earlier items that touched the same files, at
+- **Context follows the code.** A brief's `conventions` section adds
+  *Context on this code* for an implementer, and *Context this change crosses*
+  for a reviewer: what is attached to earlier items that touched the same files, at
   most eight lines, newest first, then `+N more: rail why <path>`. It shows only
   what the caller may read. The `constraints` section names the expected code
   area; if you change files outside it, say why in your result.
