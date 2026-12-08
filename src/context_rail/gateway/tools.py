@@ -419,11 +419,11 @@ TOOLS: tuple[Tool, ...] = (
             Param(
                 "commit",
                 "str",
-                help="the candidate: sha/prefix in the index (contract review), or sha, branch or HEAD (legacy review)",
+                help="candidate sha/prefix in the index; legacy review: sha, branch or HEAD",
             ),
             Param("result", "str", help="specific producer result record id"),
             Param("verdict", "str", required=True, help="approve or reject"),
-            Param("notes_file", "str", help="markdown review notes (required when workflow defines a review contract)", path=True),
+            Param("notes_file", "str", help="review notes (required with a review contract)", path=True),
             Param("set", "str", repeat=True, help="artifact metadata field as KEY=VALUE"),
             Param("model", "str", help="the model that reviewed it (free text)"),
             Param("harness", "str", help="the tool that reviewed it (free text)"),
@@ -754,7 +754,12 @@ TOOLS: tuple[Tool, ...] = (
                 "anchor",
                 "str",
                 repeat=True,
-                help="code anchor: a path, path:Symbol or glob (items, notes, records)",
+                help="path, path:Symbol or glob",
+            ),
+            Param(
+                "alias",
+                "str",
+                repeat=True,
             ),
             Param("confirm", "str", help="the typed phrase APPROVE <slug>"),
             Param("key", "str", help="idempotency key"),
@@ -777,9 +782,15 @@ TOOLS: tuple[Tool, ...] = (
                 "anchor",
                 "str",
                 repeat=True,
-                help="code anchor (repeat); the given anchors replace the current list",
+                help="anchor (repeat); replaces the list",
             ),
-            Param("no_anchors", "bool", default=False, help="remove every anchor"),
+            Param("no_anchors", "bool", default=False, help="clear anchors"),
+            Param(
+                "alias",
+                "str",
+                repeat=True,
+            ),
+            Param("no_aliases", "bool", default=False, help="clear aliases"),
             Param("confirm", "str", help="the typed phrase APPROVE <slug>"),
             Param("key", "str", help="idempotency key"),
         ),
@@ -806,8 +817,7 @@ TOOLS: tuple[Tool, ...] = (
     Tool(
         name="link",
         summary=(
-            "Add, remove or replace one relation on a mutable document; "
-            "Records are immutable."
+            "Add, remove or replace a relation on a mutable document."
         ),
         permission="write",
         params=(
@@ -915,8 +925,7 @@ TOOLS: tuple[Tool, ...] = (
     Tool(
         name="today",
         summary=(
-            "The bot-scope delta: assigned tasks in queue order, spawn commands "
-            "and open handoff pointers; no identity or brief."
+            "The bot's delta: assigned tasks in queue order, spawn commands and open handoffs."
         ),
         permission="read",
         params=(Param("limit", "int", help="tasks to list (default 10)"),),

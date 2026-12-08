@@ -15,7 +15,7 @@ from context_rail.core.util import dump_frontmatter, load_yaml, slugify
 from context_rail.kernel import gates, rights
 from context_rail.kernel.relations import endpoint_problem, reachable
 from context_rail.model.cto import Profile, parse_profile
-from context_rail.model.anchors import ANCHOR_PRIMITIVES, parse_anchors
+from context_rail.model.anchors import ANCHOR_PRIMITIVES, parse_aliases, parse_anchors
 from context_rail.model.errors import ModelError
 from context_rail.model.manifest import render_path
 from context_rail.model.metadata import (
@@ -569,6 +569,13 @@ def parse_set_values(values: list[str]) -> dict[str, Any]:
                 "or --no-anchors to remove them",
                 {"key": key, "reason": "use_anchor"},
             )
+        if key == "aliases":
+            raise WriteRefused(
+                "VALIDATION_FAILED",
+                "aliases are normalized on the way in; use --alias <phrase> (repeat), "
+                "or --no-aliases to remove them",
+                {"key": key, "reason": "use_alias"},
+            )
         try:
             fields[key] = load_yaml(text)
         except yaml.YAMLError:
@@ -757,6 +764,8 @@ def doc_frontmatter(doc: Doc) -> dict[str, Any]:
     front.update(doc.fields)
     if doc.anchors:
         front["anchors"] = [anchor.text for anchor in doc.anchors]
+    if doc.aliases:
+        front["aliases"] = list(doc.aliases)
     return front
 
 
@@ -776,6 +785,25 @@ def anchor_arguments(values: Any, primitive: str | None) -> list[str]:
     except ModelError as exc:
         raise WriteRefused(
             exc.code, exc.message, {**(exc.details or {}), "reason": "invalid_anchors"}
+        ) from None
+
+
+def alias_arguments(values: Any, primitive: str | None) -> list[str]:
+    """The ``--alias`` phrases, normalized for ``primitive``; empty when none."""
+    texts = [] if values is None else list(values)
+    if not texts:
+        return []
+    if primitive not in ANCHOR_PRIMITIVES:
+        raise WriteRefused(
+            "VALIDATION_FAILED",
+            "only an item, a note or a record can have aliases",
+            {"reason": "aliases_not_allowed", "primitive": primitive},
+        )
+    try:
+        return list(parse_aliases(texts))
+    except ModelError as exc:
+        raise WriteRefused(
+            exc.code, exc.message, {**(exc.details or {}), "reason": "invalid_aliases"}
         ) from None
 
 

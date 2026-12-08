@@ -68,6 +68,7 @@ __all__ = [
     "attempt_facts",
     "attachments_of",
     "anchored",
+    "alias_matches",
     "item_anchors",
     "items_touching",
     "live_rule_slugs",
@@ -303,6 +304,12 @@ def show(
             "SELECT text FROM anchors WHERE path = ? ORDER BY rowid", (found_path,)
         )
     ]
+    aliases = [
+        phrase
+        for (phrase,) in ix.conn.execute(
+            "SELECT phrase FROM aliases WHERE path = ? ORDER BY rowid", (found_path,)
+        )
+    ]
     shown = {
         "doc": {
             "slug": found_slug,
@@ -328,6 +335,8 @@ def show(
     }
     if anchors:
         shown["doc"]["anchors"] = anchors
+    if aliases:
+        shown["doc"]["aliases"] = aliases
     return shown
 
 
@@ -597,6 +606,48 @@ def item_anchors(ix: Index, slug: str) -> list[dict[str, Any]]:
             "ORDER BY rowid",
             (slug,),
         )
+    ]
+
+
+def alias_matches(ix: Index, text: str, limit: int = 10) -> list[dict[str, Any]]:
+    """Live documents whose alias appears in ``text`` as whole words.
+
+    Longer phrases come first, then the slug, so the same text always answers
+    in the same order.
+    """
+    from context_rail.model.anchors import normalize_phrase, phrases_in
+
+    limit = _bounded(limit, LIMIT_BOUNDS, "limit")
+    firsts = sorted(set(normalize_phrase(text).split()))
+    found: list[tuple[str, str, str, str, str | None, str]] = []
+    for start in range(0, len(firsts), _ATTACH_CHUNK):
+        chunk = firsts[start : start + _ATTACH_CHUNK]
+        marks = ",".join("?" for _ in chunk)
+        found.extend(
+            ix.conn.execute(
+                "SELECT a.slug, a.phrase, d.path, d.primitive, d.preset, d.title "
+                "FROM aliases a JOIN docs d ON d.path = a.path "
+                f"WHERE d.broken = 0 AND a.first_word IN ({marks})",
+                chunk,
+            )
+        )
+    hits = set(phrases_in(text, {row[1] for row in found}))
+    rows = [row for row in found if row[1] in hits]
+    live = live_rule_slugs(ix, {row[0] for row in rows})
+    ranked = sorted(
+        {row for row in rows if row[0] in live},
+        key=lambda row: (-len(row[1].split()), row[0], row[1]),
+    )
+    return [
+        {
+            "slug": slug,
+            "phrase": phrase,
+            "path": path,
+            "primitive": primitive,
+            "preset": preset,
+            "title": title,
+        }
+        for slug, phrase, path, primitive, preset, title in ranked[:limit]
     ]
 
 

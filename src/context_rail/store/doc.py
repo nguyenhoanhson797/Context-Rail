@@ -11,7 +11,12 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from context_rail.core.util import load_yaml, sha256_hex
-from context_rail.model.anchors import ANCHOR_PRIMITIVES, Anchor, parse_anchors
+from context_rail.model.anchors import (
+    ANCHOR_PRIMITIVES,
+    Anchor,
+    parse_aliases,
+    parse_anchors,
+)
 from context_rail.model.errors import ModelError
 from context_rail.model.primitives import DOC_RESERVED_KEYS, RELATIONS
 
@@ -19,6 +24,7 @@ PARSE_ERROR = "parse_error"
 BAD_ENCODING = "bad_encoding"
 UNKNOWN_RELATION = "unknown_relation"
 INVALID_ANCHORS = "invalid_anchors"
+INVALID_ALIASES = "invalid_aliases"
 
 RESERVED_KEYS = DOC_RESERVED_KEYS
 
@@ -45,6 +51,7 @@ class Doc:
     updated: str | None
     problems: tuple[str, ...]
     anchors: tuple[Anchor, ...] = ()
+    aliases: tuple[str, ...] = ()
 
 
 class _Invalid(Exception):
@@ -209,6 +216,15 @@ def _build(
         except ModelError:
             problems.append(INVALID_ANCHORS)
             fields["anchors"] = normalized["anchors"]
+    aliases: tuple[str, ...] = ()
+    if "aliases" in normalized:
+        try:
+            if primitive not in ANCHOR_PRIMITIVES:
+                raise ModelError("VALIDATION_FAILED", "only an item, note or record has aliases")
+            aliases = parse_aliases(normalized["aliases"])
+        except ModelError:
+            problems.append(INVALID_ALIASES)
+            fields["aliases"] = normalized["aliases"]
     return Doc(
         slug=slug,
         primitive=primitive,
@@ -225,6 +241,7 @@ def _build(
         updated=_optional_text(normalized, "updated"),
         problems=tuple(problems),
         anchors=anchors,
+        aliases=aliases,
     )
 
 

@@ -75,7 +75,7 @@ __all__ = [
     "pack_hash",
 ]
 
-INDEX_SCHEMA = 16
+INDEX_SCHEMA = 17
 #: Reported on the document row when a typed payload cannot be projected.
 INVALID_PAYLOAD = "invalid_payload"
 #: The Record kind that carries reports into triage.
@@ -152,6 +152,16 @@ _SCHEMA = (
     "CREATE INDEX anchors_file ON anchors(file, symbol)",
     "CREATE INDEX anchors_slug ON anchors(slug)",
     "CREATE INDEX anchors_path ON anchors(path)",
+    """
+    CREATE TABLE aliases(
+        path TEXT NOT NULL,
+        slug TEXT NOT NULL,
+        phrase TEXT NOT NULL,
+        first_word TEXT NOT NULL
+    )
+    """,
+    "CREATE INDEX aliases_first_word ON aliases(first_word)",
+    "CREATE INDEX aliases_path ON aliases(path)",
     """
     CREATE TABLE relations(
         src_path TEXT NOT NULL,
@@ -759,6 +769,7 @@ class Index:
                 "docs",
                 "fields",
                 "anchors",
+                "aliases",
                 "relations",
                 "tags",
                 "docs_fts",
@@ -962,6 +973,14 @@ class Index:
                     for anchor in doc.anchors
                 ],
             )
+        if doc.aliases and doc.primitive is not None:
+            conn.executemany(
+                "INSERT INTO aliases(path, slug, phrase, first_word) VALUES (?, ?, ?, ?)",
+                [
+                    (doc.path, doc.slug, phrase, phrase.split(" ", 1)[0])
+                    for phrase in doc.aliases
+                ],
+            )
         rows = [
             (doc.path, doc.slug, name, target)
             for name, targets in doc.relations.items()
@@ -1014,6 +1033,7 @@ class Index:
             conn.execute(f"DELETE FROM {table} WHERE path = ?", (path,))
         conn.execute("DELETE FROM fields WHERE path = ?", (path,))
         conn.execute("DELETE FROM anchors WHERE path = ?", (path,))
+        conn.execute("DELETE FROM aliases WHERE path = ?", (path,))
         conn.execute("DELETE FROM relations WHERE src_path = ?", (path,))
         conn.execute("DELETE FROM tags WHERE path = ?", (path,))
         conn.execute("DELETE FROM docs_fts WHERE rowid = ?", (rowid,))

@@ -38,6 +38,7 @@ from context_rail.store.placement import (
 from context_rail.doctor import stage2
 from context_rail.store.doc import (
     BAD_ENCODING,
+    INVALID_ALIASES,
     INVALID_ANCHORS,
     PARSE_ERROR,
     UNKNOWN_RELATION,
@@ -63,6 +64,7 @@ SEVERITIES: dict[str, str] = {
     "broken_relation": "error",
     UNKNOWN_RELATION: "error",
     INVALID_ANCHORS: "error",
+    INVALID_ALIASES: "error",
     "anchor_unresolved": "warning",
     "anchor_unchecked": "warning",
     "record_tampered": "error",
@@ -696,6 +698,17 @@ def _doc_issues(
                 "path:Symbol or globs inside the repository, or sits on a document "
                 "that cannot carry them",
                 "rail update <slug> --anchor <path> ... (or --no-anchors)",
+            )
+        )
+
+    if INVALID_ALIASES in row.problems:
+        issues.append(
+            _issue(
+                INVALID_ALIASES,
+                row.path,
+                f"{row.path!r} has aliases that are not 1 to 12 distinct phrases of 1 to "
+                "6 words, or sits on a document that cannot carry them",
+                "rail change update <slug> --alias <phrase> ... (or --no-aliases)",
             )
         )
 

@@ -7,6 +7,8 @@ comes from the primitive that carries it, never from a preset or a tag.
 from __future__ import annotations
 
 import re
+import unicodedata
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
@@ -21,12 +23,18 @@ from context_rail.model.fields import (
 __all__ = [
     "ANCHOR_FORMS",
     "ANCHOR_PRIMITIVES",
+    "MAX_ALIASES",
+    "MAX_ALIAS_CHARS",
+    "MAX_ALIAS_WORDS",
     "MAX_ANCHORS",
     "MAX_ANCHOR_CHARS",
     "Anchor",
     "anchor_covers",
+    "normalize_phrase",
+    "parse_aliases",
     "parse_anchor",
     "parse_anchors",
+    "phrases_in",
 ]
 
 ANCHOR_FORMS = ("path", "symbol", "glob")
@@ -34,6 +42,9 @@ ANCHOR_FORMS = ("path", "symbol", "glob")
 ANCHOR_PRIMITIVES = ("item", "note", "record")
 MAX_ANCHORS = 20
 MAX_ANCHOR_CHARS = 300
+MAX_ALIASES = 12
+MAX_ALIAS_WORDS = 6
+MAX_ALIAS_CHARS = 80
 _GLOB_CHARS = frozenset("*?[")
 _DRIVE = re.compile(r"^[A-Za-z]:")
 _SYMBOL = re.compile(r"^[^\s:\x5c/*?\[\]]+$")
@@ -110,3 +121,50 @@ def anchor_covers(anchor: Anchor, file: str, symbol: str | None = None) -> bool:
         or symbol.endswith("." + wanted)
         or wanted.endswith("." + symbol)
     )
+
+
+def normalize_phrase(value: str) -> str:
+    """Casefold, drop combining marks, strip punctuation at each word's edges
+    and collapse whitespace: ``"Café  Checkout!"`` becomes ``"cafe checkout"``."""
+    folded = unicodedata.normalize("NFKD", value.casefold())
+    plain = "".join(char for char in folded if not unicodedata.combining(char))
+    return " ".join(word for word in map(_trim, plain.split()) if word)
+
+
+def _trim(word: str) -> str:
+    start, end = 0, len(word)
+    while start < end and unicodedata.category(word[start])[0] in "PS":
+        start += 1
+    while end > start and unicodedata.category(word[end - 1])[0] in "PS":
+        end -= 1
+    return word[start:end]
+
+
+def parse_aliases(value: Any, what: str = "aliases") -> tuple[str, ...]:
+    """Parse 1 to 12 phrases of 1 to 6 words, distinct once normalized."""
+    if not isinstance(value, list):
+        refuse(f"{what} must be a list of phrases")
+    if not value:
+        refuse(f"{what} must not be empty")
+    if len(value) > MAX_ALIASES:
+        refuse(f"{what} may hold at most {MAX_ALIASES} phrases")
+    phrases: list[str] = []
+    for entry in value:
+        text = string(entry, what)
+        if len(text) > MAX_ALIAS_CHARS:
+            refuse(f"{what} phrases must be at most {MAX_ALIAS_CHARS} characters")
+        phrase = normalize_phrase(text)
+        if not phrase:
+            refuse(f"{what} must not hold a phrase without words: {text!r}")
+        if len(phrase.split()) > MAX_ALIAS_WORDS:
+            refuse(f"{what} phrases may have at most {MAX_ALIAS_WORDS} words: {text!r}")
+        phrases.append(phrase)
+    if len(set(phrases)) != len(phrases):
+        refuse(f"{what} must not repeat a phrase")
+    return tuple(phrases)
+
+
+def phrases_in(text: str, phrases: Iterable[str]) -> list[str]:
+    """The normalized ``phrases`` that appear in ``text`` as whole words."""
+    padded = f" {normalize_phrase(text)} "
+    return [phrase for phrase in phrases if f" {phrase} " in padded]
