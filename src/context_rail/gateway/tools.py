@@ -684,8 +684,7 @@ TOOLS: tuple[Tool, ...] = (
             Param(
                 "audience",
                 "str",
-                default="full",
-                help="tools to list: agent, lead or full; unlisted tools stay callable",
+                help="tools to list: agent, lead or full (default: agent for a bot, lead otherwise); unlisted tools stay callable",
             ),
         ),
         handler="context_rail.gateway.handlers.mcp:serve",

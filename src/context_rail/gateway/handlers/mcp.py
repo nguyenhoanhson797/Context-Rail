@@ -21,8 +21,8 @@ def serve(ctx: Context, args: dict[str, Any], actor: str) -> None:
         )
     from context_rail.gateway.tools import LISTINGS
 
-    audience = args.get("audience") or "full"
-    if audience not in LISTINGS:
+    audience = args.get("audience") or None
+    if audience is not None and audience not in LISTINGS:
         raise WriteRefused(
             "VALIDATION_FAILED",
             f"audience must be one of {', '.join(LISTINGS)}",

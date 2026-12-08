@@ -328,7 +328,7 @@ rail ops sync [--remote NAME] [--branch NAME]
 rail ops sync install
 rail ops adapters render [--harness agents|claude|cursor|gemini]... [--dry-run]
                           [--hooks --confirm "FORCE ADAPTERS adapters"]   # human, first time
-                         [--force --confirm "FORCE ADAPTERS adapters"]
+                          [--force --confirm "FORCE ADAPTERS adapters"]
 rail ops pack list
 rail ops pack show --name NAME
 rail ops pack validate --name NAME

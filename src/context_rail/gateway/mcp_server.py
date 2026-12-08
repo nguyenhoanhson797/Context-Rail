@@ -35,7 +35,7 @@ def build_server(
     store: Path | None,
     actor: str | None,
     session: str | None = None,
-    audience: str = "full",
+    audience: str | None = None,
 ) -> Server:
     """One low-level server whose tools and envelopes come from ``invoke``.
 
@@ -43,9 +43,10 @@ def build_server(
     it with every call. A store that declares roles and has no session is read
     only, and the actor name is never sent: role mode refuses one. ``audience``
     narrows only the listing: a call to an unlisted tool still goes through
-    ``invoke`` and its permission checks.
+    ``invoke`` and its permission checks. Left out, a bot session lists the
+    ``agent`` tools and anyone else the ``lead`` tools; ``full`` lists them all.
     """
-    audience_names = listed_names(audience)
+    chosen = None if audience is None else listed_names(audience)
     pinned_session = session if session is not None else _environment_session(store)
     scoped = roles_declared(store)
     pinned_actor = (
@@ -57,7 +58,7 @@ def build_server(
     def listed() -> frozenset[str]:
         """The tool names this pinned caller may see, or none when it cannot be placed."""
         if not scoped:
-            return audience_names
+            return chosen if chosen is not None else listed_names("lead")
         try:
             context = _open_context(
                 store, pinned_actor or "human", pinned_actor is not None
@@ -68,7 +69,8 @@ def build_server(
             context.identity = resolve_identity(
                 context, actor=None, session=pinned_session, tty=False
             )
-            return tools_for(context) & audience_names
+            default = "agent" if context.identity.kind == "seat" else "lead"
+            return tools_for(context) & (chosen or listed_names(default))
         except Exception:
             return frozenset()
         finally:
@@ -178,7 +180,7 @@ def run_stdio(
     store: Path | None,
     actor: str | None,
     session: str | None = None,
-    audience: str = "full",
+    audience: str | None = None,
 ) -> None:
     """Serve one stdio connection until its input closes."""
     explicit = actor if actor is not None else EXPLICIT_ACTOR.get()

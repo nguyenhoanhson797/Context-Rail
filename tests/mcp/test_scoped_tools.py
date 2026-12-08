@@ -115,3 +115,28 @@ def test_mcp_serve_refuses_an_unknown_audience(role_store: SimpleNamespace) -> N
 
     assert not is_ok(refused)
     assert refused["error"]["details"]["reason"] == "unknown_audience"
+
+
+def test_the_default_listing_is_the_agent_tools_for_a_bot(role_store: SimpleNamespace) -> None:
+    from context_rail.gateway.tools import listed_names
+
+    session = validator_session(role_store)
+
+    default = {tool["name"] for tool in mcp_list(role_store.store, session=session, audience=None)}
+    full = {tool["name"] for tool in mcp_list(role_store.store, session=session)}
+
+    assert default and default <= listed_names("agent")
+    assert default < full
+
+
+def test_the_default_listing_for_anyone_else_is_the_lead_tools(tmp_path) -> None:
+    from context_rail.gateway.tools import listed_names
+    from helpers import init_store
+
+    store = init_store(tmp_path)
+
+    default = {tool["name"] for tool in mcp_list(store, actor="cto", audience=None)}
+    full = {tool["name"] for tool in mcp_list(store, actor="cto")}
+
+    assert default == listed_names("lead")
+    assert full == listed_names("full")

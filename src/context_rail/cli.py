@@ -67,16 +67,31 @@ class _Parser(argparse.ArgumentParser):
         raise SystemExit(1)
 
 
+def _audience_help(tools: tuple[Tool, ...]) -> str:
+    """The visible commands grouped by who they are for, smallest group first."""
+    titles = {
+        "agent": "Agent (every session)",
+        "lead": "Lead",
+        "operator": "Operator (setup and operations)",
+    }
+    lines = []
+    for audience, title in titles.items():
+        names = sorted(
+            f"rail {tool.name}"
+            for tool in tools
+            if tool.audience == audience and not tool.hidden
+        )
+        if names:
+            lines.append(f"{title}: " + "; ".join(names))
+    lines.append("Every former flat command name remains accepted.")
+    return "\n".join(lines)
+
+
 def _parser(tools: tuple[Tool, ...] = SURFACE_TOOLS) -> argparse.ArgumentParser:
     parser = _Parser(
         prog="rail",
         description="Context Rail: an agentic project workspace.",
-        epilog=(
-            "Daily: rail overview; rail read ...; rail change ...; "
-            "rail check declare|run; rail work ...; rail gate.\n"
-            "Setup and operations: rail init; rail ops ...; rail serve ...\n"
-            "Every former flat command name remains accepted."
-        ),
+        epilog=_audience_help(tools),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument(
