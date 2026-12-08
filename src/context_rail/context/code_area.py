@@ -28,6 +28,7 @@ __all__ = [
     "CODE_AREA_ENTRIES",
     "NO_AREA",
     "Area",
+    "area_files",
     "configured_graph",
     "fit_lines",
     "predict_area",
@@ -90,6 +91,16 @@ def predict_area(
         if node_id not in seeds
     )
     return Area(tuple(seeds), callers)
+
+
+def area_files(graph: Neighbors, area: Area) -> tuple[str, ...]:
+    """The files the area's seeds and callers live in, in order."""
+    files: list[str] = []
+    for node_id in area.entries():
+        node = graph.node(node_id)
+        if node is not None and node.file not in files:
+            files.append(node.file)
+    return tuple(files)
 
 
 def render_area(

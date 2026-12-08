@@ -682,32 +682,13 @@ def _attachment_counts(ctx: Context, rows: dict[str, ItemRow]) -> dict[str, int]
 
 
 def _attachments(ctx: Context, slug: str) -> list[dict[str, Any]]:
-    reach = ctx.reach
-    found: list[dict[str, Any]] = []
-    for doc, title, primitive, preset, path, created, rel, kind in ctx.index.conn.execute(
-        "SELECT d.slug, d.title, d.primitive, d.preset, d.path, "
-        "COALESCE(d.record_at, d.updated, d.created, ''), r.rel, "
-        "(SELECT value_json FROM fields f WHERE f.path = d.path AND f.key = 'kind') "
-        "FROM relations r JOIN docs d ON d.path = r.src_path "
-        "WHERE r.dst = ? AND d.primitive != 'item' AND d.broken = 0 "
-        "AND (d.primitive != 'record' OR COALESCE(d.title, '') != '')",
-        (slug,),
-    ):
-        if reach is not None and not reach.can_read(doc, path=path, preset=preset):
-            continue
-        found.append(
-            {
-                "slug": doc,
-                "title": title or doc,
-                "primitive": primitive,
-                "preset": preset,
-                "kind": _json_text(kind),
-                "rel": rel,
-                "at": str(created or ""),
-            }
-        )
-    found.sort(key=lambda row: (row["at"], row["slug"]), reverse=True)
-    return found[:_LIST_CAP]
+    from context_rail.context.attached import reach_filter
+    from context_rail.store import query
+
+    rows = query.attachments_of(
+        ctx.index, [slug], limit=_LIST_CAP, visible=reach_filter(ctx)
+    )
+    return [{key: value for key, value in row.items() if key != "via"} for row in rows]
 
 
 def _dependencies(ctx: Context, tree: MapTree, slug: str) -> dict[str, list[dict[str, Any]]]:
@@ -826,15 +807,3 @@ def _bounded(value: Any, bounds: tuple[int, int], name: str) -> int:
             {name: value},
         )
     return value
-
-
-def _json_text(raw: Any) -> str | None:
-    if raw is None:
-        return None
-    import json
-
-    try:
-        value = json.loads(raw)
-    except ValueError:
-        return None
-    return value if isinstance(value, str) else None

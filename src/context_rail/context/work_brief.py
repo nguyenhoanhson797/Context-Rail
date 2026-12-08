@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from context_rail.context import code_area, recipes, surface
+from context_rail.context.attached import attached_to_code, render_attached
 from context_rail.context import results as result_context_mod
 from context_rail.context.budget import item_budget
 from context_rail.context.role_brief import acting, render_role, role_guide
@@ -128,6 +129,9 @@ def build_work_brief(
     checks = query.check_states(ctx.index, item)
     globs = sorted({glob for row in checks for glob in row["inputs"]})
     earlier = _earlier_files(ctx, item)
+    area, area_paths = _area_text(
+        ctx, candidate, title=title, body=body, globs=globs, earlier=earlier
+    )
     compiled_results = result_context_mod.compiled_results_for_item(ctx, item)
 
     if result_info is None and compiled_results is not None:
@@ -142,7 +146,13 @@ def build_work_brief(
         "objective": _clip(f"{title}\n\n{body}".strip(), OBJECTIVE_CHARS),
         "workflow": _workflow(ctx, item),
         "selected scope": ", ".join(_parents(ctx, item)) or "(none)",
-        "conventions": _conventions(reviewing),
+        "conventions": _conventions(
+            ctx,
+            item,
+            reviewing,
+            files=_context_files(candidate, area_paths, earlier, reviewing),
+            globs=() if reviewing else globs,
+        ),
         "constraints": _constraints(
             ctx,
             item,
@@ -185,7 +195,6 @@ def build_work_brief(
         sections["result"] = worker_result
         extras["results"] = worker_result
 
-    area = _area_text(ctx, candidate, title=title, body=body, globs=globs, earlier=earlier)
     sections["code area"] = area
     extras["code_area"] = area
     total = _budget(pack_role, guide.profile, max_chars)
@@ -359,13 +368,39 @@ def _parents(ctx: Context, item: str) -> list[str]:
     ]
 
 
-def _conventions(reviewing: bool) -> str:
+def _conventions(
+    ctx: Context,
+    item: str,
+    reviewing: bool,
+    *,
+    files: Sequence[str],
+    globs: Sequence[str],
+) -> str:
     if reviewing:
-        return (
+        text = (
             "Judge the candidate commit against the item's acceptance and the "
             "charter, not against the implementer's description of the work."
         )
-    return "Follow the repository's own conventions."
+        heading = "Context this change crosses:"
+    else:
+        text = "Follow the repository's own conventions."
+        heading = "Context on this code:"
+    rows = attached_to_code(ctx, files, globs=globs, item=item)
+    if not rows:
+        return text
+    return f"{text}\n\n{heading}\n{render_attached(rows)}"
+
+
+def _context_files(
+    candidate: dict[str, Any] | None,
+    area_paths: Sequence[str],
+    earlier: Sequence[str],
+    reviewing: bool,
+) -> list[str]:
+    if reviewing:
+        changed = [] if candidate is None else candidate["data"].get("files_changed") or ()
+        return list(dict.fromkeys(changed))
+    return list(dict.fromkeys([*area_paths, *earlier]))
 
 
 def _constraints(
@@ -566,24 +601,27 @@ def _area_text(
     body: str,
     globs: Sequence[str],
     earlier: Sequence[str],
-) -> str:
+) -> tuple[str, tuple[str, ...]]:
+    """The code area text and the files its seeds and callers live in."""
     manifest_graph = ctx.manifest.code_graph
     if effective_code_graph(manifest_graph, ctx.pack.policy.get("code_graph")) == "none":
-        return "(none)"
+        return "(none)", ()
     store = Path(ctx.store)
     base = candidate["base"] if candidate is not None else latest_commit(store)
     if base is None or not has_snapshot(store, base):
-        return NO_SNAPSHOT
+        return NO_SNAPSHOT, ()
     graph = open_graph(store, base)
     if graph is None:
-        return NO_SNAPSHOT
+        return NO_SNAPSHOT, ()
     with graph:
         area = code_area.predict_area(
             graph, text=f"{title}\n{body}", globs=globs, earlier=earlier
         )
-    return code_area.render_area(
+        paths = code_area.area_files(graph, area)
+    text = code_area.render_area(
         graph_line=f"graph: snapshot @{base[:7]}", area=area, history=earlier
     )
+    return text, paths
 
 
 def _context(
