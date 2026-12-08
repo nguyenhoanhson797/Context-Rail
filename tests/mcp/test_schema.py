@@ -16,7 +16,7 @@ def test_param_types_repeat_help_and_defaults_map_exactly() -> None:
         Param("count", "int", required=True, help="how many"),
         Param("flag", "bool", default=False),
         Param("tag", "str", repeat=True, help="a tag"),
-    ), "x:y")
+    ), "x:y", "operator")
     schema = input_schema(tool)
     assert schema["properties"]["count"] == {"type": "integer", "description": "how many"}
     assert schema["properties"]["flag"] == {"type": "boolean", "default": False}
