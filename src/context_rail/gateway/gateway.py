@@ -542,7 +542,7 @@ def _log_call(facts: dict[str, Any], result: dict[str, Any]) -> None:
         return
     import json
 
-    from context_rail.core.locate import local_dir
+    from context_rail.core.locate import PathEscape, local_dir
     from context_rail.core.util import now_iso, sha256_hex
     from context_rail.gateway import call_log
 
@@ -566,7 +566,7 @@ def _log_call(facts: dict[str, Any], result: dict[str, Any]) -> None:
     }
     try:
         local = local_dir(Path(store))
-    except (OSError, ValueError):
+    except (OSError, ValueError, PathEscape):
         return
     call_log.append(local, entry)
 

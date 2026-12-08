@@ -1467,11 +1467,17 @@ def record_inventory(store: Path) -> dict[str, tuple[str, str]]:
 
 
 def tree_bytes(root: Path) -> dict[str, bytes]:
-    """Every file under ``root`` keyed by its relative POSIX path."""
+    """Every store file under ``root`` keyed by its relative POSIX path.
+
+    The local folder (index cache, lock, call log) is excluded: it is never part
+    of the store's truth, and every call appends to its log.
+    """
+    from context_rail.core.locate import LOCAL_DIR
+
     return {
         path.relative_to(root).as_posix(): path.read_bytes()
         for path in sorted(Path(root).rglob("*"))
-        if path.is_file()
+        if path.is_file() and LOCAL_DIR not in path.relative_to(root).parts
     }
 
 

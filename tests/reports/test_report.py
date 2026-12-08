@@ -55,7 +55,7 @@ def test_report_data_carries_exactly_the_pinned_keys(
         completed_run.store, completed_run.item, completed_run.report_file
     )
     assert is_ok(result), result
-    assert set(result["value"]) == {"report", "nothing_to_report"}
+    assert set(result["value"]) == {"report", "nothing_to_report", "next_step"}
     record = records_of(completed_run.store, "report.filed")[0]
     data = record["data"]
     assert set(data) == REPORT_KEYS
