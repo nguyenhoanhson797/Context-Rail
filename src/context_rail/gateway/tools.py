@@ -242,7 +242,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.consent:consent",
-        audience="lead",
+        audience="operator",
         decision="cto-alone",
     ),
     Tool(
@@ -362,7 +362,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.results:record_result",
-        audience="lead",
+        audience="operator",
     ),
     Tool(
         name="candidate",
@@ -380,7 +380,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.candidates:record_candidate",
-        audience="lead",
+        audience="operator",
     ),
     Tool(
         name="review",
@@ -431,7 +431,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.executions:record",
-        audience="lead",
+        audience="operator",
     ),
     Tool(
         name="triage",
@@ -448,7 +448,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.reports:triage",
-        audience="lead",
+        audience="operator",
     ),
     Tool(
         name="do",
@@ -462,7 +462,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.actions:do",
-        audience="lead",
+        audience="operator",
     ),
     Tool(
         name="cto brief",
@@ -500,7 +500,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("limit", "int", default=20, help="rows (1-100)"),
         ),
         handler="context_rail.gateway.handlers.views:ledger",
-        audience="lead",
+        audience="operator",
         daemon=True,
     ),
     Tool(
@@ -797,7 +797,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.reshape:rename",
-        audience="lead",
+        audience="operator",
     ),
     Tool(
         name="relocate",
@@ -809,7 +809,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.reshape:relocate",
-        audience="lead",
+        audience="operator",
     ),
     Tool(
         name="find",
@@ -1389,7 +1389,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.bots:bot_journal_add",
-        audience="lead",
+        audience="operator",
     ),
     Tool(
         name="bot journal show",
@@ -1401,7 +1401,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("limit", "int", help="entries to list"),
         ),
         handler="context_rail.gateway.handlers.bots:bot_journal_show",
-        audience="lead",
+        audience="operator",
     ),
     Tool(
         name="bot handoff",
@@ -1420,7 +1420,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.bots:bot_handoff",
-        audience="lead",
+        audience="operator",
     ),
     Tool(
         name="bot show",
