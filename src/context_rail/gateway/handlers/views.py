@@ -11,6 +11,7 @@ from context_rail.gateway.handlers.common import (
     parse_relation_filter,
     read_refusal,
     read_row_refusal,
+    slug_or_alias,
 )
 from context_rail.kernel import structure
 from context_rail.model.primitives import CATEGORIES
@@ -91,21 +92,25 @@ def show(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
 
     if code_targets.looks_like_code_target(slug):
         return code_targets.code_view(ctx, slug)
+    name, alias = args["slug"], None
     if not args.get("path"):
-        resolve_unique(index, args["slug"])
-    refused = read_refusal(ctx, args["slug"], path=args.get("path"))
+        name, alias = slug_or_alias(ctx, args["slug"])
+        resolve_unique(index, name)
+    refused = read_refusal(ctx, name, path=args.get("path"))
     if refused is not None:
         raise refused
     try:
         shown = query.show(
             index,
-            args["slug"],
+            name,
             path=args.get("path"),
             body_chars=args["body_chars"],
         )
     except FileNotFoundError:
         # A document can vanish between the index sync and the body read.
         raise LookupError("not_found") from None
+    if alias is not None:
+        shown["alias"] = alias
     doc = shown["doc"]
     if ctx.reach is not None:
         for side in ("out", "in"):

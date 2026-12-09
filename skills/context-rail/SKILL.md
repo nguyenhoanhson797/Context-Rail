@@ -53,6 +53,57 @@ Global options go **before** the command (`rail --store path read status`).
 `change add` takes positional arguments: `rail change add <preset> "<title>"`.
 Exit codes: `0` success, `1` refusal, `2` infrastructure failure.
 
+## The daily loop for an agent
+
+Four steps, in this order, every session:
+
+1. `rail start`: who you are, your task and the head of its brief, anything
+   unrecorded, and the next command. A response about an item carries
+   `next_step: {command, why}`; run it.
+2. Work in your own tool and commit.
+3. `rail task submit --commit <sha> --body-file <md>` records the candidate and
+   the result together (`--body-file -` reads stdin); a reviewer runs
+   `rail task review --verdict approve|reject --notes-file <md>`.
+4. `rail pending` before you stop: it lists unrecorded work and the command for
+   each piece.
+
+On a refusal, run the `command` it names. `rail serve mcp` lists the agent tools
+for a bot and the lead tools for anyone else; `--audience full` lists all, and an
+unlisted tool stays callable. A human can install session hooks that run steps 1
+and 4 with `rail ops adapters render --hooks` (human-only, once).
+
+## Context follows the code
+
+Attach a decision or a note to the item it concerns (`about=<item>`). When
+someone later works or reviews code that item changed, their brief lists it under
+*Context on this code* or *Context this change crosses*, and `rail why <path>`
+answers with it as `context`. A decision nobody attached is invisible to the next
+agent. `rail read map <item>` adds *Code touched* for the branch.
+
+Anchor a rule that must hold before anyone touches some code: `rail change add
+note "<title>" --anchor <path>` (or `<path>:<Symbol>`, or a glob). It then leads
+every brief and `rail why <path>` for that code as `[anchored <anchor>]`. Run
+`rail ops doctor` in CI so an anchor whose code was renamed or deleted is
+reported (`anchor_unresolved`).
+
+## The project's words
+
+Teams call things by names no slug holds. Give an item or a note the phrases the
+team uses: `--alias "billing run"` on `rail change add` or `rail change update`
+(1 to 12 phrases of at most 6 words; `--alias` replaces the whole list and
+`--no-aliases` clears it). `rail show`, `rail why` and `rail read map --find`
+then take such a phrase, and a brief predicts its code area from the anchors of
+the documents whose alias its text holds. When a phrase finds nothing, the
+`NOT_FOUND` answer says how to teach it: after you find the right document,
+`rail alias propose "<phrase>" <slug>`. The proposal waits in `rail overview`
+until someone with write reach on the target runs `rail alias accept <record>`
+(or `rail alias reject <record>`); an agent proposes, a human or a lead decides.
+`rail ops doctor` warns with `alias_conflict` when two live documents hold the
+same phrase.
+
+A candidate's response also carries `outside_area`: the changed files that are
+not in the item's expected code area. Explain them in your result.
+
 ## Bots and workspaces
 
 A pack's version-2 `operating` block may declare roles: a lead on the project,

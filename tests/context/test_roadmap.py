@@ -155,3 +155,36 @@ def test_a_note_is_not_a_map_center(operating_scrum_store: SimpleNamespace) -> N
     with pytest.raises(OperatingError) as refused:
         _map(fx, center=note)
     assert refused.value.code == "VALIDATION_FAILED"
+
+
+def test_a_centered_branch_shows_the_folders_its_candidates_touched(
+    operating_scrum_store: SimpleNamespace,
+) -> None:
+    from helpers import write_candidate
+
+    fx = operating_scrum_store
+    child = _add(fx, "task", "Wire the button", rel=[f"part_of={fx.story}"])
+    write_candidate(
+        fx.store,
+        "01JCAND000000000000000000M1",
+        child,
+        "a" * 40,
+        files_changed=[
+            "src/billing/pay.py",
+            "src/billing/refund.py",
+            "src/auth/login.py",
+            *[f"lib/dir{number}/file.py" for number in range(8)],
+        ],
+    )
+
+    view = _map(fx, center=fx.story)
+    whole = _map(fx)
+
+    assert len(view["code_touched"]) == 6
+    assert view["code_touched"][:2] == [
+        {"dir": "src/billing", "files": 2},
+        {"dir": "lib/dir0", "files": 1},
+    ]
+    assert "Code touched: src/billing/ (2 files); lib/dir0/ (1 file)" in view["text"]
+    assert "code_touched" not in whole
+    assert "Code touched" not in whole["text"]

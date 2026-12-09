@@ -1467,11 +1467,17 @@ def record_inventory(store: Path) -> dict[str, tuple[str, str]]:
 
 
 def tree_bytes(root: Path) -> dict[str, bytes]:
-    """Every file under ``root`` keyed by its relative POSIX path."""
+    """Every store file under ``root`` keyed by its relative POSIX path.
+
+    The local folder (index cache, lock, call log) is excluded: it is never part
+    of the store's truth, and every call appends to its log.
+    """
+    from context_rail.core.locate import LOCAL_DIR
+
     return {
         path.relative_to(root).as_posix(): path.read_bytes()
         for path in sorted(Path(root).rglob("*"))
-        if path.is_file()
+        if path.is_file() and LOCAL_DIR not in path.relative_to(root).parts
     }
 
 
@@ -1605,6 +1611,7 @@ def mcp_call(
     *,
     actor: str | None = None,
     session: str | None = None,
+    audience: str = "full",
 ) -> dict[str, Any]:
     """One in-memory MCP tool call, with a protocol error reported separately."""
     import anyio
@@ -1622,7 +1629,7 @@ def mcp_call(
 
     async def scenario() -> None:
         async with Client(
-            build_server(store=store, actor=actor, session=session),
+            build_server(store=store, actor=actor, session=session, audience=audience),
             raise_exceptions=True,
         ) as client:
             try:
@@ -1644,7 +1651,11 @@ def mcp_call(
 
 
 def mcp_list(
-    store: Path, *, actor: str | None = None, session: str | None = None
+    store: Path,
+    *,
+    actor: str | None = None,
+    session: str | None = None,
+    audience: str = "full",
 ) -> list[dict[str, Any]]:
     """Every tool one in-memory MCP server lists."""
     import anyio
@@ -1656,7 +1667,7 @@ def mcp_list(
 
     async def scenario() -> None:
         async with Client(
-            build_server(store=store, actor=actor, session=session),
+            build_server(store=store, actor=actor, session=session, audience=audience),
             raise_exceptions=True,
         ) as client:
             response = await client.list_tools()

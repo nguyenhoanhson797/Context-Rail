@@ -9,9 +9,13 @@ from typing import TYPE_CHECKING, Any
 
 from context_rail.context import loops as loop_context
 from context_rail.gateway.handlers import checks as checks_handler
-from context_rail.gateway.handlers.common import checkout, preset_for
+from context_rail.gateway.handlers.common import STDIN, checkout, preset_for, read_stdin_text
 from context_rail.gateway.handlers.independence import independence_refusal
-from context_rail.gateway.handlers.results import artifact_fields, read_result_body
+from context_rail.gateway.handlers.results import (
+    artifact_fields,
+    read_result_body,
+    read_stdin_result_body,
+)
 from context_rail.kernel.rights import separation_problem
 from context_rail.model.candidate import TEXT_CAP
 from context_rail.model.errors import ModelError
@@ -257,13 +261,17 @@ def _record_contract_review(
     policy: Any,
 ) -> dict[str, Any]:
     notes_arg = _required(args.get("notes_file"), "notes_file")
-    notes_path = _resolve_external_notes_path(ctx.store, notes_arg)
+    notes_path = None if notes_arg == STDIN else _resolve_external_notes_path(ctx.store, notes_arg)
     preset_obj = preset_for(ctx.pack, review_artifact.preset)
     fields = artifact_fields(
         review_artifact, workflow_name, args.get("set") or (), preset_obj=preset_obj
     )
 
-    body = _read_review_body(notes_path)
+    body = (
+        _read_review_body(notes_path)
+        if notes_path is not None
+        else read_stdin_result_body("notes_file")
+    )
     try:
         validate_result_body(body, review_artifact.sections)
     except ModelError as exc:
@@ -684,6 +692,15 @@ def _free_text(value: Any, what: str) -> str | None:
 def _notes(path: Any) -> str | None:
     if path is None:
         return None
+    if path == STDIN:
+        text = read_stdin_text("notes_file").replace("\r\n", "\n")
+        if len(text) > NOTES_MAX:
+            raise WriteRefused(
+                "VALIDATION_FAILED",
+                f"review notes are limited to {NOTES_MAX} characters",
+                {"param": "notes_file", "limit": NOTES_MAX},
+            )
+        return text
     try:
         with Path(str(path)).open("rb") as handle:
             raw = handle.read(NOTES_MAX * 4 + 1)

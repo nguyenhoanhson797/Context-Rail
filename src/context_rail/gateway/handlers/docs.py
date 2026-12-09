@@ -10,6 +10,8 @@ from context_rail.context import loops as loop_context
 from context_rail.core.util import now_iso, slugify
 from context_rail.gateway.confirmation import confirmation_phrase, validate_confirmation
 from context_rail.gateway.handlers.common import (
+    alias_arguments,
+    anchor_arguments,
     apply_tag_edits,
     compose_doc,
     default_parent,
@@ -87,6 +89,8 @@ def add(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
     fields = prepare_document_fields(preset, fields)
     if preset.primitive == "loop":
         loop_context.check_recipe_field(ctx, fields)
+    anchors = anchor_arguments(args.get("anchor"), preset.primitive)
+    aliases = alias_arguments(args.get("alias"), preset.primitive)
     tags = parse_tags(args["tag"])
     key = args["key"]
     store = ctx.store
@@ -108,7 +112,18 @@ def add(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
         validate_relation_targets(index, slugify(title), preset.primitive, relations)
         if preset.primitive == "record":
             result = _add_record(
-                ctx, index, preset, title, relations, fields, tags, body, key, actor
+                ctx,
+                index,
+                preset,
+                title,
+                relations,
+                fields,
+                tags,
+                body,
+                key,
+                actor,
+                anchors,
+                aliases,
             )
             return _response(store, index, result)
         slug = unique_slug(index, slugify(title))
@@ -171,6 +186,10 @@ def add(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
             if name in relations:
                 front[name] = [f"[[{target}]]" for target in relations[name]]
         front.update(fields)
+        if anchors:
+            front["anchors"] = anchors
+        if aliases:
+            front["aliases"] = aliases
         if body is None:
             body = template_body(store, ctx.pack, preset, title)
         result = commit(
@@ -202,6 +221,8 @@ def _add_record(
     body: str | None,
     key: str | None,
     actor: str,
+    anchors: Sequence[str] = (),
+    aliases: Sequence[str] = (),
 ) -> dict[str, Any]:
     """One record-preset add: exactly one immutable record, no mutable document."""
     store = ctx.store
@@ -243,6 +264,18 @@ def _add_record(
                 "a JSON record carries only the about relation: " + ", ".join(extra),
                 {"preset": preset.name},
             )
+        if anchors:
+            raise WriteRefused(
+                "VALIDATION_FAILED",
+                f"the {preview!r} placement cannot carry anchors; use a markdown record",
+                {"preset": preset.name, "reason": "anchors_not_allowed"},
+            )
+        if aliases:
+            raise WriteRefused(
+                "VALIDATION_FAILED",
+                f"the {preview!r} placement cannot carry aliases; use a markdown record",
+                {"preset": preset.name, "reason": "aliases_not_allowed"},
+            )
         request = {
             "preset": preset.name,
             "kind": preset.name,
@@ -263,7 +296,11 @@ def _add_record(
             ),
             "slug": unique_slug(index, slugify(title)),
             "tags": list(dict.fromkeys([*preset.tags, *tags])),
-            "fields": fields,
+            "fields": {
+                **fields,
+                **({"anchors": list(anchors)} if anchors else {}),
+                **({"aliases": list(aliases)} if aliases else {}),
+            },
             "relations": {
                 name: targets
                 for name, targets in relations.items()
@@ -437,11 +474,13 @@ def update(
     actor: str,
     *,
     engine_fields: Mapping[str, Any] | None = None,
+    extra_records: Sequence[dict[str, Any]] = (),
 ) -> dict[str, Any]:
     """Change fields, tags or body; never status, identity or a record.
 
     ``engine_fields`` lets a lifecycle handler change one engine-owned field in
     the same guarded write; callers on the generic surface cannot reach it.
+    ``extra_records`` are written in the same commit as the change.
     """
     values = parse_set_values(args["set"])
     if engine_fields:
@@ -478,6 +517,20 @@ def update(
             raise WriteRefused(
                 "VALIDATION_FAILED", f"{rel!r} has no primitive", {"path": rel}
             )
+        if args.get("anchor") and args.get("no_anchors"):
+            raise WriteRefused(
+                "VALIDATION_FAILED",
+                "pass --anchor to replace the anchors or --no-anchors to remove them, not both",
+                {"reason": "anchor_conflict"},
+            )
+        new_anchors = anchor_arguments(args.get("anchor"), doc.primitive)
+        if args.get("alias") and args.get("no_aliases"):
+            raise WriteRefused(
+                "VALIDATION_FAILED",
+                "pass --alias to replace the aliases or --no-aliases to remove them, not both",
+                {"reason": "alias_flags_conflict"},
+            )
+        new_aliases = alias_arguments(args.get("alias"), doc.primitive)
         versioned = versioned_kind(doc, rel)
         actual = etag(data)
         if actual != expect:
@@ -500,6 +553,20 @@ def update(
             if front.get(name) != value:
                 front[name] = value
                 changed = True
+        if args.get("no_anchors"):
+            if "anchors" in front:
+                del front["anchors"]
+                changed = True
+        elif new_anchors and front.get("anchors") != new_anchors:
+            front["anchors"] = new_anchors
+            changed = True
+        if args.get("no_aliases"):
+            if "aliases" in front:
+                del front["aliases"]
+                changed = True
+        elif new_aliases and front.get("aliases") != new_aliases:
+            front["aliases"] = new_aliases
+            changed = True
         tags = apply_tag_edits(list(doc.tags), edits)
         if tags != list(doc.tags):
             front["tags"] = tags
@@ -567,7 +634,7 @@ def update(
             actor=actor,
             key=key,
             index=index,
-            extra_records=tuple(extra),
+            extra_records=(*extra, *extra_records),
             allow_record_relocation=records,
         )
     return _response(store, index, result)

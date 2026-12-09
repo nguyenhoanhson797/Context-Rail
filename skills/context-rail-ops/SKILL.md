@@ -209,6 +209,10 @@ rail ops rollback --target-class profile --target implementer --version 1
   a CTO `update` that raises `budgets.attempts/seconds/tokens/credits`.
 - Skills: `name == file stem`, `description` non-empty, `allowed_tools` is a
   free-form list your tool understands; version auto-increments.
+- `measure calls` summarizes the local call log: calls and refusals per tool,
+  how often a refusal's named command came next, how often a session began
+  with `start`, and tools never called. The log holds no parameters or
+  content; `RAIL_CALL_LOG=0` turns it off.
 - Start with `measure usage` to see where effort went, then `measure versions`
   to compare a candidate change. Both are observational only, never an
   auto-rollout; if the comparison regresses, `rollback` restores the earlier
@@ -239,7 +243,13 @@ perf tests, so use the lanes above when the machine is busy.
 
 ## Before you ship
 
-- `rail ops doctor` clean (or only informational findings).
+- `rail ops doctor` clean (or only informational findings). In CI, run it after
+  the code graph refresh: `anchor_unresolved` means a rule is anchored to code
+  that was renamed or deleted (fix it with `rail change update <slug> --anchor
+  <path>`), and `anchor_unchecked` means no snapshot of the current HEAD was
+  there to check symbols and globs against. `alias_conflict` means two live
+  documents hold one alias phrase; keep it on one (`rail change update <slug>
+  --alias ...`, or `--no-aliases`).
 - `rail gate` passes; approval hashes match.
 - The default branch is the one the charter names.
 - The store is committed; the index and `.rail-local/` are not.

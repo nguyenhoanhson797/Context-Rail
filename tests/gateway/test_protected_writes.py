@@ -543,7 +543,8 @@ def test_an_implementer_may_not_write_the_store(approved_store: Path) -> None:
         {
             "preset": "code",
             "title": "src/app.py",
-            "set": ["source_path=src/app.py", "kind=file"],
+            "anchor": ["src/app.py"],
+            "set": ["kind=file"],
         },
         store=approved_store,
         actor="implementer",

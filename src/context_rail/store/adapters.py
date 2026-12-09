@@ -14,6 +14,7 @@ is under the same ownership as the text.
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -36,6 +37,7 @@ __all__ = [
     "project_root",
     "read_managed",
     "render_agents",
+    "render_claude_hooks",
     "render_managed",
     "render_skill",
     "resolve_adapter",
@@ -49,6 +51,12 @@ CLAUDE_REL = "CLAUDE.md"
 GEMINI_REL = "GEMINI.md"
 CURSOR_REL = ".cursor/rules/context-rail.mdc"
 CLAUDE_AGENTS_REL = ".claude/agents"
+CLAUDE_SETTINGS_REL = ".claude/settings.json"
+#: Session hooks the harness runs; both only read, and neither names a model.
+HOOK_COMMANDS = (
+    ("SessionStart", "rail start --format hook"),
+    ("Stop", "rail pending --format hook"),
+)
 HARNESSES = ("agents", "claude", "cursor", "gemini")
 CLAUDE_ROLES = ROLES
 START_MARK = "<!-- CONTEXT-RAIL-START -->"
@@ -80,6 +88,8 @@ def adapter_rel(kind: str, name: str | None = None) -> str:
         return f"{ADAPTER_PREFIX}{GEMINI_REL}"
     if kind == "cursor":
         return f"{ADAPTER_PREFIX}{CURSOR_REL}"
+    if kind == "claude-hooks":
+        return f"{ADAPTER_PREFIX}{CLAUDE_SETTINGS_REL}"
     if kind == "claude-agent":
         _check_name(name)
         if name not in CLAUDE_ROLES:
@@ -114,6 +124,7 @@ def resolve_adapter(project_root: Path, rel: str) -> Path:
         [CLAUDE_REL],
         [GEMINI_REL],
         [".cursor", "rules", "context-rail.mdc"],
+        [".claude", "settings.json"],
     ):
         pass
     elif (
@@ -169,6 +180,23 @@ def render_agents(existing: str | None, payload: str) -> tuple[str, str]:
         return existing + separator + block, digest
     start, _start_body, _end_line, end = bounds
     return existing[:start] + block + existing[end:], digest
+
+
+def render_claude_hooks() -> tuple[str, str]:
+    """The whole hooks settings file rail writes, and its digest.
+
+    JSON holds no marker comments, so this file is owned by the digest the
+    ``adapters.synced`` record keeps, never merged into a settings file a person
+    wrote.
+    """
+    document = {
+        "hooks": {
+            event: [{"hooks": [{"type": "command", "command": command}]}]
+            for event, command in HOOK_COMMANDS
+        }
+    }
+    text = json.dumps(document, indent=2) + "\n"
+    return text, payload_digest(text)
 
 
 def render_managed(

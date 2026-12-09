@@ -286,6 +286,18 @@ def human_waits(context: Context, limit: int) -> tuple[list[dict[str, Any]], int
         }
         for proposal in proposals
     )
+    phrases, phrases_total = query.alias_proposals(context.index, limit)
+    rows.extend(
+        {
+            "kind": "alias",
+            "item": row["target"],
+            "report": None,
+            "reason": f"\"{row['phrase']}\" proposed by {row['actor'] or 'someone'}"
+            f" -> rail alias accept {row['record']} (or reject)",
+            "at": row["at"],
+        }
+        for row in phrases
+    )
     over = budget_module.items_over_budget(context.index, context.policy)
     rows.extend(
         {
@@ -298,7 +310,7 @@ def human_waits(context: Context, limit: int) -> tuple[list[dict[str, Any]], int
         for slug, state in over.items()
     )
     shown = rows[:limit]
-    return shown, max(reports_total + proposals_total + len(over) - len(shown), 0)
+    return shown, max(reports_total + proposals_total + phrases_total + len(over) - len(shown), 0)
 
 
 # ── the brief ─────────────────────────────────────────────────────────────
@@ -655,7 +667,8 @@ def _brief_sections(
         ]
         rejected_total -= len(rejected) - len(kept_reviews)
         rejected = kept_reviews
-    available = [_candidate_line(row) for row in candidates]
+    available = _overlap_lines(context, limit)
+    available.extend(_candidate_line(row) for row in candidates)
     available.extend(
         f"review rejected {row['review']} — {row['item'] or '-'} "
         f"(commit {(row['candidate_commit'] or '-')[:12]})"
@@ -701,6 +714,19 @@ def _brief_sections(
     conventions_section.entries.extend(memory)
     omitted["conventions"] = memory_omitted
     return sections, omitted
+
+
+def _overlap_lines(context: Context, limit: int) -> list[str]:
+    """One warning per pair of live loops that changed the same files."""
+    from context_rail.context import loops
+
+    lines: list[str] = []
+    for pair in loops.overlapping_pairs(context, limit=limit):
+        files = pair["files"]
+        shown = ", ".join(files[:3]) + (f" (+{len(files) - 3} more)" if len(files) > 3 else "")
+        first, second = pair["loops"]
+        lines.append(f"loops overlap: {first} and {second} both changed {shown}")
+    return lines
 
 
 # ── the digest ────────────────────────────────────────────────────────────

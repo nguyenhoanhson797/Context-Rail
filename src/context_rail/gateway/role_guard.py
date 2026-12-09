@@ -508,6 +508,8 @@ def authorize_role(
         return _check_task_tool(context, role, reach, tool.name, params)
     if tool.name.startswith("loop "):
         return _check_loop_tool(context, role, reach, tool.name, params)
+    if tool.name.startswith("alias "):
+        return _check_alias_tool(context, role, reach, tool.name, params)
     if tool.name not in _WRITE_TABLE:
         return _refuse(
             "tool_not_for_seats",
@@ -754,6 +756,58 @@ def _check_loop_tool(
             "status_not_in_can_move",
             f"role {role.name!r} may not move {preset!r} to {target or wanted!r}",
             reach_hint(reach, context.identity.name),
+        )
+    return None
+
+
+def _check_alias_tool(
+    context: Context,
+    role: Any,
+    reach: ReachSet | None,
+    tool_name: str,
+    params: Mapping[str, Any],
+) -> dict[str, Any] | None:
+    """A proposal needs read reach on its target; a decision needs write reach on it.
+
+    An unknown slug or proposal passes, so the handler answers NOT_FOUND.
+    """
+    if reach is None:
+        return _refuse("method_not_in_role", "the bot has no reach", None)
+    seat = context.identity.name
+    if tool_name == "alias propose":
+        slug = _text(params.get("slug"))
+        if _doc(context.index, slug) is None or _reads(context, reach, slug or ""):
+            return None
+        return _refuse(
+            "read_out_of_reach",
+            f"{slug!r} is outside the bot's read reach",
+            reach_hint(reach, seat),
+        )
+    if context.identity.task is not None:
+        return _refuse(
+            "task_session_read_only",
+            "a task-bound session may propose an alias, never decide one",
+            None,
+            tool=tool_name,
+        )
+    from context_rail.store import query
+
+    proposal = query.alias_proposal(context.index, _text(params.get("record")) or "")
+    slug = None if proposal is None else proposal["target"]
+    row = _doc(context.index, slug if isinstance(slug, str) else None)
+    if row is None:
+        return None
+    if not reach.can_write(slug, path=row[0], preset=row[1]):
+        return _refuse(
+            "write_out_of_reach",
+            f"{slug!r} is outside the bot's write reach",
+            reach_hint(reach, seat),
+        )
+    if not _allows(role.can.methods.get("update"), row[1]):
+        return _refuse(
+            "preset_not_in_can_update",
+            f"role {role.name!r} may not update {row[1]!r}, so it cannot decide an alias for it",
+            reach_hint(reach, seat),
         )
     return None
 

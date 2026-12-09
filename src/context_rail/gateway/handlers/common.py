@@ -15,6 +15,7 @@ from context_rail.core.util import dump_frontmatter, load_yaml, slugify
 from context_rail.kernel import gates, rights
 from context_rail.kernel.relations import endpoint_problem, reachable
 from context_rail.model.cto import Profile, parse_profile
+from context_rail.model.anchors import ANCHOR_PRIMITIVES, parse_aliases, parse_anchors
 from context_rail.model.errors import ModelError
 from context_rail.model.manifest import render_path
 from context_rail.model.metadata import (
@@ -431,6 +432,49 @@ def read_refusal(ctx: Context, slug: str, *, path: str | None = None) -> WriteRe
     return read_row_refusal(ctx, slug, path=row[0], preset=row[1])
 
 
+def slug_or_alias(
+    ctx: Context, text: str, *, primitives: Sequence[str] | None = None
+) -> tuple[str, str | None]:
+    """The slug ``text`` names, and the alias phrase that found it, if any.
+
+    A slug always wins. Otherwise ``text`` is a phrase: one readable document
+    holding it as an alias resolves, several are refused with their candidates,
+    and none is NOT_FOUND with the command that teaches the project the phrase.
+    """
+    name = text.strip()
+    if ctx.index.conn.execute("SELECT 1 FROM docs WHERE slug = ? LIMIT 1", (name,)).fetchone():
+        return name, None
+    from context_rail.context.attached import readable
+
+    found: dict[str, dict[str, Any]] = {}
+    for row in query.alias_matches(ctx.index, name):
+        if (primitives is None or row["primitive"] in primitives) and readable(ctx, row["slug"]):
+            found.setdefault(row["slug"], row)
+    if len(found) == 1:
+        (slug, row), = found.items()
+        return slug, row["phrase"]
+    if found:
+        raise WriteRefused(
+            "CONFLICT",
+            f"{name!r} is an alias of {len(found)} documents; name one of them",
+            {
+                "reason": "alias_ambiguous",
+                "candidates": [
+                    {"slug": slug, "phrase": row["phrase"], "title": row["title"]}
+                    for slug, row in found.items()
+                ],
+            },
+        )
+    details: dict[str, Any] = {"reason": "not_found"}
+    try:
+        parse_aliases([name])
+    except ModelError:
+        pass
+    else:
+        details["hint"] = f'once you find it: rail alias propose "{name}" <slug>'
+    raise WriteRefused("NOT_FOUND", f"nothing is named {name!r}", details)
+
+
 def read_row_refusal(
     ctx: Context, slug: str, *, path: str, preset: str | None
 ) -> WriteRefused | None:
@@ -561,6 +605,20 @@ def parse_set_values(values: list[str]) -> dict[str, Any]:
             raise WriteRefused(
                 "VALIDATION_FAILED", f"{key!r} is a relation; use --rel", {"key": key}
             )
+        if key == "anchors":
+            raise WriteRefused(
+                "VALIDATION_FAILED",
+                "anchors are checked on the way in; use --anchor <path> (repeat), "
+                "or --no-anchors to remove them",
+                {"key": key, "reason": "use_anchor"},
+            )
+        if key == "aliases":
+            raise WriteRefused(
+                "VALIDATION_FAILED",
+                "aliases are normalized on the way in; use --alias <phrase> (repeat), "
+                "or --no-aliases to remove them",
+                {"key": key, "reason": "use_alias"},
+            )
         try:
             fields[key] = load_yaml(text)
         except yaml.YAMLError:
@@ -623,10 +681,59 @@ def unique_slug(index: Index, base: str) -> str:
     return candidate
 
 
+#: A body, notes or report file argument of ``-`` reads standard input.
+STDIN = "-"
+STDIN_MAX_BYTES = 262144
+
+
+def read_stdin(param: str, *, limit: int = STDIN_MAX_BYTES) -> bytes:
+    """Standard input up to ``limit`` bytes; a terminal, an MCP channel or more is refused."""
+    import sys
+
+    from context_rail.gateway.execution import SERVING
+
+    if SERVING.get():
+        raise WriteRefused(
+            "VALIDATION_FAILED",
+            f"{param} '-' reads standard input, which is the MCP channel here; pass a file",
+            {"param": param, "reason": "stdin_unavailable"},
+        )
+    stream = sys.stdin
+    buffer = getattr(stream, "buffer", None)
+    if stream is None or buffer is None or stream.isatty():
+        raise WriteRefused(
+            "VALIDATION_FAILED",
+            f"{param} '-' needs piped input, and none is attached",
+            {"param": param, "reason": "stdin_unavailable"},
+        )
+    data = buffer.read(limit + 1)
+    if len(data) > limit:
+        raise WriteRefused(
+            "VALIDATION_FAILED",
+            f"standard input for {param} exceeds {limit} bytes",
+            {"param": param, "limit": limit, "reason": "stdin_too_large"},
+        )
+    return data
+
+
+def read_stdin_text(param: str, *, limit: int = STDIN_MAX_BYTES) -> str:
+    """Standard input as UTF-8 text, with a leading BOM removed."""
+    try:
+        return read_stdin(param, limit=limit).decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise WriteRefused(
+            "VALIDATION_FAILED",
+            f"standard input for {param} is not valid UTF-8",
+            {"param": param, "reason": "not_utf8"},
+        ) from None
+
+
 def load_body(body_file: str | None) -> str | None:
     """The text of ``--body-file``, with CRLF normalized; None when unset."""
     if body_file is None:
         return None
+    if body_file == STDIN:
+        return read_stdin_text("body_file").replace("\r\n", "\n").replace("\r", "\n")
     path = Path(body_file)
     try:
         data = path.read_bytes()
@@ -698,7 +805,49 @@ def doc_frontmatter(doc: Doc) -> dict[str, Any]:
         if targets:
             front[name] = [f"[[{target}]]" for target in targets]
     front.update(doc.fields)
+    if doc.anchors:
+        front["anchors"] = [anchor.text for anchor in doc.anchors]
+    if doc.aliases:
+        front["aliases"] = list(doc.aliases)
     return front
+
+
+def anchor_arguments(values: Any, primitive: str | None) -> list[str]:
+    """The ``--anchor`` strings, validated for ``primitive``; empty when none."""
+    texts = [] if values is None else list(values)
+    if not texts:
+        return []
+    if primitive not in ANCHOR_PRIMITIVES:
+        raise WriteRefused(
+            "VALIDATION_FAILED",
+            "only an item, a note or a record can have anchors",
+            {"reason": "anchors_not_allowed", "primitive": primitive},
+        )
+    try:
+        return [anchor.text for anchor in parse_anchors(texts)]
+    except ModelError as exc:
+        raise WriteRefused(
+            exc.code, exc.message, {**(exc.details or {}), "reason": "invalid_anchors"}
+        ) from None
+
+
+def alias_arguments(values: Any, primitive: str | None) -> list[str]:
+    """The ``--alias`` phrases, normalized for ``primitive``; empty when none."""
+    texts = [] if values is None else list(values)
+    if not texts:
+        return []
+    if primitive not in ANCHOR_PRIMITIVES:
+        raise WriteRefused(
+            "VALIDATION_FAILED",
+            "only an item, a note or a record can have aliases",
+            {"reason": "aliases_not_allowed", "primitive": primitive},
+        )
+    try:
+        return list(parse_aliases(texts))
+    except ModelError as exc:
+        raise WriteRefused(
+            exc.code, exc.message, {**(exc.details or {}), "reason": "invalid_aliases"}
+        ) from None
 
 
 def compose_doc(front: dict[str, Any], body: str) -> bytes:

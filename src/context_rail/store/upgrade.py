@@ -17,13 +17,16 @@ import yaml
 
 from context_rail.core.tool_names import REMOVED_COMMANDS
 from context_rail.core.util import load_yaml
+from context_rail.model.anchors import ANCHOR_PRIMITIVES, parse_anchors
 from context_rail.model.cto import REMOVED_PROFILE_KEYS
+from context_rail.model.errors import ModelError
 from context_rail.model.manifest import Manifest
 from context_rail.model.pack import RENAMED_EXECUTION_KEYS, REMOVED_EXECUTION_KEYS
 
 __all__ = [
     "UpgradeChange",
     "plan_upgrade",
+    "upgrade_anchor_text",
     "upgrade_charter_fields",
     "upgrade_charter_text",
     "upgrade_pack_document",
@@ -153,6 +156,54 @@ def upgrade_charter_text(text: str) -> tuple[str, list[str]]:
     return newline.join(lines), reasons
 
 
+def upgrade_anchor_text(text: str) -> tuple[str, list[str]]:
+    """Move an item's or note's ``source_path`` into ``anchors``.
+
+    The step reads the field, never the preset: any item or note that still
+    carries ``source_path`` is rewritten and one that does not is untouched.
+    A value that is not a repository path raises ``ModelError``.
+    """
+    newline = "\r\n" if "\r\n" in text else "\n"
+    lines = text.replace("\r\n", "\n").split("\n")
+    span = _frontmatter_span(lines)
+    if span is None:
+        return text, []
+    start, end = span
+    blocks = _blocks(lines[start:end])
+    try:
+        fields = {
+            key: load_yaml("\n".join(block))[key] for key, block in blocks if key is not None
+        }
+    except (yaml.YAMLError, TypeError, KeyError):
+        return text, []
+    if "source_path" not in fields or fields.get("primitive") not in ANCHOR_PRIMITIVES:
+        return text, []
+    existing = fields.get("anchors", [])
+    if not isinstance(existing, list):
+        return text, []
+    moved = fields["source_path"]
+    merged = existing if moved in existing else [*existing, moved]
+    parse_anchors(merged, "anchors")
+    rendered = (
+        yaml.safe_dump({"anchors": merged}, sort_keys=False, allow_unicode=True, width=10**6)
+        .rstrip("\n")
+        .split("\n")
+    )
+    rebuilt: list[str] = []
+    placed = False
+    for key, block in blocks:
+        if key in ("source_path", "anchors"):
+            if not placed:
+                rebuilt.extend(rendered)
+                placed = True
+            continue
+        rebuilt.extend(block)
+    return (
+        newline.join(lines[:start] + rebuilt + lines[end:]),
+        [f"moved source_path {moved!r} into anchors"],
+    )
+
+
 def declares_roles(store: Path, manifest: Manifest) -> bool:
     """Whether the store's pack declares operating roles, even when it no longer loads."""
     from context_rail.model.errors import ModelError
@@ -189,6 +240,16 @@ def plan_upgrade(store: Path, manifest: Manifest) -> list[UpgradeChange]:
     charter = _charter_path(manifest)
     if charter is not None and (store / charter).is_file():
         _add(changes, store, charter, upgrade_charter_text)
+    for rel in _anchorable_paths(store):
+        try:
+            _add(changes, store, rel, upgrade_anchor_text)
+        except ModelError as error:
+            raise ModelError(
+                "VALIDATION_FAILED",
+                f"{rel}: source_path cannot become an anchor ({error.message}); "
+                "fix or remove it, then upgrade again",
+                {"path": rel},
+            ) from error
     return sorted(changes, key=lambda change: change.rel)
 
 
@@ -339,6 +400,24 @@ def _profile_paths(store: Path, manifest: Manifest) -> list[str]:
                 if name.endswith(".md") and _is_actor(Path(folder) / name):
                     found.append(Path(folder, name).relative_to(store).as_posix())
     return sorted(set(found))
+
+
+def _anchorable_paths(store: Path) -> list[str]:
+    found: list[str] = []
+    for folder, names, files in os.walk(store):
+        names[:] = [
+            name for name in names if name not in _SKIPPED_FOLDERS and not name.startswith(".")
+        ]
+        for name in files:
+            if not name.endswith(".md"):
+                continue
+            path = Path(folder, name)
+            try:
+                if b"source_path" in path.read_bytes():
+                    found.append(path.relative_to(store).as_posix())
+            except OSError:
+                continue
+    return sorted(found)
 
 
 def _is_actor(path: Path) -> bool:

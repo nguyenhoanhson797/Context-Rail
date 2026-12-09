@@ -42,6 +42,7 @@ _CENTER_DEPTH = 1
 _NEXT_CAP = 5
 _SIBLING_CAP = 12
 _LIST_CAP = 40
+_CODE_DIRS = 6
 _SEP = " > "
 
 
@@ -314,6 +315,7 @@ def resolve_map(
         payload["attachments"] = _attachments(ctx, center_slug)
         payload["dependencies"] = _dependencies(ctx, tree, center_slug)
         payload["siblings"] = _siblings(tree, center_slug)
+        payload["code_touched"] = _code_touched(ctx, _subtree(tree, center_slug))
         blocks.append(_center_lines(tree, center_slug, payload))
     if words is not None:
         scope = None if center_slug is None else _subtree(tree, center_slug)
@@ -323,10 +325,30 @@ def resolve_map(
             if (scope is None or slug in scope)
             and all(word in f"{tree.rows[slug].title} {slug}".lower() for word in words)
         ]
+        heading = f"Found {len(matches)} for {find!r}"
+        if not matches:
+            from context_rail.model.anchors import MAX_ALIAS_CHARS, MAX_ALIAS_WORDS
+            from context_rail.store import query
+
+            spoken = [
+                row
+                for row in query.alias_matches(ctx.index, str(find))
+                if row["slug"] in tree.rows and (scope is None or row["slug"] in scope)
+            ]
+            matches = sorted(
+                {row["slug"] for row in spoken}, key=tree.order.__getitem__
+            )
+            if matches:
+                payload["aliases"] = sorted({row["phrase"] for row in spoken})
+                heading = f"Found {len(matches)} for {find!r} by alias"
+            elif len(words) <= MAX_ALIAS_WORDS and len(str(find)) <= MAX_ALIAS_CHARS:
+                hint = f'once you find it: rail alias propose "{find}" <slug>'
+                payload["hint"] = hint
+                heading += f" ({hint})"
         payload["matches"] = [
             {**tree.node(slug), "path": _trail(tree, slug)} for slug in matches[:_LIST_CAP]
         ]
-        blocks.append(_listing(tree, f"Found {len(matches)} for {find!r}", matches))
+        blocks.append(_listing(tree, heading, matches))
     if since is not None:
         moved = sorted(tree.changed, key=tree.order.__getitem__)
         payload["changed"] = [
@@ -558,6 +580,14 @@ def _center_lines(tree: MapTree, slug: str, payload: dict[str, Any]) -> list[str
     for row in payload["attachments"]:
         kind = row.get("kind") or row["preset"] or row["primitive"]
         lines.append(f"Attached {kind}: {row['slug']} \"{row['title']}\" via {row['rel']}")
+    if payload["code_touched"]:
+        lines.append(
+            "Code touched: "
+            + "; ".join(
+                f"{row['dir']}/ ({row['files']} {'file' if row['files'] == 1 else 'files'})"
+                for row in payload["code_touched"]
+            )
+        )
     if payload["siblings"]:
         lines.append(
             "Siblings: " + "; ".join(row["slug"] for row in payload["siblings"])
@@ -682,32 +712,28 @@ def _attachment_counts(ctx: Context, rows: dict[str, ItemRow]) -> dict[str, int]
 
 
 def _attachments(ctx: Context, slug: str) -> list[dict[str, Any]]:
+    from context_rail.context.attached import reach_filter
+    from context_rail.store import query
+
+    rows = query.attachments_of(
+        ctx.index, [slug], limit=_LIST_CAP, visible=reach_filter(ctx)
+    )
+    return [{key: value for key, value in row.items() if key != "via"} for row in rows]
+
+
+def _code_touched(ctx: Context, slugs: set[str]) -> list[dict[str, Any]]:
+    """The folders the subtree's candidates changed files in, busiest first."""
+    from context_rail.store import query
+
     reach = ctx.reach
-    found: list[dict[str, Any]] = []
-    for doc, title, primitive, preset, path, created, rel, kind in ctx.index.conn.execute(
-        "SELECT d.slug, d.title, d.primitive, d.preset, d.path, "
-        "COALESCE(d.record_at, d.updated, d.created, ''), r.rel, "
-        "(SELECT value_json FROM fields f WHERE f.path = d.path AND f.key = 'kind') "
-        "FROM relations r JOIN docs d ON d.path = r.src_path "
-        "WHERE r.dst = ? AND d.primitive != 'item' AND d.broken = 0 "
-        "AND (d.primitive != 'record' OR COALESCE(d.title, '') != '')",
-        (slug,),
-    ):
-        if reach is not None and not reach.can_read(doc, path=path, preset=preset):
+    counts: dict[str, int] = {}
+    for path in query.touched_files(ctx.index, slugs):
+        if reach is not None and not reach.can_read_code(path):
             continue
-        found.append(
-            {
-                "slug": doc,
-                "title": title or doc,
-                "primitive": primitive,
-                "preset": preset,
-                "kind": _json_text(kind),
-                "rel": rel,
-                "at": str(created or ""),
-            }
-        )
-    found.sort(key=lambda row: (row["at"], row["slug"]), reverse=True)
-    return found[:_LIST_CAP]
+        folder = path.rpartition("/")[0] or "."
+        counts[folder] = counts.get(folder, 0) + 1
+    ranked = sorted(counts.items(), key=lambda row: (-row[1], row[0]))[:_CODE_DIRS]
+    return [{"dir": folder, "files": files} for folder, files in ranked]
 
 
 def _dependencies(ctx: Context, tree: MapTree, slug: str) -> dict[str, list[dict[str, Any]]]:
@@ -826,15 +852,3 @@ def _bounded(value: Any, bounds: tuple[int, int], name: str) -> int:
             {name: value},
         )
     return value
-
-
-def _json_text(raw: Any) -> str | None:
-    if raw is None:
-        return None
-    import json
-
-    try:
-        value = json.loads(raw)
-    except ValueError:
-        return None
-    return value if isinstance(value, str) else None

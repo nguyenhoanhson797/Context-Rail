@@ -260,12 +260,19 @@ def explain(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
 
 def why(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
     """The proof one item still needs, and the command that produces it."""
-    from context_rail.gateway.handlers.common import read_refusal
+    from context_rail.context import code_targets
+    from context_rail.gateway.handlers.common import read_refusal, slug_or_alias
 
-    refused = read_refusal(ctx, args["slug"])
+    slug, alias = args["slug"], None
+    if not code_targets.looks_like_code_target(slug):
+        slug, alias = slug_or_alias(ctx, slug, primitives=("item",))
+    refused = read_refusal(ctx, slug)
     if refused is not None:
         raise refused
     try:
-        return surface.why(ctx, args["slug"])
+        answer = surface.why(ctx, slug)
     except surface.SurfaceError as error:
         raise WriteRefused(error.code, error.message, error.details) from None
+    if alias is not None:
+        answer["alias"] = alias
+    return answer

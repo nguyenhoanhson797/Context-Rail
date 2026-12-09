@@ -266,7 +266,8 @@ def test_mcp_serve_pins_the_named_session(role_store: SimpleNamespace) -> None:
                 await client.initialize()
                 listed = await client.list_tools()
                 names = {tool.name for tool in listed.tools}
-                assert "add" in names
+                assert {"brief", "next"} <= names
+                assert "add" not in names, "a bot session lists the agent tools only"
                 assert "relocate" not in names
                 added = await client.call_tool(
                     "add",

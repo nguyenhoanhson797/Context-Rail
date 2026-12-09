@@ -38,6 +38,8 @@ from context_rail.store.placement import (
 from context_rail.doctor import stage2
 from context_rail.store.doc import (
     BAD_ENCODING,
+    INVALID_ALIASES,
+    INVALID_ANCHORS,
     PARSE_ERROR,
     UNKNOWN_RELATION,
     parse_doc,
@@ -61,6 +63,11 @@ SEVERITIES: dict[str, str] = {
     "duplicate_slug": "error",
     "broken_relation": "error",
     UNKNOWN_RELATION: "error",
+    INVALID_ANCHORS: "error",
+    INVALID_ALIASES: "error",
+    "anchor_unresolved": "warning",
+    "anchor_unchecked": "warning",
+    "alias_conflict": "warning",
     "record_tampered": "error",
     "intent_pending": "error",
     "approval_missing": "error",
@@ -231,6 +238,8 @@ def run_doctor(store: Path, manifest: Manifest, pack: Pack, ix: Index) -> dict[s
         _operating_issues(store, manifest, pack, rows, relations, children, ix)
     )
     issues.extend(_loop_issues(pack, rows, fields, policy, ix))
+    issues.extend(_anchor_issues(store, ix))
+    issues.extend(_alias_conflict_issues(ix))
     issues.extend(_profile_issues(context, rows))
     issues.extend(_seat_issues(store, pack, ix))
     issues.extend(_bot_workspace_issues(store, pack, ix))
@@ -366,6 +375,146 @@ def _quality_legacy_issues(
             )
         )
     return issues
+
+
+_ANCHORS_SHOWN = 5
+
+
+def _anchor_issues(store: Path, ix: Index) -> list[dict[str, Any]]:
+    """Live anchors whose code is gone, and one note when some cannot be checked.
+
+    A path is checked against the snapshot and the worktree; a symbol or a glob
+    only against a snapshot of the current HEAD, because an older one cannot
+    tell a renamed symbol from one added since.
+    """
+    from contextlib import nullcontext
+
+    from context_rail.core.locate import worktree_git_dir
+    from context_rail.store import query
+    from context_rail.store.codegraph import freshness, open_graph
+    from context_rail.store.location import StoreLocationError
+
+    rows = ix.conn.execute(
+        "SELECT a.path, a.slug, a.form, a.file, a.symbol, a.pattern, a.text "
+        "FROM anchors a JOIN docs d ON d.path = a.path WHERE d.broken = 0 "
+        "ORDER BY a.path, a.text"
+    ).fetchall()
+    if not rows:
+        return []
+    live = query.live_rule_slugs(ix, {row[1] for row in rows})
+    rows = [row for row in rows if row[1] in live]
+    if not rows:
+        return []
+    graph = None
+    current = False
+    try:
+        state = freshness(store)
+        if state["graph"] is not None:
+            graph = open_graph(store, state["graph"])
+            current = graph is not None and state["state"] == "fresh"
+    except StoreLocationError:
+        graph = None
+    located = worktree_git_dir(store)
+    worktree = None if located is None else located[1]
+    missing: dict[str, tuple[str, list[str]]] = {}
+    unchecked = 0
+    with graph if graph is not None else nullcontext():
+        for path, slug, form, file, symbol, pattern, text in rows:
+            found = _anchor_found(form, file, symbol, pattern, graph, current, worktree)
+            if found is None:
+                unchecked += 1
+            elif not found:
+                missing.setdefault(path, (slug, []))[1].append(text)
+    issues = []
+    for path, (slug, texts) in missing.items():
+        shown = ", ".join(texts[:_ANCHORS_SHOWN])
+        more = len(texts) - _ANCHORS_SHOWN
+        issues.append(
+            _issue(
+                "anchor_unresolved",
+                path,
+                f"{path!r} is anchored to code that is no longer there: {shown}"
+                + (f" (+{more} more)" if more > 0 else ""),
+                f"rail update {slug} --anchor <path> ... (or --no-anchors)",
+                {"anchors": texts},
+            )
+        )
+    if unchecked:
+        issues.append(
+            _issue(
+                "anchor_unchecked",
+                "rail.yaml",
+                f"{unchecked} anchors could not be checked: symbols and globs need a "
+                "code graph snapshot of the current HEAD, paths need a worktree",
+                "rail ops codegraph refresh",
+                {"unchecked": unchecked},
+            )
+        )
+    return issues
+
+
+def _alias_conflict_issues(ix: Index) -> list[dict[str, Any]]:
+    """One warning per phrase that two live documents both claim as an alias."""
+    from context_rail.store import query
+
+    rows = ix.conn.execute(
+        "SELECT a.phrase, a.slug, a.path FROM aliases a JOIN docs d ON d.path = a.path "
+        "WHERE d.broken = 0 AND a.phrase IN ("
+        "SELECT phrase FROM aliases GROUP BY phrase HAVING COUNT(DISTINCT slug) > 1) "
+        "ORDER BY a.phrase, a.slug, a.path"
+    ).fetchall()
+    if not rows:
+        return []
+    live = query.live_rule_slugs(ix, {row[1] for row in rows})
+    claimed: dict[str, dict[str, str]] = {}
+    for phrase, slug, path in rows:
+        if slug in live:
+            claimed.setdefault(phrase, {}).setdefault(slug, path)
+    return [
+        _issue(
+            "alias_conflict",
+            next(iter(owners.values())),
+            f"{phrase!r} is an alias of {len(owners)} documents: {', '.join(owners)}",
+            "keep it on one: rail update <slug> --alias ... (or --no-aliases)",
+            {"phrase": phrase, "slugs": list(owners)},
+        )
+        for phrase, owners in claimed.items()
+        if len(owners) > 1
+    ]
+
+
+def _anchor_found(
+    form: str,
+    file: str | None,
+    symbol: str | None,
+    pattern: str | None,
+    graph: Any,
+    current: bool,
+    worktree: Path | None,
+) -> bool | None:
+    """Whether the code an anchor names exists; None when it cannot be told."""
+    from context_rail.model.codegraph import resolve
+    from context_rail.model.fields import glob_regex
+
+    if form == "path":
+        name = file or ""
+        if graph is not None and resolve(graph, name):
+            return True
+        if worktree is not None:
+            return (worktree / name).exists()
+        return False if current else None
+    if not current:
+        return None
+    if form == "symbol":
+        return bool(resolve(graph, f"{file}:{symbol}"))
+    matcher = glob_regex(pattern or "")
+    if any(matcher.match(name) for name in graph.files()):
+        return True
+    # The graph lists source files only: a glob over docs or config still
+    # stands while the directory it starts from does.
+    literal = (pattern or "").split("*", 1)[0].split("?", 1)[0].split("[", 1)[0]
+    folder = literal.rsplit("/", 1)[0] if "/" in literal else ""
+    return worktree is not None and bool(folder) and (worktree / folder).is_dir()
 
 
 def _loop_issues(
@@ -569,6 +718,29 @@ def _doc_issues(
                 UNKNOWN_RELATION,
                 row.path,
                 f"{row.path!r} declares a relation-shaped field that is not a relation",
+            )
+        )
+
+    if INVALID_ANCHORS in row.problems:
+        issues.append(
+            _issue(
+                INVALID_ANCHORS,
+                row.path,
+                f"{row.path!r} has anchors that are not 1 to 20 distinct paths, "
+                "path:Symbol or globs inside the repository, or sits on a document "
+                "that cannot carry them",
+                "rail update <slug> --anchor <path> ... (or --no-anchors)",
+            )
+        )
+
+    if INVALID_ALIASES in row.problems:
+        issues.append(
+            _issue(
+                INVALID_ALIASES,
+                row.path,
+                f"{row.path!r} has aliases that are not 1 to 12 distinct phrases of 1 to "
+                "6 words, or sits on a document that cannot carry them",
+                "rail change update <slug> --alias <phrase> ... (or --no-aliases)",
             )
         )
 

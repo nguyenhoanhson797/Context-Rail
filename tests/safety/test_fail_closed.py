@@ -66,6 +66,9 @@ _REFUSED_TOOLS = (
     "measure versions",
     "measure fix",
     "measure usage",
+    "measure calls",
+    "start",
+    "pending",
     "rollback",
     "sync",
     "sync driver",
@@ -104,6 +107,9 @@ _REFUSED_TOOLS = (
     "loop add",
     "loop remove",
     "loop show",
+    "alias propose",
+    "alias accept",
+    "alias reject",
 )
 _ARGS: dict[str, dict[str, Any]] = {
     "approve": {"target": "charter", "confirm": "APPROVE charter", "confirmer": "v"},
@@ -176,6 +182,9 @@ _ARGS: dict[str, dict[str, Any]] = {
     "measure versions": {"target_class": "skill", "target": "test-first", "before": 1, "after": 2},
     "measure fix": {"item": "t0"},
     "measure usage": {"group_by": "item"},
+    "measure calls": {},
+    "start": {},
+    "pending": {},
     "rollback": {"target_class": "skill", "target": "workspace/skills/test-first.md", "version": 1, "expect": "0" * 16},
     "sync": {},
     "sync driver": {"kind": "doc", "base": "b", "ours": "o", "theirs": "t", "path": "p"},
@@ -212,6 +221,9 @@ _ARGS: dict[str, dict[str, Any]] = {
     "loop add": {"loop": "batch", "task": "t0"},
     "loop remove": {"loop": "batch", "task": "t0"},
     "loop show": {"loop": "batch"},
+    "alias propose": {"phrase": "round off", "slug": "t0"},
+    "alias accept": {"record": "none"},
+    "alias reject": {"record": "none"},
 }
 
 _ZONK = f"""---

@@ -126,6 +126,94 @@ class RecurrenceSummary:
     uncertainty: str | None
 
 
+@dataclass(frozen=True)
+class ToolCalls:
+    tool: str
+    calls: int
+    refused: int
+
+
+@dataclass(frozen=True)
+class CallSummary:
+    """How callers used the tool table, from content-free call log entries."""
+
+    calls: int
+    sessions: int
+    tools: tuple[ToolCalls, ...]
+    refusals: tuple[tuple[str, int], ...]
+    transports: tuple[tuple[str, int], ...]
+    recovery: Rate
+    starts_first: Rate
+    unused: tuple[str, ...]
+    mean_chars: Fraction | None
+
+
+#: The tool a session should open with; a pure name, never a branch on a pack.
+START_TOOL = "start"
+
+
+def summarize_calls(
+    entries: Sequence[Mapping[str, object]], known: Sequence[str]
+) -> CallSummary:
+    """Summarize call log entries in the order they were written.
+
+    Recovery counts a refusal that named a tool, and whether that session's
+    very next call was that tool. A session's first call counts toward
+    ``starts_first``. Entries without a session count only in the totals.
+    """
+    per_tool: dict[str, list[int]] = {}
+    refusals: dict[str, int] = {}
+    transports: dict[str, int] = {}
+    pending: dict[str, str] = {}
+    first: dict[str, str] = {}
+    recovered = refused_with_command = 0
+    chars: list[int] = []
+    for entry in entries:
+        tool = str(entry.get("tool") or "")
+        ok = entry.get("ok") is True
+        counts = per_tool.setdefault(tool, [0, 0])
+        counts[0] += 1
+        if not ok:
+            counts[1] += 1
+            code = str(entry.get("code") or "unknown")
+            refusals[code] = refusals.get(code, 0) + 1
+        transport = str(entry.get("transport") or "unknown")
+        transports[transport] = transports.get(transport, 0) + 1
+        size = entry.get("chars")
+        if isinstance(size, int) and not isinstance(size, bool):
+            chars.append(size)
+        session = entry.get("session")
+        if not isinstance(session, str) or not session:
+            continue
+        first.setdefault(session, tool)
+        expected = pending.pop(session, None)
+        if expected is not None and tool == expected:
+            recovered += 1
+        suggested = entry.get("suggested")
+        if not ok and isinstance(suggested, str) and suggested:
+            pending[session] = suggested
+            refused_with_command += 1
+    tools = tuple(
+        ToolCalls(tool, calls, refused)
+        for tool, (calls, refused) in sorted(
+            per_tool.items(), key=lambda pair: (-pair[1][0], pair[0])
+        )
+    )
+    return CallSummary(
+        calls=sum(calls for calls, _refused in per_tool.values()),
+        sessions=len(first),
+        tools=tools,
+        refusals=tuple(sorted(refusals.items())),
+        transports=tuple(sorted(transports.items())),
+        recovery=Rate(recovered, refused_with_command),
+        starts_first=Rate(
+            sum(1 for tool in first.values() if tool == START_TOOL), len(first)
+        ),
+        unused=tuple(sorted(set(known) - set(per_tool))),
+        mean_chars=_metric(chars).mean,
+    )
+
+
 def summarize_attempts(attempts: Sequence[AttemptSample]) -> AttemptSummary:
     """Summarize recorded candidates; one without a verdict yet is pending."""
     decided = [sample for sample in attempts if sample.accepted is not None]

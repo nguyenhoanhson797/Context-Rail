@@ -16,7 +16,7 @@ def test_param_types_repeat_help_and_defaults_map_exactly() -> None:
         Param("count", "int", required=True, help="how many"),
         Param("flag", "bool", default=False),
         Param("tag", "str", repeat=True, help="a tag"),
-    ), "x:y")
+    ), "x:y", "operator")
     schema = input_schema(tool)
     assert schema["properties"]["count"] == {"type": "integer", "description": "how many"}
     assert schema["properties"]["flag"] == {"type": "boolean", "default": False}
@@ -26,7 +26,8 @@ def test_param_types_repeat_help_and_defaults_map_exactly() -> None:
 
 def test_permission_is_metadata_not_an_input_property() -> None:
     mcp_serve = next(t for t in TOOLS if t.name == "mcp serve")
-    assert mcp_serve.permission == "read" and mcp_serve.params == ()
+    assert mcp_serve.permission == "read"
+    assert all(param.name != "permission" for param in mcp_serve.params)
     assert tool_meta(mcp_serve)["context-rail"]["permission"] == "read"
     assert read_only_hint(mcp_serve) is True
     assert "permission" not in input_schema(mcp_serve)["properties"]

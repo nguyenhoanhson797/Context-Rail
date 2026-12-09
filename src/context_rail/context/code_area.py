@@ -24,18 +24,27 @@ if TYPE_CHECKING:
     from context_rail.gateway.gateway import Context
 
 __all__ = [
+    "ALIAS_DOCS",
     "CODE_AREA_CHARS",
     "CODE_AREA_ENTRIES",
     "NO_AREA",
+    "OUTSIDE_SHOWN",
     "Area",
+    "alias_anchors",
+    "anchor_seed_ids",
+    "area_files",
     "configured_graph",
     "fit_lines",
+    "outside_area",
     "predict_area",
     "render_area",
 ]
 
 CODE_AREA_CHARS = 2000
 CODE_AREA_ENTRIES = CODE_AREA_MAX
+OUTSIDE_SHOWN = 20
+ALIAS_DOCS = 5
+_ALIAS_TOUCHED = 3
 NO_AREA = "no code area predicted (mention a path or path:Symbol in the item)"
 _TOKEN = re.compile(r"[\w.\-/]+\.[A-Za-z0-9]+(?::[A-Za-z_][\w.]*)?")
 _OVERLAPS_SHOWN = 3
@@ -59,8 +68,10 @@ def predict_area(
     text: str,
     globs: Sequence[str] = (),
     earlier: Sequence[str] = (),
+    anchor_seeds: Sequence[str] = (),
 ) -> Area:
-    """Seeds from mentions in ``text``, check input globs, then earlier changes."""
+    """Seeds from the item's own anchors, mentions in ``text``, check input
+    globs, then earlier changes."""
     seeds: list[str] = []
 
     def add(ids: Sequence[str]) -> None:
@@ -68,6 +79,7 @@ def predict_area(
             if node_id not in seeds:
                 seeds.append(node_id)
 
+    add(anchor_seeds)
     for token in _TOKEN.findall(text):
         found = resolve(graph, token.rstrip("."))
         if len(found) == 1:
@@ -90,6 +102,82 @@ def predict_area(
         if node_id not in seeds
     )
     return Area(tuple(seeds), callers)
+
+
+def anchor_seed_ids(graph: Neighbors, anchors: Sequence[dict[str, Any]]) -> tuple[str, ...]:
+    """The graph nodes an item's own anchors name: a file, a unique symbol, or
+    every file a glob matches. Unknown or ambiguous anchors seed nothing."""
+    from context_rail.model.fields import glob_regex
+
+    ids: list[str] = []
+    for anchor in anchors:
+        if anchor["form"] == "glob":
+            regex = glob_regex(anchor["pattern"])
+            ids += [path for path in graph.files() if regex.match(path)]
+            continue
+        target = anchor["file"] + (f":{anchor['symbol']}" if anchor["symbol"] else "")
+        found = resolve(graph, target)
+        if len(found) == 1:
+            ids.append(found[0])
+    return tuple(dict.fromkeys(ids))
+
+
+def alias_anchors(ctx: Context, text: str, *, item: str | None = None) -> list[dict[str, Any]]:
+    """Where the project's own words in ``text`` point.
+
+    Each live document whose alias ``text`` holds gives its anchors; an item
+    without anchors gives the files its candidates changed. ``item`` itself and
+    documents outside the caller's read reach are left out.
+    """
+    from context_rail.context.attached import readable
+    from context_rail.store import query
+
+    found: list[dict[str, Any]] = []
+    for row in query.alias_matches(ctx.index, text, limit=ALIAS_DOCS):
+        slug = row["slug"]
+        if slug == item or not readable(ctx, slug):
+            continue
+        anchors = query.item_anchors(ctx.index, slug)
+        if not anchors and row["primitive"] == "item":
+            anchors = [
+                {"form": "path", "file": path, "symbol": None, "pattern": None, "text": path}
+                for path in query.item_touched_files(ctx.index, slug, _ALIAS_TOUCHED)
+            ]
+        found.extend(anchors)
+    return found
+
+
+def area_files(graph: Neighbors, area: Area) -> tuple[str, ...]:
+    """The files the area's seeds and callers live in, in order."""
+    files: list[str] = []
+    for node_id in area.entries():
+        node = graph.node(node_id)
+        if node is not None and node.file not in files:
+            files.append(node.file)
+    return tuple(files)
+
+
+def outside_area(
+    files_changed: Sequence[str],
+    *,
+    allowed_files: Sequence[str],
+    allowed_globs: Sequence[str],
+) -> list[str]:
+    """The changed files that neither are in ``allowed_files`` nor match a glob."""
+    from context_rail.model.fields import glob_regex
+
+    files = set(allowed_files)
+    matchers = []
+    for pattern in dict.fromkeys(allowed_globs):
+        try:
+            matchers.append(glob_regex(pattern.replace("\\", "/")))
+        except re.error:
+            continue
+    return [
+        path
+        for path in files_changed
+        if path not in files and not any(matcher.match(path) for matcher in matchers)
+    ]
 
 
 def render_area(

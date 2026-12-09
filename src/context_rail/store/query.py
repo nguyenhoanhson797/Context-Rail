@@ -23,7 +23,12 @@ from context_rail.store.doc import parse_doc
 from context_rail.store.index import Index
 
 __all__ = [
+    "ALIAS_ACCEPTED",
+    "ALIAS_PROPOSED",
+    "ALIAS_REJECTED",
     "QueryError",
+    "alias_proposal",
+    "alias_proposals",
     "approval_for",
     "brief_rows",
     "candidate_by_record",
@@ -66,6 +71,14 @@ __all__ = [
     "show",
     "totals_for_candidates",
     "attempt_facts",
+    "attachments_of",
+    "anchored",
+    "alias_matches",
+    "item_anchors",
+    "items_touching",
+    "live_rule_slugs",
+    "loop_overlaps",
+    "overlaps",
     "untriaged_reports",
 ]
 
@@ -289,7 +302,19 @@ def show(
         # A document can vanish between the index sync and the body read.
         raise LookupError("not_found") from None
     visible = body[:body_chars]
-    return {
+    anchors = [
+        text
+        for (text,) in ix.conn.execute(
+            "SELECT text FROM anchors WHERE path = ? ORDER BY rowid", (found_path,)
+        )
+    ]
+    aliases = [
+        phrase
+        for (phrase,) in ix.conn.execute(
+            "SELECT phrase FROM aliases WHERE path = ? ORDER BY rowid", (found_path,)
+        )
+    ]
+    shown = {
         "doc": {
             "slug": found_slug,
             "path": found_path,
@@ -312,6 +337,11 @@ def show(
         "body": visible,
         "body_omitted": len(body) - len(visible),
     }
+    if anchors:
+        shown["doc"]["anchors"] = anchors
+    if aliases:
+        shown["doc"]["aliases"] = aliases
+    return shown
 
 
 def records_about(
@@ -506,6 +536,448 @@ def code_touches(
         {"item": item, "record": record, "at": at, "symbol": symbol}
         for item, record, at in rows
     ]
+
+
+def item_touched_files(ix: Index, item: str, limit: int = 3) -> list[str]:
+    """The files candidates of ``item`` changed, newest first."""
+    limit = _bounded(limit, LIMIT_BOUNDS, "limit")
+    return [
+        row[0]
+        for row in ix.conn.execute(
+            "SELECT path FROM code_touch WHERE item = ? "
+            "GROUP BY path ORDER BY MAX(at) DESC, path LIMIT ?",
+            (_text(item, "item"), limit),
+        )
+    ]
+
+
+_ATTACH_CHUNK = 400
+#: A live loop: the one predicate the "exactly one live loop" rule and every
+#: overlap read share (``l`` is the loop's document row).
+LIVE_LOOP = "l.primitive = 'loop' AND l.category = 'active' AND l.broken = 0"
+
+
+def overlaps(
+    ix: Index,
+    files: Iterable[str],
+    *,
+    exclude_loop: str | None = None,
+    limit: int,
+) -> list[dict[str, Any]]:
+    """Live loops, other than ``exclude_loop``, whose items changed any of ``files``.
+
+    One row per loop, by slug: ``{"loop", "items", "files"}`` with the items and
+    the files they share with ``files``, both sorted.
+    """
+    wanted = list(dict.fromkeys(files))
+    found: dict[str, dict[str, set[str]]] = {}
+    for start in range(0, len(wanted), _ATTACH_CHUNK):
+        chunk = wanted[start : start + _ATTACH_CHUNK]
+        marks = ",".join("?" for _ in chunk)
+        for loop, item, path in ix.conn.execute(
+            "SELECT l.slug, ct.item, ct.path FROM code_touch ct "
+            "JOIN relations r ON r.src = ct.item AND r.rel = 'runs_in' "
+            f"JOIN docs l ON l.slug = r.dst AND {LIVE_LOOP} "
+            f"WHERE ct.path IN ({marks})",
+            chunk,
+        ):
+            if loop == exclude_loop:
+                continue
+            entry = found.setdefault(loop, {"items": set(), "files": set()})
+            entry["items"].add(item)
+            entry["files"].add(path)
+    return [
+        {"loop": loop, "items": sorted(found[loop]["items"]), "files": sorted(found[loop]["files"])}
+        for loop in sorted(found)[: max(limit, 0)]
+    ]
+
+
+def loop_overlaps(ix: Index, *, limit: int) -> list[dict[str, Any]]:
+    """Pairs of live loops whose items changed the same files, by loop pair.
+
+    ``{"loops": [a, b], "files": [...]}`` with ``a < b``.
+    """
+    pairs: dict[tuple[str, str], list[str]] = {}
+    for first, second, path in ix.conn.execute(
+        "WITH touched AS ("
+        "SELECT DISTINCT l.slug AS loop, ct.path AS path FROM code_touch ct "
+        "JOIN relations r ON r.src = ct.item AND r.rel = 'runs_in' "
+        f"JOIN docs l ON l.slug = r.dst AND {LIVE_LOOP}) "
+        "SELECT a.loop, b.loop, a.path FROM touched a "
+        "JOIN touched b ON a.path = b.path AND a.loop < b.loop "
+        "ORDER BY a.loop, b.loop, a.path"
+    ):
+        pairs.setdefault((first, second), []).append(path)
+    return [
+        {"loops": [first, second], "files": files}
+        for (first, second), files in list(pairs.items())[: max(limit, 0)]
+    ]
+
+
+def item_anchors(ix: Index, slug: str) -> list[dict[str, Any]]:
+    """The anchors one document declares, in declaration order."""
+    return [
+        {"form": form, "file": file, "symbol": symbol, "pattern": pattern, "text": text}
+        for form, file, symbol, pattern, text in ix.conn.execute(
+            "SELECT form, file, symbol, pattern, text FROM anchors WHERE slug = ? "
+            "ORDER BY rowid",
+            (slug,),
+        )
+    ]
+
+
+def alias_matches(ix: Index, text: str, limit: int = 10) -> list[dict[str, Any]]:
+    """Live documents whose alias appears in ``text`` as whole words.
+
+    Longer phrases come first, then the slug, so the same text always answers
+    in the same order.
+    """
+    from context_rail.model.anchors import normalize_phrase, phrases_in
+
+    limit = _bounded(limit, LIMIT_BOUNDS, "limit")
+    firsts = sorted(set(normalize_phrase(text).split()))
+    found: list[tuple[str, str, str, str, str | None, str]] = []
+    for start in range(0, len(firsts), _ATTACH_CHUNK):
+        chunk = firsts[start : start + _ATTACH_CHUNK]
+        marks = ",".join("?" for _ in chunk)
+        found.extend(
+            ix.conn.execute(
+                "SELECT a.slug, a.phrase, d.path, d.primitive, d.preset, d.title "
+                "FROM aliases a JOIN docs d ON d.path = a.path "
+                f"WHERE d.broken = 0 AND a.first_word IN ({marks})",
+                chunk,
+            )
+        )
+    hits = set(phrases_in(text, {row[1] for row in found}))
+    rows = [row for row in found if row[1] in hits]
+    live = live_rule_slugs(ix, {row[0] for row in rows})
+    ranked = sorted(
+        {row for row in rows if row[0] in live},
+        key=lambda row: (-len(row[1].split()), row[0], row[1]),
+    )
+    return [
+        {
+            "slug": slug,
+            "phrase": phrase,
+            "path": path,
+            "primitive": primitive,
+            "preset": preset,
+            "title": title,
+        }
+        for slug, phrase, path, primitive, preset, title in ranked[:limit]
+    ]
+
+
+ALIAS_PROPOSED = "alias.proposed"
+ALIAS_ACCEPTED = "alias.accepted"
+ALIAS_REJECTED = "alias.rejected"
+
+
+def _alias_records(ix: Index, kinds: Sequence[str]) -> list[dict[str, Any]]:
+    """Alias records of ``kinds``, newest first, with their data decoded."""
+    marks = ",".join("?" for _ in kinds)
+    select = (
+        "SELECT d.slug, k.value_json, "
+        "(SELECT f.value_json FROM fields f WHERE f.path = d.path AND f.key = 'data'), "
+        "(SELECT f.value_json FROM fields f WHERE f.path = d.path AND f.key = 'at'), "
+        "(SELECT f.value_json FROM fields f WHERE f.path = d.path AND f.key = 'actor') "
+        "FROM fields k JOIN docs d ON d.path = k.path "
+        f"WHERE k.key = 'kind' AND k.value_json IN ({marks}) "
+        "AND d.primitive = 'record' AND d.broken = 0 "
+        "ORDER BY d.record_at DESC, d.slug DESC"
+    )
+    found: list[dict[str, Any]] = []
+    for slug, kind, data, at, actor in ix.conn.execute(
+        select, [json.dumps(kind) for kind in kinds]
+    ):
+        try:
+            payload = json.loads(data) if data is not None else {}
+        except ValueError:
+            payload = {}
+        found.append(
+            {
+                "record": slug,
+                "kind": _string_field(kind),
+                "data": payload if isinstance(payload, dict) else {},
+                "at": _string_field(at),
+                "actor": _string_field(actor),
+            }
+        )
+    return found
+
+
+def _decided_proposals(ix: Index) -> dict[str, str]:
+    """The proposal ids an accept or reject resolved, each with the record that did."""
+    decided: dict[str, str] = {}
+    for row in _alias_records(ix, (ALIAS_ACCEPTED, ALIAS_REJECTED)):
+        resolves = row["data"].get("resolves")
+        for proposal in resolves if isinstance(resolves, list) else ():
+            if isinstance(proposal, str):
+                decided.setdefault(proposal, row["record"])
+    return decided
+
+
+def alias_proposals(
+    ix: Index, limit: int = 20, *, target: str | None = None, phrase: str | None = None
+) -> tuple[list[dict[str, Any]], int]:
+    """Open alias proposals, newest first, and how many exist in total.
+
+    A proposal is open until an ``alias.accepted`` or ``alias.rejected`` record
+    resolves it. ``target`` and ``phrase`` narrow the list before it is counted.
+    """
+    limit = _bounded(limit, FEED_LIMIT_BOUNDS, "limit")
+    decided = _decided_proposals(ix)
+    open_rows = [
+        {
+            "record": row["record"],
+            "phrase": row["data"].get("phrase"),
+            "target": row["data"].get("target"),
+            "at": row["at"],
+            "actor": row["actor"],
+        }
+        for row in _alias_records(ix, (ALIAS_PROPOSED,))
+        if row["record"] not in decided
+        and (target is None or row["data"].get("target") == target)
+        and (phrase is None or row["data"].get("phrase") == phrase)
+    ]
+    return open_rows[:limit], len(open_rows)
+
+
+def alias_proposal(ix: Index, record_id: str) -> dict[str, Any] | None:
+    """One alias proposal by record id, with the record that decided it, or None."""
+    for row in _alias_records(ix, (ALIAS_PROPOSED,)):
+        if row["record"] == record_id:
+            return {
+                "record": record_id,
+                "phrase": row["data"].get("phrase"),
+                "target": row["data"].get("target"),
+                "at": row["at"],
+                "actor": row["actor"],
+                "decided_by": _decided_proposals(ix).get(record_id),
+            }
+    return None
+
+
+def live_rule_slugs(ix: Index, slugs: Iterable[str]) -> set[str]:
+    """The ``slugs`` that are live rules: documents that are not broken and that
+    no other document ``supersedes``."""
+    wanted = list(dict.fromkeys(slugs))
+    live: set[str] = set()
+    for start in range(0, len(wanted), _ATTACH_CHUNK):
+        chunk = wanted[start : start + _ATTACH_CHUNK]
+        marks = ",".join("?" for _ in chunk)
+        live.update(
+            slug
+            for (slug,) in ix.conn.execute(
+                f"SELECT DISTINCT d.slug FROM docs d WHERE d.slug IN ({marks}) "
+                "AND d.broken = 0 AND NOT EXISTS ("
+                "SELECT 1 FROM relations r WHERE r.rel = 'supersedes' AND r.dst = d.slug)",
+                chunk,
+            )
+        )
+    return live
+
+
+def anchored(
+    ix: Index,
+    *,
+    files: Iterable[str],
+    symbols: Iterable[str] = (),
+    primitives: Iterable[str],
+    limit: int,
+) -> list[dict[str, Any]]:
+    """Live documents of ``primitives`` whose anchors cover ``files``, newest first.
+
+    A path anchor covers its file; a symbol anchor covers its file when
+    ``symbols`` is empty or names it; a glob covers any file it matches. Each row
+    names the anchor that matched and the file it matched.
+    """
+    from context_rail.model.fields import glob_regex
+
+    wanted = list(dict.fromkeys(files))
+    names = list(dict.fromkeys(symbols))
+    kinds = list(dict.fromkeys(primitives))
+    if not wanted or not kinds:
+        return []
+    kind_marks = ",".join("?" for _ in kinds)
+    found: dict[str, dict[str, Any]] = {}
+
+    def keep(row: Sequence[Any], anchor: str, file: str) -> None:
+        slug, title, primitive, preset, path, at, kind = row
+        found.setdefault(
+            slug,
+            {
+                "slug": slug,
+                "title": title or slug,
+                "primitive": primitive,
+                "preset": preset,
+                "path": path,
+                "kind": _string_field(kind),
+                "anchor": anchor,
+                "file": file,
+                "at": str(at or ""),
+            },
+        )
+
+    select = (
+        "SELECT d.slug, d.title, d.primitive, d.preset, d.path, "
+        "COALESCE(d.record_at, d.updated, d.created, ''), "
+        "(SELECT value_json FROM fields f WHERE f.path = d.path AND f.key = 'kind'), "
+        "a.text, a.file, a.symbol "
+        "FROM anchors a JOIN docs d ON d.path = a.path "
+        f"WHERE d.broken = 0 AND a.primitive IN ({kind_marks}) AND NOT EXISTS ("
+        "SELECT 1 FROM relations r WHERE r.rel = 'supersedes' AND r.dst = d.slug) "
+    )
+    for start in range(0, len(wanted), _ATTACH_CHUNK):
+        chunk = wanted[start : start + _ATTACH_CHUNK]
+        marks = ",".join("?" for _ in chunk)
+        for *row, text, file, symbol in ix.conn.execute(
+            select + f"AND a.form IN ('path', 'symbol') AND a.file IN ({marks})",
+            [*kinds, *chunk],
+        ):
+            if symbol is not None and names and symbol not in names and not any(
+                name.endswith("." + symbol) or symbol.endswith("." + name) for name in names
+            ):
+                continue
+            keep(row, text, file)
+    patterns = [
+        (text, glob_regex(pattern))
+        for text, pattern in ix.conn.execute(
+            "SELECT DISTINCT a.text, a.pattern FROM anchors a "
+            f"WHERE a.form = 'glob' AND a.primitive IN ({kind_marks})",
+            kinds,
+        )
+    ]
+    for text, regex in patterns:
+        matched = next((file for file in wanted if regex.match(file)), None)
+        if matched is None:
+            continue
+        for row in ix.conn.execute(
+            select + "AND a.form = 'glob' AND a.text = ?", [*kinds, text]
+        ):
+            keep(row[:7], text, matched)
+    rows = sorted(found.values(), key=lambda row: (row["at"], row["slug"]), reverse=True)
+    return rows[: max(limit, 0)]
+
+
+def touched_files(ix: Index, items: Iterable[str], *, limit: int = 5000) -> list[str]:
+    """Distinct files the candidates of ``items`` changed, sorted, at most ``limit``."""
+    wanted = list(dict.fromkeys(items))
+    found: set[str] = set()
+    for start in range(0, len(wanted), _ATTACH_CHUNK):
+        chunk = wanted[start : start + _ATTACH_CHUNK]
+        marks = ",".join("?" for _ in chunk)
+        found.update(
+            path
+            for (path,) in ix.conn.execute(
+                f"SELECT DISTINCT path FROM code_touch WHERE item IN ({marks})", chunk
+            )
+        )
+    return sorted(found)[: max(limit, 0)]
+
+
+def items_touching(
+    ix: Index,
+    files: Iterable[str],
+    *,
+    globs: Iterable[str] = (),
+    exclude_items: Iterable[str] = (),
+    limit: int,
+) -> list[tuple[str, str]]:
+    """``(item, file)`` for items whose candidates changed ``files`` or any path
+    matching ``globs``, newest touch first, one row per item.
+
+    ``limit`` bounds both the paths a glob can match and the rows returned.
+    """
+    from context_rail.model.fields import glob_regex
+
+    bound = max(limit, 0)
+    skipped = set(exclude_items)
+    paths = list(dict.fromkeys(files))
+    patterns = [glob_regex(glob) for glob in dict.fromkeys(globs)]
+    if patterns:
+        matched = 0
+        for (path,) in ix.conn.execute(
+            "SELECT path FROM code_touch GROUP BY path ORDER BY MAX(at) DESC, path"
+        ):
+            if matched >= bound:
+                break
+            if path not in paths and any(pattern.match(path) for pattern in patterns):
+                paths.append(path)
+                matched += 1
+    touched: list[tuple[str, str, str]] = []
+    for start in range(0, len(paths), _ATTACH_CHUNK):
+        chunk = paths[start : start + _ATTACH_CHUNK]
+        marks = ",".join("?" for _ in chunk)
+        touched += ix.conn.execute(
+            f"SELECT item, path, MAX(at) FROM code_touch WHERE path IN ({marks}) "
+            "GROUP BY item, path",
+            chunk,
+        ).fetchall()
+    touched.sort(key=lambda row: (row[2], row[0], row[1]), reverse=True)
+    found: dict[str, str] = {}
+    for item, path, _at in touched:
+        if item not in skipped and item not in found:
+            found[item] = path
+    return list(found.items())[:bound]
+
+
+def attachments_of(
+    ix: Index,
+    slugs: Iterable[str],
+    *,
+    exclude: Iterable[str] = (),
+    limit: int,
+    visible: Callable[[str, str, str | None], bool] | None = None,
+) -> list[dict[str, Any]]:
+    """Notes, checks and titled records that point at any of ``slugs``.
+
+    One row per document, newest first (``via`` is the slug it points at). Items
+    and untitled system event records never attach. ``exclude`` names documents to
+    leave out; ``visible(slug, path, preset)`` is the caller's reach filter,
+    applied before ``limit`` so a cut never hides a readable row.
+    """
+    wanted = list(dict.fromkeys(slugs))
+    skipped = set(exclude)
+    found: dict[str, dict[str, Any]] = {}
+    for start in range(0, len(wanted), _ATTACH_CHUNK):
+        chunk = wanted[start : start + _ATTACH_CHUNK]
+        marks = ",".join("?" for _ in chunk)
+        for doc, title, primitive, preset, path, at, rel, via, kind in ix.conn.execute(
+            "SELECT d.slug, d.title, d.primitive, d.preset, d.path, "
+            "COALESCE(d.record_at, d.updated, d.created, ''), r.rel, r.dst, "
+            "(SELECT value_json FROM fields f WHERE f.path = d.path AND f.key = 'kind') "
+            "FROM relations r JOIN docs d ON d.path = r.src_path "
+            f"WHERE r.dst IN ({marks}) AND d.primitive != 'item' AND d.broken = 0 "
+            "AND (d.primitive != 'record' OR COALESCE(d.title, '') != '')",
+            chunk,
+        ):
+            if doc in skipped or doc in found:
+                continue
+            if visible is not None and not visible(doc, path, preset):
+                continue
+            found[doc] = {
+                "slug": doc,
+                "title": title or doc,
+                "primitive": primitive,
+                "preset": preset,
+                "kind": _string_field(kind),
+                "rel": rel,
+                "via": via,
+                "at": str(at or ""),
+            }
+    rows = sorted(found.values(), key=lambda row: (row["at"], row["slug"]), reverse=True)
+    return rows[: max(limit, 0)]
+
+
+def _string_field(raw: Any) -> str | None:
+    if raw is None:
+        return None
+    try:
+        value = json.loads(raw)
+    except ValueError:
+        return None
+    return value if isinstance(value, str) else None
 
 
 _CANDIDATE_SELECT = (

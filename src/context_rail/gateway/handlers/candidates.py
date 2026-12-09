@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 from context_rail.context import loops as loop_context
 from context_rail.context.budget import item_budget
+from context_rail.context.scope import scope_view
 from context_rail.core.util import now_iso
 from context_rail.gateway.handlers.common import checkout, profile_document, skill_pins
 from context_rail.gateway.handlers.independence import (
@@ -200,6 +201,10 @@ def _value(
         "attempt": row["attempt"],
         "files_changed": list(data.get("files_changed", [])),
         "files_truncated": bool(data.get("files_truncated", False)),
+        "overlaps": loop_context.overlaps_for(
+            ctx, row["item"], list(data.get("files_changed", []))
+        ),
+        "outside_area": scope_view(ctx, row["item"], row),
         "replayed": replayed,
         "budget": {
             "state": state.state,

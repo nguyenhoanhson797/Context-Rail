@@ -1,6 +1,6 @@
 ---
 schema: 1
-version: 7
+version: 8
 name: rail-coordinate
 description: Run the CTO loop on the rail - read the queue, plan Items, hand off work, read Markdown result records, judge candidates, run a modeled loop's lifecycle, and leave human-only decisions to people.
 primitive: note
@@ -12,13 +12,13 @@ tags: []
 
 Read the state before you act. Each step below uses a rail command, not a launcher. Run them directly: a role-mode store with a local bot credential uses it automatically for non-terminal callers, so no `RAIL_SESSION` or bot-open step is needed; check it with `rail bot show`. If there is none, ask the owner once to run `rail bot enable <bot> --role <role> --anchor <anchor>`.
 
-1. Read the project with `rail overview`, the whole picture with `rail read map`, then the executable queue with `rail next`. Read a branch with `rail read map <slug>` before you change it; to restructure, move a whole branch with `rail change link <slug> part_of <new-parent> --replace --expect <etag>`.
+1. Begin with `rail start`: it names the next command, and every response about an item carries a `next_step`. Read the project with `rail overview`, the whole picture with `rail read map`, then the executable queue with `rail next`. Read a branch with `rail read map <slug>` before you change it; to restructure, move a whole branch with `rail change link <slug> part_of <new-parent> --replace --expect <etag>`.
 2. If the focus is ambiguous, choose a container on purpose: `rail next --into <container>`, or `rail next --all` for every one. Neither escape skips a gate or a claim.
 3. Plan one registered Item per assignment (individual shell reads are not separate assignments; the rail never claims to detect unregistered agent work). State each Item's acceptance and declared Checks. Use the `task` preset for research, and record a conclusion only when it will be reused or changes a decision; navigation is not recorded.
-4. Hand an Item to a worker with `rail work brief <item> --role implementer`. The rail does not run agents. For research, discovery, design or other commitless work, the worker records `rail work result <item> --body-file <md>` in the compiled shape without fabricating a commit. For code work, the worker commits, records `rail work candidate <item> --commit <sha>`, and then records `rail work result <item> --body-file <md> --commit <sha>`. The result body may open with a `---` effort block (`duration_s`, `usage: {tokens: ..., requests: ...}`, `model`, `harness`); state `unknown` for a counter the harness does not report, never guess, and never report money.
+4. Hand an Item to a worker with `rail work brief <item> --role implementer`. The rail does not run agents. For research, discovery, design or other commitless work, the worker records `rail work result <item> --body-file <md>` in the compiled shape without fabricating a commit. For code work, the worker commits and records `rail task submit <item> --commit <sha> --body-file <md>`, which writes the candidate and the result together (`--body-file -` reads stdin); `rail work candidate` then `rail work result` remains the explicit two-step form. The result body may open with a `---` effort block (`duration_s`, `usage: {tokens: ..., requests: ...}`, `model`, `harness`); state `unknown` for a counter the harness does not report, never guess, and never report money.
 5. Read the exact producer Markdown result record (not a chat-only summary), run declared Checks with `rail check run <item>`, then hand off to a separate reviewer: `rail work brief <item> --role reviewer` and `rail work review <item> --verdict approve|reject --notes-file <md>`. The reviewer is never the implementer. Effort joins candidate and result once per attempt; `rail ops measure usage --group-by item` shows it per task.
 6. Move the Item with `rail change move <slug> <status> --expect <etag>`, or run a declared pack action with `rail do <action>`.
-7. File `rail work report <item> --report-file <json>` only as the diagnostic channel for rail or environment issues, and read `rail read digest` for waits, stuck Items and reversible decisions.
+7. Before a worker stops, `rail pending` lists unrecorded work with the command for each. File `rail work report <item> --report-file <json>` only as the diagnostic channel for rail or environment issues, and read `rail read digest` for waits, stuck Items and reversible decisions.
 
 ### Loops in a pack v3
 

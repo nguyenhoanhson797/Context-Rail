@@ -55,7 +55,7 @@ def test_cli_help_and_mcp_schemas_expose_result_and_review_contract_flags(
         "key",
     }
     assert result_schema["additionalProperties"] is False
-    assert set(result_schema["required"]) == {"item", "body_file"}
+    assert set(result_schema["required"]) == {"body_file"}
 
     review_schema = tools["review"]["inputSchema"]
     assert {"commit", "result", "notes_file", "set"} <= set(review_schema["properties"])
@@ -99,10 +99,10 @@ def test_every_adapter_for_every_shipped_pack_teaches_result_protocol_under_50_l
     for rel in ("AGENTS.md", "CLAUDE.md", "GEMINI.md", ".cursor/rules/context-rail.mdc"):
         body = (root / rel).read_text(encoding="utf-8")
         low = body.lower()
-        assert "rail work result" in low, (pack, rel)
-        assert "discovery" in low or "commitless" in low, (pack, rel)
-        assert "rail work candidate" in low, (pack, rel)
-        assert "cto" in low and ("markdown result" in low or "result record" in low), (pack, rel)
+        assert "rail task submit" in low, (pack, rel)
+        assert "research" in low and "never fabricate" in low, (pack, rel)
+        assert "--commit" in low, (pack, rel)
+        assert "rail start" in low and "rail pending" in low, (pack, rel)
 
 
 def test_customized_guidance_and_profiles_remain_protected_during_adoption(
@@ -114,7 +114,7 @@ def test_customized_guidance_and_profiles_remain_protected_during_adoption(
     agents_path = root / "AGENTS.md"
     agents_text = agents_path.read_text(encoding="utf-8")
     # Hand edit inside the managed block must refuse adapters sync without --force.
-    edited_agents = agents_text.replace("## Start here", "## Custom Start", 1)
+    edited_agents = agents_text.replace("## Every session", "## Custom Start", 1)
     agents_path.write_text(edited_agents, encoding="utf-8", newline="\n")
     refused = invoke("adapters sync", {}, store=approved_store, actor="cto")
     assert not is_ok(refused), refused

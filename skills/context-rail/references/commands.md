@@ -18,6 +18,9 @@ store refuses `--actor`: open a bot session instead.
 is unset or empty (`session_env_unset`), the call refuses with `VALIDATION_FAILED`
 rather than falling back to `RAIL_SESSION`.
 Every command accepts `--key` for idempotency where it writes.
+A `--body-file`, `--notes-file` or `--report-file` of `-` reads piped standard
+input (at most 256 KiB; never over MCP). A bound bot session may leave out the
+item on `brief`, `candidate`, `result` and `review`: it defaults to the task.
 Exit codes: `0` success, `1` refusal, `2` infrastructure failure.
 
 ## Daily
@@ -93,6 +96,8 @@ rail bot journal show [<slug>] [--body-chars N] [--limit N]
 rail bot handoff <bot> --text TEXT [--reply SLUG] [--key KEY]
 rail <bot> [command ...]
 
+rail start [--max-chars N] [--format json|hook]
+rail pending [--format json|hook]
 rail today [--limit N]
 rail task [<item>] [--limit N]
 rail task start [<item>] [--key KEY]
@@ -318,10 +323,12 @@ rail ops measure versions --target-class skill|profile --target NAME
 rail ops measure fix --item SLUG [--until ISO]
 rail ops measure usage --group-by item|model|harness|role|profile|skill
                        [--item SLUG] [--since ISO] [--until ISO] [--limit N]
+rail ops measure calls [--since ISO] [--until ISO] [--limit N]
 rail ops sync [--remote NAME] [--branch NAME]
 rail ops sync install
 rail ops adapters render [--harness agents|claude|cursor|gemini]... [--dry-run]
-                         [--force --confirm "FORCE ADAPTERS adapters"]
+                          [--hooks --confirm "FORCE ADAPTERS adapters"]   # human, first time
+                          [--force --confirm "FORCE ADAPTERS adapters"]
 rail ops pack list
 rail ops pack show --name NAME
 rail ops pack validate --name NAME
@@ -333,7 +340,7 @@ rail --actor human ops pack use --name NAME --expect RAIL_YAML_ETAG
 ## Transports
 
 ```text
-rail serve mcp
+rail serve mcp [--audience agent|lead|full]
 rail serve ui [--port N]
 ```
 

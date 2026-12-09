@@ -41,9 +41,11 @@ team sees. Every built-in pack also declares the shared base presets: `goal`, `s
 - All code packs keep a `code` note preset for hand-written intent that the code graph cannot
   see (runtime coupling, configuration, why a module exists). Nobody has to write
   one: the code graph derives files, symbols and callers from git, and the
-  implementer never writes the store. The source path lives in `source_path`
-  because the engine reserves `path`. A store from before the graph moves over with
-  `rail --actor human ops codegraph adopt`.
+  implementer never writes the store. Anchor the note to its code with
+  `--anchor <path>` or `--anchor <path>:<Symbol>`; `why <path>` and every brief
+  that touches that code then show it. A store from before the graph moves over with
+  `rail --actor human ops codegraph adopt`, and `rail --actor human ops upgrade`
+  turns an old `source_path` field into an anchor.
 
 ## The operating model sits beside the workflow
 

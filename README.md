@@ -166,6 +166,23 @@ rail serve ui      # token-protected local dashboard
 
 The rail never launches an agent. It hands out the brief and records the result.
 
+An agent's day on the rail is four steps:
+
+1. `rail start`: who you are, your task and its brief, anything left
+   unrecorded, and the next command. Every response about an item carries a
+   `next_step` that names the one after it.
+2. Work in your own tool.
+3. `rail task submit --commit <sha> --body-file <md>`: records the candidate and
+   the result in one call (`-` reads the body from stdin).
+4. `rail pending` before you stop: it lists unrecorded work with the command
+   that records each piece.
+
+`rail serve mcp` lists about 16 tools to a bot and the lead tools to everyone
+else, so a session does not load the whole table; `--audience full` lists every
+tool, and an unlisted tool stays callable. A human can run
+`rail ops adapters render --hooks` once to write Claude Code session hooks that
+run `rail start` and `rail pending` for the agent.
+
 ## Built-in packs
 
 Start with a built-in pack, or copy one into your store and make it yours:

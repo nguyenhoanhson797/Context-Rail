@@ -111,6 +111,12 @@ rolls each loop up, and a `canvas` screen in `surface.yaml` draws the same tree
 with step chips and assignees. `rail today` adds the assigned task's loop, step
 and state; `rail task` returns the current step and the evidence it still needs.
 
+When two live loops change the same file, the candidate's response lists the
+other loop under `overlaps` (the loop, its items and the shared files), and
+`rail overview` names each overlapping pair once under quality. Split the
+work, sequence the loops, or accept the overlap in the review. A loop that is
+done or dropped, and a task's own loop, never count.
+
 `rail gate` is a read-only governance check. Nothing executes until the charter
 is approved, or the charter binds `mode: solo` (one human owns the project;
 approval ceremony is skipped, the quality gates still apply). The approval
@@ -248,6 +254,7 @@ and exits `0` / `1` / `2`. Global flags: `rail --store <path> --actor <who> --se
 
 | I want to… | Command |
 |---|---|
+| Begin a session | `rail start` (who you are, your task, what is unrecorded, the next command) |
 | See where things stand | `rail overview` |
 | See the whole picture | `rail read map` (one branch: `rail read map <slug>`) |
 | Get my next card | `rail next` |
@@ -258,6 +265,8 @@ and exits `0` / `1` / `2`. Global flags: `rail --store <path> --actor <who> --se
 | Find broken references | `rail ops doctor` |
 | Check gates | `rail gate` |
 | Hand out work | `rail work brief <item> --role implementer` (old `rail loop brief`) |
+| Record code work | `rail task submit <item> --commit <sha> --body-file <md>` (candidate and result in one call) |
+| Before I stop | `rail pending` (unrecorded work, with the command for each) |
 | See what work cost | `rail ops measure usage --group-by model` |
 | Approve a pack | `rail --actor human approve pack:<name> ...` |
 
@@ -335,9 +344,15 @@ human's typed phrase. Nothing measures, applies or rolls back automatically.
 | Surface | Command | For |
 |---|---|---|
 | CLI | `rail` / `ctx-rail` | agents + humans |
-| MCP | `rail serve mcp` | any MCP client (one stdio tool table) |
+| MCP | `rail serve mcp [--audience agent|lead|full]` | any MCP client; a bot lists about 16 agent tools, anyone else the lead tools, and unlisted tools stay callable |
 | Loopback UI | `rail serve ui` | humans: Flow/Plan/Records, token-gated, loopback-only |
 | Daemon | `rail serve daemon` | one warm process per store; the CLI starts it, uses it and stops it after 10 idle minutes |
+
+Every tool declares who it is for (`agent`, `lead` or `operator`), and `rail --help`
+groups the commands that way. `rail ops adapters render --hooks` (human-only, the
+first time) writes Claude Code session hooks: `rail start --format hook` at the
+start and `rail pending --format hook` at the end. A settings file rail did not
+write is never overwritten.
 
 The daemon serves the everyday reads (`overview`, `read`, `next`, `types`,
 `model`, `explain`, `why`, `gate`) and `change add|update|move|link`. A served
@@ -404,7 +419,48 @@ never blocks a brief, a candidate or a review. Override a binary with
   candidate records `symbols_changed` with the files it changed.
 - **Review** gets the changed symbols, their impact, anything outside the
   predicted area and tests that reach the change without being declared checks.
-- **`rail why` / `rail read show`** accept `path` and `path:Symbol`.
+- **`rail why` / `rail read show`** accept `path` and `path:Symbol`. The answer's
+  `context` lists what is attached (notes, checks, titled records, so decisions
+  too) to the items that touched the file.
+- **Context follows the code.** A brief's `conventions` section adds
+  *Context on this code* for an implementer, and *Context this change crosses*
+  for a reviewer: what is attached to earlier items that touched the same files, at
+  most eight lines, newest first, then `+N more: rail why <path>`. It shows only
+  what the caller may read. The `constraints` section names the expected code
+  area; if you change files outside it, say why in your result.
+- **Anchor a rule to its code.** When a rule must hold before anyone touches
+  some code (an invariant, a "never do this here"), add the note with an anchor:
+  `rail change add note "<title>" --anchor src/billing/charge.py`, or
+  `--anchor src/billing/charge.py:Charger.round` for a symbol, or
+  `--anchor 'src/billing/**'` for a glob (up to 20 per document;
+  `rail change update <slug> --anchor ...` replaces them, `--no-anchors`
+  clears them). A live anchored rule (not superseded) comes first in every brief
+  and in `rail why` for that code, marked `[anchored <anchor>]`, even before
+  anyone has changed the file. An item's own anchors name the code it is about
+  and seed its predicted code area. `rail ops doctor` reports
+  `anchor_unresolved` when the code an anchor names is gone and, once,
+  `anchor_unchecked` when it cannot tell; read its warnings in CI after the code
+  graph refresh so a rename cannot silently drop a rule.
+- **Scope drift is reported, never enforced.** A candidate's response carries
+  `outside_area`: `inside`, `outside` with the changed files that are neither
+  anchored, predicted, callers, tests reaching them nor in a Check's input globs
+  (at most 20 and a count), or `not assessed` when nothing was predicted. The
+  review brief's `evidence` section repeats it as one `scope:` line next to the
+  result text. It is computed when read and stored nowhere.
+- **The project's words.** `--alias "<phrase>"` on an item or a note (1 to 12
+  phrases, 1 to 6 words each, whole-word matching, no stemming) lets `rail show`,
+  `rail why` and `rail read map --find` take a phrase, and lets a brief seed its
+  predicted area from the anchors of the documents whose alias its text holds.
+  `--alias` replaces the list and `--no-aliases` clears it. Aliases grow from
+  misses: a phrase that finds nothing is `NOT_FOUND` with
+  `once you find it: rail alias propose "<phrase>" <slug>`. A proposal is a
+  record that never edits its target; `rail overview` lists it until someone
+  with write reach on the target runs `rail alias accept <record>` or
+  `rail alias reject <record>`. Accepting adds the phrase and resolves the
+  proposal in one commit. `rail ops doctor` warns with `alias_conflict` when two
+  live documents claim one phrase.
+- **`rail read map <item>`** adds *Code touched*: the folders its branch's
+  candidates changed files in, with file counts.
 - **Implementers never write the store.** They state decisions in
   `what_happened` and the CTO records them.
 
@@ -417,7 +473,9 @@ candidate. `rail ops doctor` reports `code_map_not_adopted` (info). Run
 rewrite the cto, implementer and reviewer profiles and the `review-checklist`
 skill and to delete the `code-map` skill copies. A copy you edited is left
 alone and listed under `customized` with its difference from the pack. Existing
-`code` notes stay as hand-written intent notes.
+`code` notes stay as hand-written intent notes, found by their anchors: a note
+that still has a `source_path` field is moved into `anchors` by
+`rail --actor human ops upgrade`.
 
 ## Upgrading an existing video store
 

@@ -25,20 +25,28 @@ from context_rail.gateway.gateway import _open_context, invoke
 from context_rail.gateway.identity import resolve_identity, roles_declared
 from context_rail.gateway.mcp_schema import input_schema, read_only_hint, tool_meta
 from context_rail.gateway.role_guard import tools_for
-from context_rail.gateway.tools import TOOLS
+from context_rail.gateway.tools import TOOLS, listed_names
 
 _SESSION_COMMAND = "rail bot open <bot> --print-env"
 
 
 def build_server(
-    *, store: Path | None, actor: str | None, session: str | None = None
+    *,
+    store: Path | None,
+    actor: str | None,
+    session: str | None = None,
+    audience: str | None = None,
 ) -> Server:
     """One low-level server whose tools and envelopes come from ``invoke``.
 
     The server is pinned to a session (``RAIL_SESSION`` unless given) and sends
     it with every call. A store that declares roles and has no session is read
-    only, and the actor name is never sent: role mode refuses one.
+    only, and the actor name is never sent: role mode refuses one. ``audience``
+    narrows only the listing: a call to an unlisted tool still goes through
+    ``invoke`` and its permission checks. Left out, a bot session lists the
+    ``agent`` tools and anyone else the ``lead`` tools; ``full`` lists them all.
     """
+    chosen = None if audience is None else listed_names(audience)
     pinned_session = session if session is not None else _environment_session(store)
     scoped = roles_declared(store)
     pinned_actor = (
@@ -50,7 +58,7 @@ def build_server(
     def listed() -> frozenset[str]:
         """The tool names this pinned caller may see, or none when it cannot be placed."""
         if not scoped:
-            return frozenset(tool.name for tool in TOOLS)
+            return chosen if chosen is not None else listed_names("lead")
         try:
             context = _open_context(
                 store, pinned_actor or "human", pinned_actor is not None
@@ -61,7 +69,8 @@ def build_server(
             context.identity = resolve_identity(
                 context, actor=None, session=pinned_session, tty=False
             )
-            return tools_for(context)
+            default = "agent" if context.identity.kind == "seat" else "lead"
+            return tools_for(context) & (chosen or listed_names(default))
         except Exception:
             return frozenset()
         finally:
@@ -168,11 +177,16 @@ def _environment_session(store: Path | None = None) -> str | None:
 
 
 def run_stdio(
-    store: Path | None, actor: str | None, session: str | None = None
+    store: Path | None,
+    actor: str | None,
+    session: str | None = None,
+    audience: str | None = None,
 ) -> None:
     """Serve one stdio connection until its input closes."""
     explicit = actor if actor is not None else EXPLICIT_ACTOR.get()
-    server = build_server(store=store, actor=explicit, session=session)
+    server = build_server(
+        store=store, actor=explicit, session=session, audience=audience
+    )
 
     async def serve() -> None:
         async with stdio_server() as (read_stream, write_stream):

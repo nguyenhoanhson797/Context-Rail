@@ -49,6 +49,7 @@ from context_rail.gateway.execution import (
     HAS_TTY,
     HUMAN_CHANNEL,
     LENS_SEAT,
+    SERVING,
     caller_actor_env,
     caller_session,
     resolve_actor_name,
@@ -156,6 +157,10 @@ _CONFIRM_SLUG = {
 _COMPILED_SURFACE = frozenset(
     {"types", "next", "model", "explain", "why", "map", "bot list", "brief"}
 )
+#: A proposal is a record about a document the caller can read, so no profile
+#: list narrows it; a decision edits the target, so it needs what ``update`` needs.
+_OPEN_TO_PROFILES = frozenset({"alias propose"})
+_DECIDES_AS_UPDATE = frozenset({"alias accept", "alias reject"})
 #: Tools whose dry_run is a read-only preview, so it needs no actor.
 _PREVIEW_TOOLS = frozenset({"upgrade"})
 
@@ -355,6 +360,21 @@ def invoke(
     and the caller owns closing it. A mismatch is ignored and a store-bound
     one is built in its place.
     """
+    facts: dict[str, Any] = {}
+    result = _invoke(name, args, store=store, actor=actor, context=context, facts=facts)
+    _log_call(facts, result)
+    return result
+
+
+def _invoke(
+    name: str,
+    args: dict[str, Any] | None,
+    *,
+    store: Path | str | None,
+    actor: str | None,
+    context: Context | None,
+    facts: dict[str, Any],
+) -> dict[str, Any]:
     _started = time.perf_counter()
     resolved_actor, actor_named = _resolve_actor(actor)
     named_token = ACTOR_NAMED.set(actor_named)
@@ -461,6 +481,7 @@ def invoke(
             # A reused context must not inherit a previous call's delegation.
             context.delegated_action = None
             context.delegated_by = None
+        _default_to_bound_task(tool, params, context)
         _auth_start = time.perf_counter()
         refusal = _authorize(tool, params, context, resolved_actor, actor_named)
         _auth_ms = (time.perf_counter() - _auth_start) * 1000.0
@@ -468,23 +489,115 @@ def invoke(
             return _with_command(refusal, tool.name, params)
         handler = _handler(tool.handler)
         _handler_start = time.perf_counter()
-        result = ok(handler(context, params, resolved_actor))
+        value = handler(context, params, resolved_actor)
         _handler_ms = (time.perf_counter() - _handler_start) * 1000.0
-        return result
+        if tool.step_item is not None and isinstance(value, dict) and "next_step" not in value:
+            value = {**value, "next_step": _next_step(context, tool, params)}
+        return ok(value)
     except Exception as exc:  # the boundary converts every fault into a Result
         return _with_command(_failure(exc), requested, params)
     finally:
+        if context is not None:
+            _note_call(facts, context, requested)
         if context is not None and injected is None:
             context.close()
         ACTOR_NAMED.reset(named_token)
+        total_ms = (time.perf_counter() - _started) * 1000.0
+        facts["ms"] = total_ms
         _LAST_TIMING.update(
             {
                 "tool": requested,
                 "authorize_ms": _auth_ms,
                 "handler_ms": _handler_ms,
-                "total_ms": (time.perf_counter() - _started) * 1000.0,
+                "total_ms": total_ms,
             }
         )
+
+
+def _default_to_bound_task(
+    tool: Tool, params: dict[str, Any], context: Context | None
+) -> None:
+    """Name the session's task for a tool whose item the caller left out."""
+    if tool.step_item is None or context is None:
+        return
+    declared = next((p for p in tool.params if p.name == tool.step_item), None)
+    if declared is None or declared.required or params.get(tool.step_item) is not None:
+        return
+    task = context.identity.task
+    if isinstance(task, str) and task.strip():
+        params[tool.step_item] = task.strip()
+
+
+def _next_step(context: Context, tool: Tool, params: dict[str, Any]) -> dict[str, str] | None:
+    """The item's next command after a successful call; advisory, so a refusal
+    reading it leaves the call's own result standing."""
+    from context_rail.context.next_step import next_step
+    from context_rail.context.surface import SurfaceError
+
+    item = params.get(tool.step_item or "")
+    if not isinstance(item, str) or not item.strip():
+        item = context.identity.task
+    if not isinstance(item, str) or not item.strip():
+        return None
+    try:
+        if tool.permission != "read":
+            context.index.sync()
+        return next_step(context, item.strip(), tool.name)
+    except (WriteRefused, SurfaceError):
+        return None
+
+
+def _note_call(facts: dict[str, Any], context: Context, requested: Any) -> None:
+    """Keep the content-free facts the call log needs before the context closes."""
+    identity = getattr(context, "identity", None)
+    role = getattr(identity, "role", None)
+    facts["store"] = getattr(context, "store", None)
+    facts["tool"] = canonical_tool(requested) if isinstance(requested, str) else None
+    facts["identity"] = getattr(identity, "kind", None)
+    facts["role"] = getattr(role, "name", None)
+
+
+def _log_call(facts: dict[str, Any], result: dict[str, Any]) -> None:
+    store = facts.get("store")
+    if store is None:
+        return
+    import json
+
+    from context_rail.core.locate import PathEscape, local_dir
+    from context_rail.core.util import now_iso, sha256_hex
+    from context_rail.gateway import call_log
+
+    error = result.get("error") if not result.get("ok") else None
+    details = error.get("details") if isinstance(error, dict) else None
+    session = caller_session()
+    entry = {
+        "at": now_iso(),
+        "tool": facts.get("tool"),
+        "transport": _transport(),
+        "identity": facts.get("identity"),
+        "role": facts.get("role"),
+        "ok": bool(result.get("ok")),
+        "code": error.get("code") if isinstance(error, dict) else None,
+        "suggested": call_log.suggested_tool(
+            details.get("command") if isinstance(details, dict) else None
+        ),
+        "chars": len(json.dumps(result, default=str)),
+        "ms": round(float(facts.get("ms") or 0.0), 1),
+        "session": sha256_hex(str(session).encode("utf-8"))[:12] if session else None,
+    }
+    try:
+        local = local_dir(Path(store))
+    except (OSError, ValueError, PathEscape):
+        return
+    call_log.append(local, entry)
+
+
+def _transport() -> str:
+    if SERVING.get():
+        return "mcp"
+    if HUMAN_CHANNEL.get() and not HAS_TTY.get():
+        return "ui"
+    return "cli"
 
 
 def _usable_context(
@@ -520,7 +633,7 @@ def effective_decision(
         if context.identity.kind == "anonymous":
             return "human-only"
     if tool.name == "adapters sync":
-        return "human-only" if params.get("force") else "cto-alone"
+        return "human-only" if params.get("force") or params.get("hooks") else "cto-alone"
     if tool.name == "bot render" and params.get("force") is True:
         return "human-only"
     if tool.name == "add" and context is not None:
@@ -537,6 +650,10 @@ def effective_decision(
         from context_rail.gateway.handlers.checks import verify_decision
 
         return verify_decision(context, params)
+    if tool.name == "alias accept":
+        from context_rail.gateway.handlers.aliases import accept_decision
+
+        return accept_decision(context, params)
     if tool.name not in PROTECTED_METHODS:
         return tool.decision
     from context_rail.gateway.handlers.common import protected_change
@@ -643,13 +760,16 @@ def _authorize(
         return _authorize_approval(context, actor, actor_named)
     if tool.name == "consent":
         return _authorize_consent(context, actor, actor_named)
-    if tool.name == "adapters sync" and params.get("force"):
-        # Replacing a hand-edited generated file is a human action even under a
+    if tool.name == "adapters sync" and (params.get("force") or params.get("hooks")):
+        # Replacing a hand-edited generated file, or installing hooks that change
+        # how the person's tool behaves, is a human action even under a
         # delegation, so it is checked before the delegation is considered.
         if context is None or not context.identity.human:
             return fail(
                 "PERMISSION_DENIED",
-                "forcing generated adapter files is a human-only action",
+                "forcing generated adapter files is a human-only action"
+                if params.get("force")
+                else "installing session hooks is a human-only action; later renders keep them current",
                 {"tool": tool.name, "actor": actor},
             )
         reason = validate_confirmation("adapters_force", "adapters", params.get("confirm"))
@@ -744,7 +864,8 @@ def _authorize(
             profile is not None
             and tool.name not in ("mcp serve", "ui serve")
             and tool.name not in _COMPILED_SURFACE
-            and tool.name not in allowed
+            and tool.name not in _OPEN_TO_PROFILES
+            and ("update" if tool.name in _DECIDES_AS_UPDATE else tool.name) not in allowed
         ):
             return fail(
                 "PERMISSION_DENIED",
@@ -955,7 +1076,7 @@ def _confirmation(
 ) -> tuple[str, str | None]:
     """The confirmation action and target a human-only call needs."""
     if tool.name == "adapters sync":
-        return ("adapters_force", "adapters") if params.get("force") else ("approve", None)
+        return ("adapters_force", "adapters") if params.get("force") or params.get("hooks") else ("approve", None)
     if tool.name == "delegate":
         return "delegate", params.get("to")
     return "approve", _confirmation_target(tool, params, context)

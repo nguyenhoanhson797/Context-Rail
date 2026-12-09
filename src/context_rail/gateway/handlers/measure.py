@@ -45,6 +45,11 @@ USAGE_NOTE = (
     " pending attempt. Tokens, requests and every other counter are whatever the"
     " tool reported; an unknown counter is never zero."
 )
+CALLS_NOTE = (
+    "Calls come from this checkout's local log only: other machines and worktrees"
+    " keep their own, a caller may turn it off with RAIL_CALL_LOG=0, and a session"
+    " is counted only when the caller carried one."
+)
 
 
 def measure_versions(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
@@ -153,6 +158,59 @@ def measure_usage(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, A
             "omitted_count": max(0, len(evidence) - EVIDENCE_CAP),
         },
         "limitations": LIMITATIONS + USAGE_NOTE,
+    }
+
+
+def measure_calls(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
+    """Summarize how callers used the tool table, from this checkout's call log."""
+    from context_rail.core.locate import local_dir
+    from context_rail.gateway import call_log
+    from context_rail.gateway.tools import TOOLS
+    from context_rail.kernel.measurement import summarize_calls
+
+    limit = args["limit"]
+    low, high = LIMIT_BOUNDS
+    if isinstance(limit, bool) or not isinstance(limit, int) or not low <= limit <= high:
+        raise WriteRefused(
+            "VALIDATION_FAILED",
+            f"limit must be between {low} and {high}",
+            {"limit": limit},
+        )
+    window: dict[str, str | None] = {}
+    for key in ("since", "until"):
+        raw = args[key]
+        stamp = None if raw is None else canonical_iso(raw)
+        if raw is not None and stamp is None:
+            raise WriteRefused(
+                "VALIDATION_FAILED",
+                f"{key} must be an ISO 8601 UTC timestamp",
+                {key: raw},
+            )
+        window[key] = stamp
+    entries, skipped = call_log.read_entries(
+        local_dir(ctx.store), since=window["since"], until=window["until"]
+    )
+    summary = summarize_calls(entries, known=sorted(tool.name for tool in TOOLS))
+    return {
+        "since": window["since"],
+        "until": window["until"],
+        "calls": summary.calls,
+        "sessions": summary.sessions,
+        "tools": [
+            {"tool": row.tool, "calls": row.calls, "refused": row.refused}
+            for row in summary.tools[:limit]
+        ],
+        "omitted": max(0, len(summary.tools) - limit),
+        "refusals": dict(summary.refusals),
+        "transports": dict(summary.transports),
+        "recovery": f"{summary.recovery.numerator}/{summary.recovery.denominator}",
+        "starts_first": (
+            f"{summary.starts_first.numerator}/{summary.starts_first.denominator}"
+        ),
+        "unused": list(summary.unused),
+        "mean_chars": _mean(summary.mean_chars),
+        "skipped": skipped,
+        "limitations": CALLS_NOTE,
     }
 
 
