@@ -22,8 +22,6 @@ published.
 - Agent experience plan (active next move, Stage A): `docs/superpowers/plans/2026-12-08-agent-experience.md`
 - Code-anchored context design (Stage B): `docs/superpowers/specs/2026-12-08-code-anchored-context-design.md`
 - Code-anchored context plan (Stage B): `docs/superpowers/plans/2026-12-08-code-anchored-context.md`
-- RemGraph provider design (Track R): `docs/superpowers/specs/2026-12-08-remgraph-provider-design.md`
-- RemGraph provider plan (Track R): `docs/superpowers/plans/2026-12-08-remgraph-provider.md`
 - Execute loops design (complete): `docs/superpowers/specs/2026-12-02-execute-loops-design.md`
 - Execute loops plan (complete): `docs/superpowers/plans/2026-12-02-execute-loops.md`
 - Bot workspaces design (complete): `docs/superpowers/specs/2026-12-02-bot-workspaces-design.md`
