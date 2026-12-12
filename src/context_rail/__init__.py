@@ -4,4 +4,4 @@
 release. Public skill IDs use the ``context-rail`` prefix.
 """
 
-__version__ = "4.17.0"
+__version__ = "4.18.0"
