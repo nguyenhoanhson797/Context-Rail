@@ -2,7 +2,9 @@
 
 All three picture modes end in one ``commit`` and two of them are human-only:
 the interview and an answers file need the actor ``human`` and the exact phrase
-``APPROVE charter``. A CTO may only propose a picture from ``--draft-file``, and
+``APPROVE charter`` — except that an answers file may also arrive with the
+human's chat approval attested, which an agent records as unverified evidence.
+A CTO may only propose a picture from ``--draft-file``, and
 that proposal never records an approval. Nothing is written before every answer
 validates, so a refused or aborted interview leaves no partial store behind.
 """
@@ -119,6 +121,9 @@ _NO = ("n", "no", "false")
 
 def init(_ctx: Context | None, args: dict[str, Any], actor: str) -> dict[str, Any]:
     """Route ``init`` to the scaffold, the onboarding pipeline or a picture mode."""
+    from context_rail.gateway.attestation import attestation as attestation_for
+
+    attested = attestation_for("init", args, attested_by=actor)
     code_graph = requested_code_graph(args)
     if args.get("scaffold"):
         if any(args.get(name) for name in ("interview", "answers_file", "draft_file")):
@@ -142,7 +147,10 @@ def init(_ctx: Context | None, args: dict[str, Any], actor: str) -> dict[str, An
             actor=actor,
             actor_named=ACTOR_NAMED.get(),
             args=args,
+            attestation=attested,
         )
+        if attested is not None:
+            receipt = {**receipt, "attestation": attested}
         if _is_tty():
             print(render_card(receipt), file=sys.stderr)
         if args.get("dry_run"):
@@ -156,9 +164,11 @@ def init(_ctx: Context | None, args: dict[str, Any], actor: str) -> dict[str, An
             )
         draft = True
     else:
-        if not name_is_human(actor):
+        if not name_is_human(actor) and not (attested is not None and mode == "answers"):
             raise WriteRefused(
-                "PERMISSION_DENIED", f"{mode} onboarding needs the human actor"
+                "PERMISSION_DENIED",
+                f"{mode} onboarding needs the human actor, or the human's "
+                "chat approval passed with --approved-by and --user-approval",
             )
         if mode == "answers":
             reason = validate_confirmation("approve", CHARTER_TARGET, args["confirm"])
@@ -202,6 +212,7 @@ def _finish_picture_init(
     project_root: Path,
 ) -> dict[str, Any]:
     """Run the stages the direct picture path still owes after its commit."""
+    from context_rail.gateway.attestation import attestation as attestation_for
     from context_rail.gateway.execution import ACTOR_NAMED
     from context_rail.gateway.gateway import Context
     from context_rail.gateway.handlers.onboarding_pipeline import (
@@ -211,10 +222,12 @@ def _finish_picture_init(
         git_drivers_stage,
     )
 
+    attested = attestation_for("init", args, attested_by=actor)
     store = Path(value["store"])
     manifest = load_manifest(store)
     pack = load_pack(manifest.pack, store)
     context = Context(store=store, manifest=manifest, pack=pack, actor=actor)
+    context.attestation = attested
     try:
         written = list(value.get("written") or [])
         skeleton = [path for path in written if path in ("rail.yaml", ".gitignore")]
@@ -250,6 +263,8 @@ def _finish_picture_init(
             "skipped" if solo else ("approved" if approved else "missing")
         )
         value["next"] = _next_steps(approved or solo, stages)
+        if attested is not None:
+            value["attestation"] = attested
         return value
     finally:
         context.close()
@@ -259,8 +274,13 @@ def _after_code_graph(
     value: dict[str, Any], args: dict[str, Any], actor: str
 ) -> dict[str, Any]:
     """Run the readiness probe once for an external provider the human chose."""
+    from context_rail.gateway.attestation import attestation as attestation_for
+
     choice = requested_code_graph(args)
-    if choice not in ("graphify", "gitnexus") or not name_is_human(actor):
+    attested = attestation_for("init", args, attested_by=actor)
+    if choice not in ("graphify", "gitnexus") or not (
+        name_is_human(actor) or attested is not None
+    ):
         return value
     store = value.get("store")
     if not isinstance(store, str):

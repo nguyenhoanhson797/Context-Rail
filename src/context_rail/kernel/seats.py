@@ -27,15 +27,16 @@ def fold(events: Sequence[SeatEvent]) -> dict[str, LiveSeat]:
     """The live seats after ``events``, applied in ``(at, record_id)`` order.
 
     A grant of a name that is already live changes nothing, and so does a grant
-    whose granter is neither the human nor a live seat: neither can widen the
-    table. A revoke removes the seat and every seat granted through it.
+    whose granter is neither the human nor a live seat — unless the grant
+    carries the human's attested chat approval, recorded unverified in the
+    grant itself. A revoke removes the seat and every seat granted through it.
     """
     live: dict[str, LiveSeat] = {}
     for event in sorted(events, key=lambda item: (item.at, item.record_id)):
         if event.kind in GRANT_KINDS:
             if event.role is None or event.anchor is None or event.seat in live:
                 continue
-            if event.by != HUMAN and event.by not in live:
+            if event.by != HUMAN and event.by not in live and not event.attested:
                 continue
             live[event.seat] = LiveSeat(
                 event.seat,

@@ -36,9 +36,11 @@ rail --version
   [...]}`; omit `actions` for every operational action). Every use writes a
   `delegation.used` record naming the delegate and the human. `ops pack use`,
   `ops migrate`, `ops delegate`, `init`, `pack create` and a `--force` render
-  stay human.
+  stay human on a bot session, but an agent may run them with the human's chat
+  approval (below).
   Set or narrow it as the human (name mode: prefix `--actor human`; role mode:
-  run on a terminal with no session), then approve the edited charter:
+  run on a terminal with no session, or attested with `--approved-by`/
+  `--user-approval`), then approve the edited charter:
 
   ```bash
   rail ops delegate <bot> --expect <charter-etag> \
@@ -48,10 +50,11 @@ rail --version
 
   Repeat `--action` to narrow; remove the block with `--remove` to restore the
   live lead's default.
-- `ops upgrade`, `ops adapters render` and `approve` also accept a chat
+- The operational tools (`init`, `ops migrate`, `ops upgrade`, `ops rollback`,
+  `ops adapters render`, `ops sync`, `ops pack use`, `ops delegate`,
+  `bot enable`, `bot grant` and friends) also accept a chat
   attestation: the agent passes the human's exact words as
-  `--user-approval "<their words>"` (plus `--approved-by <human>` for the two
-  operational actions). The record names the human, the verbatim text and the
+  `--user-approval "<their words>"` plus `--approved-by <human>`. The record names the human, the verbatim text and the
   agent, and marks the claim `verified: false`. It is evidence, not a
   signature; a charter with `approval.agents: false` still requires a human
   signature for `approve`.
@@ -193,13 +196,15 @@ rail task handoff [<item>] --text TEXT [--reply SLUG] [--key KEY]
 - `rail bot enable` is the one-step path for one local agent: it grants the bot
   if needed, resets its sessions and writes a local credential. The CLI and MCP
   server use that credential for non-terminal callers; the bot then runs
-  commands directly, with no `RAIL_SESSION`. It is human-only because it binds
-  the store's authority. `rail bot show` reports the bot; `rail bot disable`
+  commands directly, with no `RAIL_SESSION`. It needs the human on a terminal
+  or the UI, or the human's attested chat approval, because it binds the
+  store's authority. `rail bot show` reports the bot; `rail bot disable`
   closes and removes the credential. The credential is a local bearer token: any
   process that can read the store's local directory can act as the bot, so use
   explicit sessions for a shared machine or remote store.
 - `rail bot grant` is human-only for a `human: true` role and for the first
-  grant when no granting bot exists. After that a bot may grant only a role its
+  grant when no granting bot exists, unless the caller carries the human's
+  attested chat approval. After that a bot may grant only a role its
   own `can.grant` lists and only inside its write reach. Revoking a bot closes
   its sessions and every bot it granted. `--workspace` defaults to `none`;
   `external` and `hosted` are explicit opt-ins and must fit the role's
@@ -213,7 +218,7 @@ rail task handoff [<item>] --text TEXT [--reply SLUG] [--key KEY]
   close` or `bot revoke`.
 - `rail bot render` refreshes a hosted bot's `tasks/<task>/AGENTS.md` files and
   `bots/<bot>/skills/<name>/SKILL.md` copies. Unedited copies refresh; an edited
-  copy refuses the batch. `--force` is human-only.
+  copy refuses the batch. `--force` is human-only or attested.
 - `rail <bot> ...` is a lens. With that bot's own session it reads and writes as
   the bot; with another bot's session it is read-only and allowed only when the
   target anchor is in the caller's read reach; with no session on a terminal it
@@ -221,16 +226,17 @@ rail task handoff [<item>] --text TEXT [--reply SLUG] [--key KEY]
 - In role mode a caller with no session, no local bot credential and no terminal
   has read tools and an empty reach; enable the local bot or open a session to
   read or write. `--actor` is refused.
-- Human-only actions need the human on a terminal or the UI channel; a session
-  caller is never human. This covers `ops migrate`, `ops pack use`, `init`,
+- Human-only actions need the human on a terminal or the UI channel, or an
+  agent carrying the human's attested chat approval; a session caller on its
+  own is never human. This covers `ops migrate`, `ops pack use`, `init`,
   `pack create`, a `human: true` grant and the first bootstrap grant. `ops
   upgrade`, `ops adapters render` and `ops rollback` are available to the
   caller's live lead bot while the charter approval is current; a `delegation`
   block may narrow or pin them. The lead runs them and a `delegation.used`
   record names the delegate and the human. `approve` is different: a
   project-anchored lead bot may sign it with its own session when the charter
-  allows it (`approval.agents: true`, the default). For `ops upgrade`, `ops
-  adapters render` and `approve`, an agent may instead pass the human's chat
+  allows it (`approval.agents: true`, the default). For the operational tools
+  and `approve`, an agent may instead pass the human's chat
   words as `--user-approval` (and `--approved-by`); the record marks the claim
   unverified and still refuses `approve` when `approval.agents: false`.
 - A pack without `roles` stays in compat mode: the name-based `--actor`
@@ -239,9 +245,10 @@ rail task handoff [<item>] --text TEXT [--reply SLUG] [--key KEY]
 - `rail ops pack create --roles` writes a draft with operating version 2 and
   starter roles, and does not select it. It refuses a version-1 source and an
   extending pack that has no own `operating` block. Select the draft with the
-  human-only `ops pack use`.
+  human-only `ops pack use` (or attested with the human's chat approval).
 - In a role-mode store, run `ops pack use` yourself in a terminal (or through
-  the UI); `--actor` is refused and a session is never human. A project-anchored
+  the UI), or attested with `--approved-by`/`--user-approval`; `--actor` is
+  refused and a session on its own is never human. A project-anchored
   lead bot may sign `approve` with its own session; other bots cannot.
 
 ### The bot day and the three workspace modes
@@ -423,7 +430,8 @@ rail --actor human ops pack use --name NAME --expect RAIL_YAML_ETAG [--map OLD=N
 ```
 
 `doctor` is read-only unless `--repair`/`--fix`. `reindex` is a read-permission
-tool that may write the index. `migrate` and `pack use` are human-only.
+tool that may write the index. `migrate` and `pack use` are human-only, or
+attested with the human's chat approval.
 `upgrade --text` keeps the JSON on stdout and prints the plain summary on
 stderr. `upgrade --all` scans one root (the current project by default) for
 `rail.yaml`, prints a table with one row per store, and upgrades only the stores

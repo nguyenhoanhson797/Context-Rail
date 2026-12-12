@@ -63,6 +63,7 @@ def test_the_vocabulary_is_fixed() -> None:
         "profile",
         "granted_by",
         "workspace",
+        "attestation",
     )
     assert REVOKE_KEYS == ("schema", "seat", "revoked_by")
 

@@ -134,6 +134,8 @@ def adopt(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
     report["already"] = plan.already
     report["customized"] = plan.customized
     report["line"] = _adopt_line(report)
+    if ctx.attestation is not None:
+        report["attestation"] = ctx.attestation
     return report
 
 

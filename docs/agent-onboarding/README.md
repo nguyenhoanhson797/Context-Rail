@@ -136,15 +136,18 @@ rail sprint-1 next                                     # read as that bot
 rail bot close sprint-1                                # or --all (human)
 ```
 
-Run the pack switch yourself in a terminal: role mode refuses `--actor`, and a
-bot session is never human. The first bot grant is the human's bootstrap step;
-after that, a lead may grant inside its `can.grant` and write reach.
+Run the pack switch yourself in a terminal, or let the agent run it with your
+chat approval (`--approved-by`/`--user-approval`): role mode refuses `--actor`,
+and a bot session on its own is never human. The first bot grant is the
+bootstrap step; after that, a lead may grant inside its `can.grant` and write
+reach.
 
 In role mode:
 
 - **One local agent is one setup step.** `rail bot enable <bot> --role <role>
-  --anchor <anchor>` (run once by the owner in a terminal or the local UI)
-  grants the bot if needed and writes a local credential. The CLI and MCP
+  --anchor <anchor>` (run once by the owner in a terminal or the local UI, or by
+  the agent carrying the owner's chat approval) grants the bot if needed and
+  writes a local credential. The CLI and MCP
   server use it automatically for non-terminal callers; the agent then runs
   `rail read map`, `rail change ...` and `rail do ...` directly. Check it with
   `rail bot show`; remove it with `rail bot disable`. The credential is a local
@@ -180,11 +183,13 @@ In role mode:
   reach.
 - **Human proof is not a name.** Using a pack, granting a `human: true` role and
   the first grant when no bot exists need the human on a terminal or through the
-  UI. A session caller can never satisfy those human-only actions. Approval is
+  UI, or an agent carrying the human's exact chat words. A session caller on its
+  own can never satisfy those human-only actions. Approval is
   different: it records the actor that signed it, and the charter's
-  `approval.agents` says whether an agent may sign. `ops upgrade`, `ops adapters
-  render` and `approve` may also carry the human's exact chat words as
-  `--user-approval` (plus `--approved-by` for the two operational actions); the
+  `approval.agents` says whether an agent may sign. The operational tools
+  (`init`, `ops migrate`, `ops upgrade`, `ops rollback`, `ops adapters render`,
+  `ops sync`, `ops pack use`, `ops delegate`, `bot enable` and friends) may also
+  carry the human's exact chat words as `--approved-by`/`--user-approval`; the
   record marks that claim `verified: false`. A pack action may also need a
   per-item consent: the human's exact words, bound to the item version they saw.
   A charter may also delegate named operational actions to one lead; the lead
@@ -194,7 +199,7 @@ In role mode:
 - **Anonymous is empty.** With no session, no local bot credential and no
   terminal, the caller has read tools and no documents; enable the local bot or
   open a session to work. A tokenless chat-attested caller has no reach either:
-  it may only run `ops upgrade`, `ops adapters render` and `approve`.
+  it may only read and run the attested operational tools.
 - **Revocation cascades.** Revoking a bot closes its sessions and every bot it
   granted. A re-granted bot cannot reuse an old session.
 - **Compat is unchanged.** A pack without `roles` keeps the name-based
@@ -234,18 +239,19 @@ across `basic`, `flow`, `scrum`, `waterfall`, `video`, `portfolio`,
   `rail do <action>`, never a hand edit.
 - **Records are immutable.** Do not edit `records/`.
 - **Human-only stays human by default.** `ops migrate`, `ops pack use`,
-  `ops delegate`, `init`, `pack create` and a `--force` render always need an
-  explicitly named human and the typed phrase. In role mode the human must be on a terminal or use the UI
-  channel; a bot session is never human. `ops upgrade`, `ops adapters render` and
-  `ops rollback` are available to the live project lead while the charter
+  `ops delegate`, `init`, `pack create` and a `--force` render need a human on
+  a terminal or the UI channel, or an agent carrying the human's exact chat
+  words, plus the typed phrase where one applies. In role mode a bot session
+  on its own is never human. `ops upgrade`, `ops adapters render` and
+  `ops rollback` are also available to the live project lead while the charter
   approval is current; a `delegation` block may narrow or pin them to one lead.
   The lead then runs them and each use is recorded. `approve`
   records its signer: a named lead may sign when the charter allows it
   (`approval.agents: true`, the default), and the record names the human it was
-  made for. `ops upgrade`, `ops adapters render` and `approve` also accept the
-  human's exact chat words as `--user-approval` (plus `--approved-by` for the
-  two operational actions); the record marks the claim `verified: false`, and
-  `approval.agents: false` still requires a human signature for `approve`.
+  made for. The operational tools also accept the human's exact chat words as
+  `--approved-by`/`--user-approval`; the record marks the claim
+  `verified: false`, and `approval.agents: false` still requires a human
+  signature for `approve`.
 - **A gate is not a suggestion.** `rail why` names the missing proof and the
   command that produces it.
 

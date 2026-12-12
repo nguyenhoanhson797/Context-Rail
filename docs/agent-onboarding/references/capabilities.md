@@ -181,9 +181,10 @@ Identity resolution in role mode:
    whether it is enabled; `rail bot disable` closes and removes it.
 3. A terminal human with no token is the human. `ui serve` is human-only; the
    UI's per-run channel is the other human proof.
-4. An agent carrying the human's exact chat words for `ops upgrade`, `ops
-   adapters render` or `approve` is attested: it may use only those actions plus
-   reads, and its record says `verified: false`. A session, local credential or
+4. An agent carrying the human's exact chat words for an operational tool
+   (`ops upgrade`, `bot enable`, `ops pack use`, `approve` and friends) is
+   attested: it may use only those actions plus reads, and its record says
+   `verified: false`. A session, local credential or
    human channel, if present, still decides the identity; the chat words are
    evidence, not a substitute for a human signature when `approval.agents:
    false`.
@@ -191,17 +192,18 @@ Identity resolution in role mode:
 
 `--actor` is refused. Human-only actions (`ops migrate`, `ops pack use`, `ops
 delegate`, `init`, `pack create`, a `human: true` grant, the first grant) need
-the terminal/UI proof, never a session token. `ops upgrade`, `ops adapters render` and `ops
+the terminal/UI proof, never a session token on its own — or an agent carrying
+the human's attested chat approval. `ops upgrade`, `ops adapters render` and `ops
 rollback` are available to the caller's live lead seat while the charter approval
 is current; a `delegation` block may narrow or pin them. The seat runs them and
-the use is recorded. The same three actions (`ops upgrade`, `ops adapters
-render`, `approve`) also accept a chat attestation: `--approved-by <human>
---user-approval "<their exact words>"`, with no session or terminal. The record
+the use is recorded. The operational tools also accept a chat attestation:
+`--approved-by <human> --user-approval "<their exact words>"`, with no session
+or terminal. The record
 names the agent that relayed the claim and marks it unverified.
 `approve` is different: a project-anchored lead seat may sign it with its own
 session when the charter allows it (`approval.agents: true`, the default). The
-first grant when no seat exists is human-only; after that a seat grants only
-inside its `can.grant` and write reach.
+first grant when no seat exists is human-only or attested; after that a seat
+grants only inside its `can.grant` and write reach.
 
 Commands: `agent enable|disable|show`, `seat list|grant|revoke|open|close|show`
 and the `rail <seat>` lens.
@@ -319,7 +321,8 @@ money is not a counter, and a budget warns rather than refuses.
 Steering is human-gated. `ops measure usage` shows where effort went,
 `ops measure versions` compares two versions of a skill or profile, and
 `ops rollback` restores an earlier version as a new one. A protected target
-needs the human, and measurement never applies or rolls back a change by itself.
+needs the human or an attested chat approval, and measurement never applies
+or rolls back a change by itself.
 
 Every write uses an idempotency key. A retry returns the same record. The rail
 never launches an agent and never runs git writes for agent work: your tool

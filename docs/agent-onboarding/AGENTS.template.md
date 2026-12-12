@@ -41,8 +41,10 @@ children.
 Run `rail bot show` first (the old `rail agent show` still resolves). If it
 reports enabled, the CLI uses the store's local bot credential: run commands
 directly, with no `RAIL_SESSION` and no bot-open step. If it reports disabled,
-ask the owner once to run `rail bot enable <bot> --role <role> --anchor
-<anchor>` in a terminal or the local UI. Never ask for a token in chat.
+ask the owner in chat once, then run `rail bot enable <bot> --role <role>
+--anchor <anchor> --approved-by "<owner>" --user-approval "<their exact
+words>"` yourself; the owner may instead run it in a terminal or the local UI.
+Never ask for a token in chat.
 `--actor` is refused in role mode.
 
 Inside a task workspace, read `AGENTS.md`, `brief.md` and `memory/` from the
@@ -108,17 +110,21 @@ sub-agents stay in the harness.
 
 ## Approval and human-only actions
 
-`ops migrate`, `ops pack use`, `ops delegate`, `init`, `pack create` and a
-`--force` render are always human-only. They need the human on a terminal or
-through the UI (in a name-based store, `--actor human` or `RAIL_ACTOR=human`
-plus the typed phrase). `ops upgrade`, `ops adapters render` and `ops rollback`
+`ops migrate`, `ops pack use`, `ops delegate`, `init`, `pack create`, `bot
+enable` and a `--force` render are human-only on a bot session. They need the
+human on a terminal or through the UI (in a name-based store, `--actor human`
+or `RAIL_ACTOR=human` plus the typed phrase), or the human's exact chat words
+carried by you (below). `ops upgrade`, `ops adapters render` and `ops rollback`
 are available to the live project lead while the charter approval is current; a
 `delegation` block may narrow or pin them to one named lead. Run only what the
 approved charter allows and report the `delegation` facts.
 
-`ops upgrade`, `ops adapters render` and `approve` also accept the human's exact
-chat words: ask in chat first, then pass `--approved-by "<human>"` (the two
-operational actions) and `--user-approval "<their exact words>"`. The record
+The operational tools (`init`, `ops migrate`, `ops upgrade`, `ops rollback`,
+`ops adapters render`, `ops sync`, `ops measure fix`, `ops codegraph adopt`,
+`pack create`, `ops pack use`, `ops delegate`, `bot enable`, `bot disable`,
+`bot grant`, `bot render`, `bot close`) also accept the human's exact
+chat words: ask in chat first, then pass `--approved-by "<human>"` and
+`--user-approval "<their exact words>"`. The record
 marks the claim `verified: false`; it is evidence, not a signature. A charter
 with `approval.agents: false` still requires a human signature for `approve`.
 
@@ -254,9 +260,9 @@ MCP keeps the canonical tool names (`status`, `next`, `show`, `add`, `move`,
 is `--actor`, then `RAIL_ACTOR`, then `cto`; a name-based store can pass
 `--actor human` for a human-only tool. A role-mode store uses the same local
 agent credential as the CLI, so start `serve mcp` from the non-terminal process
-that has the store; it needs no `RAIL_SESSION`. Human-only actions still need the
-human on a terminal or through the UI, or the chat-attested flags for `ops
-upgrade`, `ops adapters render` and `approve`.
+that has the store; it needs no `RAIL_SESSION`. Human-only actions still need
+the human on a terminal or through the UI, or the chat-attested flags
+(`--approved-by`/`--user-approval`) on the operational tools.
 
 ## Next
 

@@ -70,7 +70,7 @@ Four steps, in this order, every session:
 On a refusal, run the `command` it names. `rail serve mcp` lists the agent tools
 for a bot and the lead tools for anyone else; `--audience full` lists all, and an
 unlisted tool stays callable. A human can install session hooks that run steps 1
-and 4 with `rail ops adapters render --hooks` (human-only, once).
+and 4 with `rail ops adapters render --hooks` (human-only or attested, once).
 
 ## Context follows the code
 
@@ -199,11 +199,13 @@ chat bus.
 - Bot names keep the reserved-word rule: a name may not start with a command,
   alias or fixed name, and `bot` and `seat` are reserved, so a bot can never
   shadow a command.
-- `rail bot enable` is the one human step. It grants the bot if needed and
+- `rail bot enable` is the one setup step. It grants the bot if needed and
   writes a local credential; the CLI and MCP server use it for non-terminal
-  callers. The credential is local to the store, so any process that can read
-  the store's local directory can act as the bot; use explicit sessions when
-  that is not acceptable.
+  callers. A human runs it on a terminal or in the local UI, or the agent runs
+  it with `--approved-by "<human>" --user-approval "<their exact words>"` after
+  asking in chat. The credential is local to the store, so any process that can
+  read the store's local directory can act as the bot; use explicit sessions
+  when that is not acceptable.
 - In role mode the session token is the identity and `--actor` is refused. If
   no local credential is enabled, `rail bot open <bot> --print-env` prints the
   one-time token; export it as `RAIL_SESSION` in the agent's environment.
@@ -213,17 +215,20 @@ chat bus.
 - A lens (`rail <bot> ...`, or the old `rail <seat> ...`) is read-only unless
   the session belongs to that bot, and never widens the caller's reach.
 - Human-only actions need the human on a terminal or the UI channel, never a
-  bot session — unless the approved charter names the caller's lead bot in
-  `delegation` and lists that exact action. Then the lead may run it, and a
-  `delegation.used` record names the delegate and the human. `ops upgrade`, `ops
-  adapters render` and `approve` also accept the human's exact chat words as
-  `--user-approval` (plus `--approved-by` for the two operational actions); the
-  record marks the claim `verified: false`. The first bot grant
-  when no bot exists is human-only; after that a bot grants only inside its
-  `can.grant` and write reach. The human sets the block with `rail ops delegate
-  <bot> --action <id> --expect <charter-etag> --confirm "DELEGATE <bot>"`.
-  `--force`, `ops pack use`, `ops migrate` and `init` stay human: they replace
-  or create the boundary itself.
+  bot session on its own — unless the approved charter names the caller's lead
+  bot in `delegation` and lists that exact action. Then the lead may run it,
+  and a `delegation.used` record names the delegate and the human. The
+  operational tools (`init`, `ops migrate`, `ops upgrade`, `ops rollback`,
+  `ops adapters render`, `ops sync`, `ops pack use`, `ops delegate`,
+  `bot enable`, `bot disable`, `bot grant`, `bot render`, `bot close`) also
+  accept the human's exact chat words as `--approved-by`/`--user-approval`;
+  the record marks the claim `verified: false`. The first bot grant
+  when no bot exists is human-only or attested; after that a bot grants only
+  inside its `can.grant` and write reach. The human sets the block with
+  `rail ops delegate <bot> --action <id> --expect <charter-etag> --confirm
+  "DELEGATE <bot>"` (or the agent runs it attested). `--force`, `ops pack use`,
+  `ops migrate` and `init` stay human on a bot session: they replace or create
+  the boundary itself.
 - A pack without roles is compat mode: the name-based `--actor` behaviour is
   unchanged and the bot commands refuse with the `ops pack use` hint.
 
@@ -283,12 +288,13 @@ rail read loops [<loop>]                 # every live loop as one lane
   installs the git drivers, and records the charter approval when `--confirmer`
   is given. The interview leaves approval `missing`; run `rail approve` or
   `rail --actor human init` again to resume the remaining stages.
-- The picture modes need the `human` actor. A CTO may only propose with
-  `--draft-file`, and a draft records no approval.
+- The picture modes need the `human` actor, or `--approved-by`/`--user-approval`
+  carrying the human's chat approval for an answers file. A CTO may only propose
+  with `--draft-file`, and a draft records no approval.
 - `ops adapters render` is what makes the checkout agent-ready. Re-run it when a
   skill changes; it also deletes the unedited copy of a skill the store has
-  retired. `--force` replaces a hand-edited block (human only, typed phrase
-  `FORCE ADAPTERS adapters`).
+  retired. `--force` replaces a hand-edited block (human only or attested, typed
+  phrase `FORCE ADAPTERS adapters`).
 - Every agent session starts with `rail overview` (coordinator) or
   `rail work brief <item> --role <role>`. The brief's role section names the role
   ("You are acting as: <role>"), its profile rules and its skills. In a bot task

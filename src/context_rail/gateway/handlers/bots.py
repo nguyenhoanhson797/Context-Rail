@@ -173,10 +173,10 @@ def bot_grant(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
             {"reason": "bot_presets_missing", "preset": "bot-profile"},
         )
     mode = _grant_mode(args.get("workspace"), role)
-    _check_granter(identity, role_name)
+    _check_granter(ctx, role_name)
     _check_name(seat)
     _check_anchor(ctx, role, anchor)
-    if identity.kind != "human" and role.human:
+    if identity.kind != "human" and ctx.attestation is None and role.human:
         raise WriteRefused(
             "PERMISSION_DENIED",
             f"role {role_name!r} may only be held by a verified human",
@@ -215,12 +215,13 @@ def bot_grant(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
             "profile": profile_name,
             "granted_by": identity.name,
             "workspace": mode,
+            **({"attestation": ctx.attestation} if ctx.attestation is not None else {}),
         },
     }
     with store_lock(ctx.store):
         ctx.index.sync()
         if replay(ctx.store, args.get("key")) is not None:
-            return {
+            replayed: dict[str, Any] = {
                 "seat": seat,
                 "role": role_name,
                 "anchor": anchor,
@@ -230,6 +231,9 @@ def bot_grant(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
                 "live": True,
                 "replayed": True,
             }
+            if ctx.attestation is not None:
+                replayed["attestation"] = ctx.attestation
+            return replayed
         live = query.live_seats(ctx.index)
         if seat in live:
             raise WriteRefused(
@@ -255,7 +259,7 @@ def bot_grant(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
             index=ctx.index,
             reserved_kinds=frozenset(SEAT_KINDS),
         )
-    return {
+    value: dict[str, Any] = {
         "seat": seat,
         "role": role_name,
         "anchor": anchor,
@@ -265,6 +269,9 @@ def bot_grant(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
         "workspace": mode,
         "live": True,
     }
+    if ctx.attestation is not None:
+        value["attestation"] = ctx.attestation
+    return value
 
 
 def _seed_profile(
@@ -531,7 +538,7 @@ def bot_render(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]
         )
     _check_renderer(ctx, identity, seat)
     force = args.get("force") is True
-    if force and identity.kind != "human":
+    if force and identity.kind != "human" and ctx.attestation is None:
         raise WriteRefused(
             "PERMISSION_DENIED",
             "only the human may force a rendered rewrite",
@@ -551,12 +558,15 @@ def bot_render(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]
     role = _role_for(ctx, target)
     tasks = [entry["task"] for entry in _task_sessions(ctx.store, seat)]
     rendered = _render_hosted(ctx, target, role, tasks, force=force, key=args.get("key"))
-    return {"seat": seat, "workspace": "hosted", **rendered}
+    value = {"seat": seat, "workspace": "hosted", **rendered}
+    if ctx.attestation is not None:
+        value["attestation"] = ctx.attestation
+    return value
 
 
 def _check_renderer(ctx: Context, identity: Any, seat: str) -> None:
     """A hosted bot renders itself; the master and the human render any bot."""
-    if identity.kind == "human" or identity.name == seat:
+    if identity.kind == "human" or ctx.attestation is not None or identity.name == seat:
         return
     master = master_role(ctx.pack.operating.roles)
     if (
@@ -582,14 +592,18 @@ def bot_close(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
             {"reason": "no_roles", "command": "rail pack use <pack>"},
         )
     identity = ctx.identity
+    attested = ctx.attestation is not None
     if args.get("all") is True:
-        if identity.kind != "human":
+        if identity.kind != "human" and not attested:
             raise WriteRefused(
                 "PERMISSION_DENIED",
                 "only the human may close every session",
                 {"reason": "close_denied"},
             )
-        return {"all": True, "closed": close_all_sessions(ctx.store)}
+        value: dict[str, Any] = {"all": True, "closed": close_all_sessions(ctx.store)}
+        if attested:
+            value["attestation"] = ctx.attestation
+        return value
     seat = _named(args.get("bot"))
     if seat is None:
         raise WriteRefused(
@@ -605,7 +619,7 @@ def bot_close(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
             f"no live bot {seat!r}",
             {"reason": "seat_unknown", "seat": seat, "live": sorted(live)},
         )
-    if identity.kind != "human" and identity.name != seat:
+    if identity.kind != "human" and not attested and identity.name != seat:
         if identity.kind != "seat" or not _is_ancestor(identity.name, seat, live):
             raise WriteRefused(
                 "PERMISSION_DENIED",
@@ -627,7 +641,7 @@ def bot_close(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
 
 def _check_task_closer(ctx: Context, identity: Any, seat: str) -> None:
     """A task session closes for its own bot, a master or the human."""
-    if identity.kind == "human" or identity.name == seat:
+    if identity.kind == "human" or ctx.attestation is not None or identity.name == seat:
         return
     master = master_role(ctx.pack.operating.roles)
     if (
@@ -1218,7 +1232,7 @@ def _grant_mode(value: Any, role: Role) -> str:
 
 def _check_master_order(ctx: Context, identity: Any, live: dict[str, Any]) -> None:
     """Refuse a bot grant before a live master when the pack has a workspace."""
-    if identity.kind == "human":
+    if identity.kind == "human" or ctx.attestation is not None:
         return
     roles = ctx.pack.operating.roles
     if not has_workspace(roles):
@@ -1275,8 +1289,9 @@ def _ttl_hours(value: Any) -> int:
     return hours
 
 
-def _check_granter(identity: Any, role_name: str) -> None:
-    if identity.kind == "human":
+def _check_granter(ctx: Context, role_name: str) -> None:
+    identity = ctx.identity
+    if identity.kind == "human" or ctx.attestation is not None:
         return
     if identity.kind != "seat" or identity.role is None:
         raise WriteRefused(
@@ -1328,7 +1343,7 @@ def _check_anchor(ctx: Context, role: Role, anchor: str) -> None:
 
 def _inside_write_reach(ctx: Context, anchor: str) -> bool:
     identity = ctx.identity
-    if identity.kind == "human":
+    if identity.kind == "human" or ctx.attestation is not None:
         return True
     if identity.role is None or identity.seat is None:
         return False

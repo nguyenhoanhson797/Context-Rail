@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from context_rail.model.attestation import parse_attestation
 from context_rail.model.fields import (
     mapping,
     no_unknown,
@@ -47,7 +48,16 @@ SEAT_GRANTED = BOT_GRANTED
 SEAT_REVOKED = BOT_REVOKED
 SEAT_KINDS = (BOT_GRANTED, BOT_REVOKED, LEGACY_SEAT_GRANTED, LEGACY_SEAT_REVOKED)
 GRANT_KINDS = (BOT_GRANTED, LEGACY_SEAT_GRANTED)
-GRANT_KEYS = ("schema", "seat", "role", "anchor", "profile", "granted_by", "workspace")
+GRANT_KEYS = (
+    "schema",
+    "seat",
+    "role",
+    "anchor",
+    "profile",
+    "granted_by",
+    "workspace",
+    "attestation",
+)
 REVOKE_KEYS = ("schema", "seat", "revoked_by")
 #: The granter name of a verified human. It is never a seat name.
 HUMAN = "human"
@@ -70,6 +80,9 @@ class SeatEvent:
     at: str
     record_id: str
     workspace: str = "none"
+    #: The granter acted on the human's attested chat approval, so the fold
+    #: counts the grant even though the granter is neither human nor a seat.
+    attested: bool = False
 
 
 def parse_seat_event(
@@ -105,6 +118,9 @@ def parse_seat_event(
     profile = payload.get("profile")
     if profile is not None:
         profile = string(profile, f"{_WHAT}.profile")
+    attested = "attestation" in payload
+    if attested:
+        parse_attestation(payload["attestation"])
     return SeatEvent(
         kind,
         seat,
@@ -115,6 +131,7 @@ def parse_seat_event(
         at,
         record_id,
         _workspace(payload.get("workspace", "none")),
+        attested,
     )
 
 

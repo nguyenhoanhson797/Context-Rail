@@ -346,7 +346,8 @@ _SCHEMA = (
         anchor TEXT,
         profile TEXT,
         actor_by TEXT NOT NULL,
-        workspace TEXT NOT NULL
+        workspace TEXT NOT NULL,
+        attested INTEGER NOT NULL DEFAULT 0
     )
     """,
     "CREATE INDEX seats_seat_at ON seats(seat, at)",
@@ -543,6 +544,7 @@ _PROJECTION_COLUMNS = {
         "profile",
         "actor_by",
         "workspace",
+        "attested",
     ),
     "candidates": (
         "path",
@@ -681,6 +683,7 @@ class Index:
                     raise IndexBusy(f"the index at {target} stayed locked") from exc
             if healthy and conn is not None:
                 _ensure_seek_indexes(conn)
+                _ensure_seat_attested(conn)
                 return cls(store, pack, conn, busy_timeout_ms=busy_timeout_ms)
             if conn is not None:
                 conn.close()
@@ -1533,6 +1536,7 @@ def _seat_rows(
         event.profile,
         event.by,
         event.workspace,
+        1 if event.attested else 0,
     )
     return [("seats", row)]
 
@@ -1699,6 +1703,19 @@ def _matches(conn: sqlite3.Connection, wanted: str) -> bool:
     if rows.get("schema") != str(INDEX_SCHEMA) or rows.get("pack_hash") != wanted:
         return False
     return conn.execute("PRAGMA user_version").fetchone()[0] == INDEX_SCHEMA
+
+
+def _ensure_seat_attested(conn: sqlite3.Connection) -> None:
+    """Add the seats.attested column a cache built before it is still missing.
+
+    Additive like the seek indexes: older rows keep counting as unattested,
+    and the next sync fills the column for every record it re-projects.
+    """
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(seats)")}
+    if "attested" in columns:
+        return
+    conn.execute("ALTER TABLE seats ADD COLUMN attested INTEGER NOT NULL DEFAULT 0")
+    conn.commit()
 
 
 def _ensure_seek_indexes(conn: sqlite3.Connection) -> None:

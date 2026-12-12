@@ -306,7 +306,8 @@ rail ops pack create --name mine --from scrum --roles
 `--roles` upgrades the draft to operating version 2 and writes starter roles
 from the pack's own presets, hierarchy and workflows: a project lead, one lead
 per hierarchy level, an implementer and a reviewer. Edit the draft, then select
-it with the human-only `rail ops pack use`. `pack create --roles` refuses a
+it with the human-only `rail ops pack use` (or attested with the human's chat
+approval). `pack create --roles` refuses a
 version-1 source and a pack that extends another without its own `operating`
 block. Role changes are semantic: they change the digest and need re-approval.
 
@@ -523,7 +524,8 @@ anchor is visible rather than silently ignored.
 
 Pack policy and operating changes are semantic and need reapproval; `ops pack
 use` is a human-only decision. A CTO may propose a pack, but the human runs the
-guarded switch with the typed phrase `USE PACK <name>`. A named lead may sign
+guarded switch with the typed phrase `USE PACK <name>` — or an agent runs it
+attested with the human's exact chat words. A named lead may sign
 the reapproval when the charter allows it (`approval.agents: true`, the
 default).
 

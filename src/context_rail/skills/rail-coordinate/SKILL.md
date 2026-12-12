@@ -10,7 +10,7 @@ tags: []
 ---
 ### Coordinate the rail
 
-Read the state before you act. Each step below uses a rail command, not a launcher. Run them directly: a role-mode store with a local bot credential uses it automatically for non-terminal callers, so no `RAIL_SESSION` or bot-open step is needed; check it with `rail bot show`. If there is none, ask the owner once to run `rail bot enable <bot> --role <role> --anchor <anchor>`.
+Read the state before you act. Each step below uses a rail command, not a launcher. Run them directly: a role-mode store with a local bot credential uses it automatically for non-terminal callers, so no `RAIL_SESSION` or bot-open step is needed; check it with `rail bot show`. If there is none, ask the owner in chat once, then run `rail bot enable <bot> --role <role> --anchor <anchor> --approved-by "<owner>" --user-approval "<their exact words>"` yourself with the owner's exact words.
 
 1. Begin with `rail start`: it names the next command, and every response about an item carries a `next_step`. Read the project with `rail overview`, the whole picture with `rail read map`, then the executable queue with `rail next`. Read a branch with `rail read map <slug>` before you change it; to restructure, move a whole branch with `rail change link <slug> part_of <new-parent> --replace --expect <etag>`.
 2. If the focus is ambiguous, choose a container on purpose: `rail next --into <container>`, or `rail next --all` for every one. Neither escape skips a gate or a claim.

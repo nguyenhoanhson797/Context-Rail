@@ -33,10 +33,14 @@ __all__ = ["migrate"]
 
 def migrate(ctx: Context | None, args: dict[str, Any], actor: str) -> dict[str, Any]:
     """Read a legacy tree, then write a v3 store through one commit."""
-    if not name_is_human(actor):
+    from context_rail.gateway.attestation import attestation as attestation_for
+
+    attested = attestation_for("migrate", args, attested_by=actor)
+    if not name_is_human(actor) and attested is None:
         raise WriteRefused(
             "PERMISSION_DENIED",
-            "migrating a legacy store is a human-only action",
+            "migrating a legacy store needs the human actor, or the human's "
+            "chat approval passed with --approved-by and --user-approval",
             {"tool": "migrate", "actor": actor},
         )
     source = Path(args["source"]).resolve()
@@ -75,7 +79,7 @@ def migrate(ctx: Context | None, args: dict[str, Any], actor: str) -> dict[str, 
     plan = plan_migration(
         legacy, pack=pack, manifest=manifest, at=now_iso()
     )
-    summary = {
+    summary: dict[str, Any] = {
         "source": str(source.resolve()),
         "target": str(target),
         "pack": pack.name,
@@ -86,6 +90,8 @@ def migrate(ctx: Context | None, args: dict[str, Any], actor: str) -> dict[str, 
         "written": [],
         "record": None,
     }
+    if attested is not None:
+        summary["attestation"] = attested
     if args["dry_run"]:
         return summary
 
@@ -107,6 +113,7 @@ def migrate(ctx: Context | None, args: dict[str, Any], actor: str) -> dict[str, 
             "documents": plan.counts["documents"],
             "records": plan.counts["records"],
             "warnings": list(plan.warnings),
+            **({"attestation": attested} if attested is not None else {}),
         },
     }
     adoption = migration_adoption_record(plan, pack=pack, manifest=manifest)

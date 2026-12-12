@@ -106,7 +106,7 @@ def rollback(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
         else ("human-only" if protected else "cto-alone")
     )
     if decision == "human-only":
-        if not ctx.identity.human:
+        if not ctx.identity.human and ctx.attestation is None:
             raise WriteRefused(
                 "PERMISSION_DENIED",
                 "restoring a protected target is a human-only action",
@@ -139,6 +139,7 @@ def rollback(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
             "reason": "rollback",
             "reports": [],
             "restored_from_version": version,
+            **({"attestation": ctx.attestation} if ctx.attestation is not None else {}),
         },
     }
     delegated = is_delegated(ctx, "ops rollback")
@@ -162,6 +163,8 @@ def rollback(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
     }
     if delegated:
         value["delegation"] = delegation_summary(ctx, "ops rollback")
+    if ctx.attestation is not None:
+        value["attestation"] = ctx.attestation
     return value
 
 

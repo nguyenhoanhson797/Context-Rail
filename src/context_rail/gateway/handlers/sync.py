@@ -248,9 +248,10 @@ def _conflict(
 
 def sync(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
     """Install clone-local merge drivers, or integrate and publish store changes."""
-    if args["install"]:
-        return _install(ctx, args, actor)
-    return _integrate(ctx, args, actor)
+    value = _install(ctx, args, actor) if args["install"] else _integrate(ctx, args, actor)
+    if ctx.attestation is not None and isinstance(value, dict):
+        value = {**value, "attestation": ctx.attestation}
+    return value
 
 
 def _install(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:

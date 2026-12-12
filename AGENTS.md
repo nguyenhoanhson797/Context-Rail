@@ -143,14 +143,18 @@ repository.
 - An approved charter authorizes its live project-anchored lead to run the fixed
   operational action ids. A `delegation` block may pin that to one named lead or
   narrow it to a subset; it never changes `decision_rights` or `human_in_loop`,
-  and it is dormant while the charter approval is stale. `init`, `migrate`, `pack
-  create`, `pack use`, `ops delegate`, `sync` and a `--force` render stay human:
-  they create, replace or install the boundary that authorizes the delegate.
-  Every delegated use writes a `delegation.used` record naming the delegate and
-  the human. `ops upgrade`, `ops adapters render` and `approve` also accept the
-  human's exact chat words (`--approved-by`, `--user-approval`); the record marks
-  the claim unverified, and `approval.agents: false` still requires a human
-  signature for `approve`.
+  and it is dormant while the charter approval is stale. Every delegated use
+  writes a `delegation.used` record naming the delegate and the human. The
+  operational tools a human otherwise runs on a terminal — `init`, `migrate`,
+  `upgrade`, `rollback`, `ops adapters render` (including `--force`/`--hooks`),
+  `sync`, `sync driver`, `measure fix`, `ops codegraph setup|refresh|adopt`,
+  `pack create`, `ops pack use`, `ops delegate`, `bot enable|disable|grant|
+  render|close` (including the first grant and a `--force` render) — also accept
+  the human's exact chat words (`--approved-by`, `--user-approval`); the record
+  marks the claim unverified. Without those words they stay human-only, and
+  `approval.agents: false` still requires a human signature for `approve`. The
+  kernel's human-only decision floor (`decision_rights`, `human_in_loop`) is
+  unchanged: attestation carries operational commands, never new decisions.
 - Agents read the compiled surface (`model`, `types`, `next`, `show`, `explain`,
   `why`),
   never `pack.yaml`. Pack actions are declarative and run as the caller through

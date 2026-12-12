@@ -134,9 +134,13 @@ def picture_stage(
     else:
         from context_rail.store.write import WriteRefused
 
-        if not name_is_human(actor):
+        if not name_is_human(actor) and not (
+            mode == "answers" and getattr(context, "attestation", None) is not None
+        ):
             raise WriteRefused(
-                "PERMISSION_DENIED", f"{mode} onboarding needs the human actor"
+                "PERMISSION_DENIED",
+                f"{mode} onboarding needs the human actor, or the human's "
+                "chat approval passed with --approved-by and --user-approval",
             )
         if mode == "answers":
             reason = validate_confirmation("approve", "charter", args.get("confirm"))
@@ -207,10 +211,13 @@ def approval_stage(
             "reason": "no_approve",
             "command": _APPROVE_COMMAND,
         }
-    lead = name_is_human(actor) or (
-        name_is_cto(actor) and policy is not None and policy.approval.agents
+    attested = getattr(context, "attestation", None) is not None
+    lead = (
+        name_is_human(actor)
+        or (name_is_cto(actor) and policy is not None and policy.approval.agents)
+        or (attested and policy is not None and policy.approval.agents)
     )
-    if not actor_named or not lead:
+    if not lead or (not actor_named and not attested):
         return {
             "state": "skipped",
             "reason": "actor_not_named",
@@ -341,24 +348,26 @@ def git_drivers_stage(
         return {"state": "skipped", "reason": "not_git"}
     if args.get("no_git_drivers"):
         return {"state": "skipped", "reason": "disabled"}
-    if not _is_tty():
+    attested = getattr(context, "attestation", None) is not None
+    if not _is_tty() and not attested:
         return {
             "state": "skipped",
             "reason": "no_terminal",
             "command": "rail ops sync install",
         }
-    try:
-        answer = (
-            builtins.input("Install git merge drivers? [y/N]: ").strip().lower()
-        )
-    except (EOFError, KeyboardInterrupt):
-        answer = ""
-    if answer not in _PICTURE_YES:
-        return {
-            "state": "skipped",
-            "reason": "deferred",
-            "command": "rail ops sync install",
-        }
+    if not attested:
+        try:
+            answer = (
+                builtins.input("Install git merge drivers? [y/N]: ").strip().lower()
+            )
+        except (EOFError, KeyboardInterrupt):
+            answer = ""
+        if answer not in _PICTURE_YES:
+            return {
+                "state": "skipped",
+                "reason": "deferred",
+                "command": "rail ops sync install",
+            }
     try:
         result = sync_handler(
             context,
@@ -405,6 +414,7 @@ def run(
     actor: str,
     actor_named: bool,
     args: dict[str, Any],
+    attestation: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Reconcile the project to the furthest onboarding state it can reach."""
     project_root = Path(project_root)
@@ -428,6 +438,7 @@ def run(
     from context_rail.gateway.gateway import Context
 
     context = Context(store=store, manifest=manifest, pack=load_pack(manifest.pack, store), actor=actor)
+    context.attestation = attestation
     try:
         try:
             stages["workspace"] = workspace_seed(context)

@@ -30,10 +30,12 @@ _APPROVE_NEXT = [
 
 def delegate(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
     """Set or remove the charter's delegation block as the human names it."""
-    if not ctx.identity.human:
+    if not ctx.identity.human and ctx.attestation is None:
         raise WriteRefused(
             "PERMISSION_DENIED",
-            "setting a delegation is a human-only action",
+            "setting a delegation needs the human on a terminal or in the "
+            "local UI, or the human's chat approval passed with "
+            "--approved-by and --user-approval",
             {"tool": "delegate", "actor": actor},
         )
     found = charter_document(ctx)
@@ -83,12 +85,15 @@ def delegate(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
         )
     if replay(ctx.store, args.get("key")) is not None:
         current = fields.get("delegation")
-        return {
+        replayed: dict[str, Any] = {
             "charter": path,
             "etag": actual,
             "delegation": current if isinstance(current, dict) else None,
             "next": [] if ctx.approval["state"] == "approved" else list(_APPROVE_NEXT),
         }
+        if ctx.attestation is not None:
+            replayed["attestation"] = ctx.attestation
+        return replayed
     if args["expect"] != actual:
         raise WriteRefused(
             "CONFLICT",
@@ -131,9 +136,12 @@ def delegate(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
         key=args.get("key"),
         index=ctx.index,
     )
-    return {
+    result: dict[str, Any] = {
         "charter": path,
         "etag": etag(updated),
         "delegation": value,
         "next": list(_APPROVE_NEXT),
     }
+    if ctx.attestation is not None:
+        result["attestation"] = ctx.attestation
+    return result

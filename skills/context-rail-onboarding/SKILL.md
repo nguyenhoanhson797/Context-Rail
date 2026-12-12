@@ -122,8 +122,10 @@ rail overview
 
 On a role-mode store, run `rail bot show` first (the old `rail agent show`
 still works). If it is enabled, these commands run as the local bot with no
-token. If it is disabled, ask the owner once to run `rail bot enable <bot>
---role <role> --anchor <anchor>` in a terminal or the local UI, then continue.
+token. If it is disabled, ask the owner in chat once, then run `rail bot enable
+<bot> --role <role> --anchor <anchor> --approved-by "<owner>" --user-approval
+"<their exact words>"` yourself (the owner may instead run it in a terminal or
+the local UI), then continue.
 
 Read the compiled surface, never `pack.yaml`:
 

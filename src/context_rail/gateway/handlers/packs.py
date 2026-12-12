@@ -234,15 +234,19 @@ def pack_create(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any
             "name": name,
             "from": resolved,
             "paths": [op.path for op in ops],
+            **({"attestation": ctx.attestation} if ctx.attestation is not None else {}),
         },
     }
     result = commit(ctx.store, ctx.manifest, ops, record, actor=actor, key=args.get("key"))
-    return {
+    value: dict[str, Any] = {
         "name": name,
         "paths": [op.path for op in ops],
         "record": result["record"],
         "approval": "pending",
     }
+    if ctx.attestation is not None:
+        value["attestation"] = ctx.attestation
+    return value
 
 
 def _with_starter_roles(ops: list[Op], target: str, pack: Any) -> list[Op]:
@@ -396,6 +400,7 @@ def pack_use(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
             "approval_target": f"pack:{target.name}",
             "candidate_snapshot": candidate,
             "candidate_digest": snapshot_digest(candidate),
+            **({"attestation": ctx.attestation} if ctx.attestation is not None else {}),
         },
     }
     inventory = _after_planning(store_inventory(store))
@@ -409,6 +414,8 @@ def pack_use(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
         inventory=inventory,
     )
     value["record"] = result["record"]
+    if ctx.attestation is not None:
+        value["attestation"] = ctx.attestation
     ctx.close()
     return value
 

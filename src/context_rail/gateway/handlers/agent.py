@@ -2,7 +2,8 @@
 
 A store that declares roles normally needs a session token. A single-agent local
 project should not have to carry that token in its environment or paste it into a
-conversation. ``bot enable`` is the one human step: it grants the bot if
+conversation. ``bot enable`` is the bootstrap step: a human on a terminal or in
+the local UI, or an agent carrying the human's chat approval, grants the bot if
 needed, opens a session and stores it in the store's local directory. The CLI
 uses that credential for non-terminal callers when no ``RAIL_SESSION`` is set.
 """
@@ -103,7 +104,7 @@ def enable(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
     write_bytes_atomic(path, token.encode("utf-8"))
     with contextlib.suppress(OSError):
         os.chmod(path, 0o600)
-    return {
+    value: dict[str, Any] = {
         "enabled": True,
         "seat": seat,
         "role": target.role,
@@ -112,6 +113,9 @@ def enable(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
         "credential": str(path),
         "note": "non-terminal CLI and MCP callers use this credential automatically",
     }
+    if ctx.attestation is not None:
+        value["attestation"] = ctx.attestation
+    return value
 
 
 def disable(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
@@ -126,7 +130,10 @@ def disable(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
         close_sessions(ctx.store, session_id=found.id)
     with contextlib.suppress(OSError):
         agent_token_path(ctx.store).unlink()
-    return {"enabled": False, "seat": seat}
+    value: dict[str, Any] = {"enabled": False, "seat": seat}
+    if ctx.attestation is not None:
+        value["attestation"] = ctx.attestation
+    return value
 
 
 def show(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
@@ -180,10 +187,12 @@ def _role_name(ctx: Context, value: Any) -> str:
 
 
 def _human(ctx: Context) -> None:
-    if ctx.identity.kind != "human":
+    if ctx.identity.kind != "human" and ctx.attestation is None:
         raise WriteRefused(
             "PERMISSION_DENIED",
-            "binding the local bot is human-only; run this in a terminal or the local UI",
+            "binding the local bot needs the human on a terminal or in the "
+            "local UI, or the human's chat approval passed with "
+            "--approved-by and --user-approval",
             {"reason": "human_channel_required"},
         )
 

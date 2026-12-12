@@ -220,7 +220,8 @@ Don't like the word "story"? Your pack gets to call it anything; the engine
 only knows "the unit".
 
 New pack: `rail ops pack create --name <name> --from <pack>`, edit the draft,
-switch with `rail ops pack use` (human-only).
+switch with `rail ops pack use` (human-only, or attested with the human's chat
+approval).
 
 ## The mental model in 60 seconds
 
@@ -535,7 +536,8 @@ A grant chooses one of three workspace modes; `none` is the default:
   durable task documents and the bot's documents, and renders no `AGENTS.md`.
 - **hosted** — the rail renders `tasks/<task>/AGENTS.md` and the bot's skill
   copies; the harness points the bot at the task folder. `rail bot render`
-  refreshes the copies; edited copies are reported and `--force` is human-only.
+  refreshes the copies; edited copies are reported and `--force` is human-only
+  or attested.
 
 The daily reads are deltas, not a second workspace:
 
@@ -617,17 +619,26 @@ is a read-only lens when the session belongs to another bot. The old
 
 Human-only actions - using a pack, granting a `human: true` role, and the first
 grant when no seat exists yet - need the human on a terminal or through the UI,
-never an agent session. The local agent credential is a seat session, not the
-human, so it does not satisfy these. Approval is different: a project-anchored
+or the human's chat approval carried by an agent (below). A bot session on its
+own never satisfies these, and neither does the local agent credential, which
+is a seat session, not the human. Approval is different: a project-anchored
 lead seat may sign it with its own session when the charter allows it, and the
 record names the signer and the human it was made for.
 
-`ops upgrade`, `ops adapters render` and `approve` also accept a chat
-attestation, so a human does not have to run the CLI for these three actions:
+The operational tools a human otherwise runs on a terminal accept a chat
+attestation, so a human does not have to run the CLI for them: `init`,
+`ops migrate`, `ops upgrade`, `ops rollback`, `ops adapters render` (including
+`--force` and `--hooks`), `ops sync` and its driver, `ops measure fix`,
+`ops codegraph setup`, `ops codegraph refresh` and `ops codegraph adopt`,
+`rail pack create`, `ops pack use`, `ops delegate`, `bot enable`, `bot disable`,
+`bot grant` (including the first grant and a `human: true` role), `bot render`
+(including `--force`) and `bot close`, plus `approve`:
 
 ```bash
 rail ops upgrade --confirm "UPGRADE store" \
   --approved-by "Ada" --user-approval "Yes, upgrade the store."
+rail bot enable impl-1 --role implementer --anchor send-invoice \
+  --approved-by "Ada" --user-approval "Yes, bind the local bot."
 rail approve charter --confirmer "Ada" \
   --user-approval "Yes, approve the charter." \
   --confirm "APPROVE charter"
@@ -671,11 +682,13 @@ current, that live project-anchored seat may run every operational action, or
 only the listed subset. A stale approval makes the delegation dormant until a
 fresh approval records the edited charter, and a delegate never widens its own
 list. `ops pack use`, `ops migrate`, `ops delegate`, `init`, `pack create` and a
-`--force` render stay human because they create, replace or install the boundary
-that authorizes the delegate. A store whose charter cannot load cannot delegate
-either: the human repairs it.
+`--force` render create, replace or install the boundary that authorizes the
+delegate, so they stay human-only on a bot session — but an agent carrying the
+human's chat approval may run them attested, as above. A store whose charter
+cannot load cannot delegate either: the human repairs it.
 
-Set or narrow it with the human-only command, then approve the edited charter:
+Set or narrow it with `ops delegate` (human-only, or attested with the human's
+chat words), then approve the edited charter:
 
 ```bash
 rail show charter                       # copy doc.etag

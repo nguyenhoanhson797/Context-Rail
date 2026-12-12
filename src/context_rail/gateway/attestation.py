@@ -18,8 +18,35 @@ from context_rail.store.write import WriteRefused
 
 __all__ = ["ATTESTED_TOOLS", "attestation"]
 
-#: The only tools a chat attestation may authorize.
-ATTESTED_TOOLS = frozenset({"upgrade", "adapters sync", "approve"})
+#: The only tools a chat attestation may authorize: the operational tools a
+#: human otherwise runs on a terminal (the ``OPS_HUMAN_ONLY`` set plus the
+#: delegation setter and the first bot grant), ``approve``, and the force
+#: variants of ``adapters sync`` and ``bot render``. An unattested anonymous
+#: or seat caller still earns the human-only refusal for every one of them.
+ATTESTED_TOOLS = frozenset(
+    {
+        "upgrade",
+        "adapters sync",
+        "approve",
+        "init",
+        "migrate",
+        "rollback",
+        "delegate",
+        "pack create",
+        "pack use",
+        "sync",
+        "sync driver",
+        "measure fix",
+        "codegraph setup",
+        "codegraph refresh",
+        "codegraph adopt",
+        "bot enable",
+        "bot disable",
+        "bot grant",
+        "bot render",
+        "bot close",
+    }
+)
 
 
 def attestation(
@@ -27,7 +54,7 @@ def attestation(
 ) -> dict[str, Any] | None:
     """The attestation this call carries, or ``None`` when it carries none.
 
-    ``upgrade`` and ``adapters sync`` need both ``approved_by`` and
+    Every attested tool except ``approve`` needs both ``approved_by`` and
     ``user_approval``. ``approve`` already requires ``confirmer``, so its
     ``user_approval`` is the only extra field. A partial pair is refused rather
     than silently ignored. A dry run writes nothing, so it never needs evidence.

@@ -203,7 +203,8 @@ Want your own words or steps?
 rail ops pack create --name <name> --from basic
 ```
 
-Edit the copy, then switch with `rail ops pack use` (human-only). Relabelling a
+Edit the copy, then switch with `rail ops pack use` (human-only, or attested
+with the human's chat approval). Relabelling a
 preset or retitling a screen never needs re-approval; changing a transition,
 placement, preset or operating block does.
 

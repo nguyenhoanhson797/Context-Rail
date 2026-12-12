@@ -311,8 +311,9 @@ active scene). The queue is focus-first and the brief's headline names it.
 ## Human touchpoints
 
 In a role-mode store, `rail bot show` enabled means these commands act as the
-local bot directly; if it is disabled, ask the owner once to run
-`rail bot enable <bot> --role <role> --anchor <anchor>`. The old
+local bot directly; if it is disabled, ask the owner in chat once, then run
+`rail bot enable <bot> --role <role> --anchor <anchor> --approved-by "<owner>"
+--user-approval "<their exact words>"` yourself. The old
 `rail agent show` / `rail agent enable` spellings still resolve.
 
 | When | Command | What to look for |

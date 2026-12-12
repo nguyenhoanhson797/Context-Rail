@@ -33,12 +33,15 @@ context-rail/.rail-local/    index, locks, sync progress
 tools (`ops migrate`, `ops pack use`, `ops delegate`) require an explicitly
 named human: `--actor human` or `RAIL_ACTOR=human`. In a store whose pack
 declares roles, `--actor` is refused: the human proves themselves with a
-terminal or the UI channel, or the charter delegates the action. `approve`
+terminal or the UI channel, the charter delegates the action, or an agent
+carries the human's attested chat approval. `approve`
 records its signer: a named lead may sign when the charter allows it
 (`approval.agents: true`, the default), naming the human in `--confirmer`.
-`ops upgrade`, `ops adapters render` and `approve` also accept the human's exact
-chat words as `--user-approval "<their words>"` (plus `--approved-by <human>`
-for the two operational actions). The record names the human, the verbatim text
+The operational tools (`init`, `ops migrate`, `ops upgrade`, `ops rollback`,
+`ops adapters render`, `ops sync`, `ops pack use`, `ops delegate`,
+`bot enable`/`bot grant` and friends) also accept the human's exact
+chat words as `--user-approval "<their words>"` plus `--approved-by <human>`.
+The record names the human, the verbatim text
 and the agent, and marks the claim unverified; a charter with
 `approval.agents: false` still requires a human signature for `approve`. A
 charter may also delegate named operational actions to one lead:
@@ -53,10 +56,13 @@ The block is part of the approved picture; the lead may run only those actions,
 only while the approval is current, and each use writes a `delegation.used`
 record. Set it as the human with `rail ops delegate <seat> --action <id>
 --expect <charter-etag> --confirm "DELEGATE <seat>"` (name mode: add `--actor
-human`; role mode: run on a terminal with no session), then approve the charter;
+human`; role mode: run on a terminal with no session, or attested with
+`--approved-by`/`--user-approval`), then approve the charter;
 `--remove` clears it.
 `ops pack use`, `ops migrate`, `init`, `pack create` and a `--force` render stay
-human: they replace or create the boundary that authorizes the delegate. Anyone with shell access as your OS user can act as you; use OS-level
+human on a bot session: they replace or create the boundary that authorizes
+the delegate. An agent may run them attested with the human's chat words.
+Anyone with shell access as your OS user can act as you; use OS-level
 isolation if you need a real boundary.
 
 ## Maintenance
@@ -216,8 +222,8 @@ rail ops rollback --target-class profile --target implementer --version 1
 - Start with `measure usage` to see where effort went, then `measure versions`
   to compare a candidate change. Both are observational only, never an
   auto-rollout; if the comparison regresses, `rollback` restores the earlier
-  version as a new one, a protected target needs the human, and nothing is
-  applied automatically.
+  version as a new one, a protected target needs the human or an attested chat
+  approval, and nothing is applied automatically.
 
 ## Speed budgets (fixed, tested in CI)
 

@@ -80,8 +80,8 @@ envelope as the CLI: `{"ok": true, "value": ...}` or `{"ok": false, "error":
 |---|---|---|
 | Read-only exploration | no actor, or `--actor cto` | MCP defaults to `cto` |
 | Normal agent work | `--actor cto` or a worker name | writes are attributed |
-| Human approval session | `--actor human` in a name-mode store; in a role-mode store run on a terminal or the UI channel with no `--actor` | a real human signature for `approve`; `ops migrate` and `ops pack use` are human-only |
-| Chat-approved operational action | the agent keeps its own name; asks in chat, then passes `--approved-by <human> --user-approval "<their exact words>"` | an unverified chat-attestation record for `ops upgrade`, `ops adapters render` or `approve` |
+| Human approval session | `--actor human` in a name-mode store; in a role-mode store run on a terminal or the UI channel with no `--actor` | a real human signature for `approve`; `ops migrate` and `ops pack use` are human-only or attested |
+| Chat-approved operational action | the agent keeps its own name; asks in chat, then passes `--approved-by <human> --user-approval "<their exact words>"` | an unverified chat-attestation record for the operational tools and `approve` |
 | Separate reviewer | `--actor reviewer` | separation from the implementer |
 
 The actor is a **workflow claim**, not authentication. It records who acted and

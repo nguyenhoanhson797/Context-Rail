@@ -121,7 +121,8 @@ make one superset pack with named workflows.
 
 ## 7. Migrating a legacy v1/v2 store
 
-`ops migrate` is human-only. It imports into a **fresh** store and refuses a
+`ops migrate` is human-only, or attested with the human's chat approval. It
+imports into a **fresh** store and refuses a
 structural target: a legacy store has no work graph, so it cannot render
 `{part_of}` or a `kind:` placement.
 
@@ -271,7 +272,8 @@ rail ops measure versions --target-class skill --target workspace/skills/<name>.
 Unknown counters stay `unknown`, money is not a counter, and a budget only warns.
 To steer, put the measurement or comparison in `rail work report` and let the
 human decide. `rail ops rollback` restores an earlier version as a new one when
-the target and delegation allow; a protected target needs the human. Nothing is
+the target and delegation allow; a protected target needs the human, or an
+attested agent carrying the human's chat approval. Nothing is
 applied or rolled back automatically.
 
 ## 16. Critical work that needs a human's consent

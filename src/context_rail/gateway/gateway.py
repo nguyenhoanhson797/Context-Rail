@@ -450,6 +450,12 @@ def _invoke(
                 ACTOR_NAMED.set(actor_named)
                 context.identity = Identity(kind="attested", name=resolved_actor)
             context.attestation = claimed
+        elif tool.name in {"init", "migrate"} and attested:
+            # No store context exists yet for these two; the attested agent is
+            # the named caller and its handler re-reads the claim from params.
+            resolved_actor = attested_name or "agent"
+            actor_named = True
+            ACTOR_NAMED.set(actor_named)
         elif tool.name not in {"init", "migrate"}:
             if context is None:
                 context = _open_context(store, resolved_actor, actor_named)
@@ -733,6 +739,25 @@ def _delegated_verdict(
     return True
 
 
+def _carries_attestation(
+    tool: Tool, params: dict[str, Any], context: Context | None
+) -> bool:
+    """Whether this call carries the human's chat approval for an attested tool.
+
+    ``init`` and ``migrate`` run without a store context, so their claim is
+    re-read from the parameters; every other tool carries it on the context.
+    A partial claim was already refused by ``invoke`` before authorization.
+    """
+    if context is not None and context.attestation is not None:
+        return True
+    if tool.name not in ATTESTED_TOOLS:
+        return False
+    try:
+        return attestation_for(tool.name, params) is not None
+    except Exception:  # noqa: BLE001 - a malformed claim earns no lane here
+        return False
+
+
 def _authorize(
     tool: Tool,
     params: dict[str, Any],
@@ -749,7 +774,7 @@ def _authorize(
     ):
         return fail(
             "PERMISSION_DENIED",
-            "an attested caller may only read, upgrade, render or approve",
+            "an attested caller may only read or run an attested operation",
             {
                 "reason": "attestation_scope",
                 "tool": tool.name,
@@ -763,8 +788,11 @@ def _authorize(
     if tool.name == "adapters sync" and (params.get("force") or params.get("hooks")):
         # Replacing a hand-edited generated file, or installing hooks that change
         # how the person's tool behaves, is a human action even under a
-        # delegation, so it is checked before the delegation is considered.
-        if context is None or not context.identity.human:
+        # delegation, so it is checked before the delegation is considered. The
+        # human's chat approval attested on this call counts, with the typed
+        # force phrase still required below.
+        attested_force = _carries_attestation(tool, params, context)
+        if context is None or not (context.identity.human or attested_force):
             return fail(
                 "PERMISSION_DENIED",
                 "forcing generated adapter files is a human-only action"
@@ -783,11 +811,7 @@ def _authorize(
                 },
             )
         return None
-    if (
-        context is not None
-        and context.attestation is not None
-        and tool.name in ATTESTED_TOOLS
-    ):
+    if tool.name in ATTESTED_TOOLS and _carries_attestation(tool, params, context):
         # The caller carries the human's chat words; the handler keeps the
         # phrase and records the claim as unverified.
         return None

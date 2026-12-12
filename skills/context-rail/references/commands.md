@@ -121,11 +121,13 @@ compatibility spellings `rail seat list`, `rail seat grant`, `rail seat revoke`,
 - `bot enable` is the one-step local path: it grants the bot if needed, resets
   its sessions and writes a local credential. The CLI and MCP server use it for
   non-terminal callers; the bot runs commands directly with no `RAIL_SESSION`.
-  It is human-only; `bot show` reports it and `bot disable` removes it. The
+  It needs a terminal/UI human or the human's attested chat approval;
+  `bot show` reports it and `bot disable` removes it. The
   credential is a local bearer token, not a human signature; use explicit
   sessions for a shared or remote store.
 - `bot grant` is human-only for a `human: true` role and for the first grant
-  when no granting bot exists. A live bot may grant only inside its
+  when no granting bot exists, unless the caller carries the human's attested
+  chat approval. A live bot may grant only inside its
   `can.grant` and write reach. `bot revoke` closes the target's sessions and
   every bot it granted. The mode defaults to `none`; `external` and `hosted`
   are explicit opt-ins and must fit the role's `workspace` ceiling.
@@ -140,15 +142,17 @@ compatibility spellings `rail seat list`, `rail seat grant`, `rail seat revoke`,
   shadow a command.
 - `bot render` refreshes a hosted bot's `tasks/<task>/AGENTS.md` files and
   `bots/<bot>/skills/<name>/SKILL.md` copies. Unedited copies refresh; an
-  edited copy refuses the batch. `--force` is human-only.
+  edited copy refuses the batch. `--force` is human-only or attested.
 - `rail <bot> ...` is a lens. The bot's own session may read and write; another
   bot's session gives a read-only view only when the target anchor is inside
   the caller's read reach; a terminal with no session gets a read-only view.
 - A caller with no session, no local bot credential and no terminal has read
   tools and an empty reach. In role mode `--actor` is refused.
 - Human-only actions (`ops migrate`, `ops upgrade`, `ops pack use`, `ops
-  delegate`, a `human: true` grant, the first grant) need a terminal human or the
-  UI channel; a session caller is never human. Two exceptions are recorded with
+  delegate`, a `human: true` grant, the first grant) need a terminal human, the
+  UI channel, or an agent carrying the human's exact chat words
+  (`--approved-by`/`--user-approval`, recorded `verified: false`); a session
+  caller on its own is never human. Two more exceptions are recorded with
   their signer: `approve` lets a project-anchored lead bot sign when the charter
   allows it, and a charter `delegation` block lets that bot run the named
   operational actions while the approval is current.
@@ -159,7 +163,8 @@ compatibility spellings `rail seat list`, `rail seat grant`, `rail seat revoke`,
   starter roles, without selecting it; it refuses a version-1 source and an
   extending pack without its own `operating` block.
 - In a role-mode store, run `ops pack use` yourself in a terminal (or through
-  the UI); `--actor` is refused and a session is never human. A project-anchored
+  the UI), or attested with `--approved-by`/`--user-approval`; `--actor` is
+  refused and a session on its own is never human. A project-anchored
   lead bot may sign `approve` with its own session; other bots cannot.
 - MCP in role mode lists read tools plus the write tools the bot's role holds;
   a legacy store and the human still see the whole table.
