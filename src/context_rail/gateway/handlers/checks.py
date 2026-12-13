@@ -43,6 +43,7 @@ from context_rail.model.cto import (
     parse_check,
     parse_verdict,
 )
+from context_rail.model.errors import ModelError
 from context_rail.model.fields import SLUG_RE, glob_regex
 from context_rail.model.pack import Preset
 from context_rail.runner import git as git_runner
@@ -309,6 +310,46 @@ def verify(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
         "passed": bool(results) and all(entry["passed"] for entry in results),
         "reason": next((entry["reason"] for entry in results if entry["reason"]), None),
     }
+
+
+def verify_item(
+    ctx: Context,
+    item: str,
+    *,
+    worktree: Any = None,
+    key: str | None = None,
+    actor: str,
+) -> dict[str, Any]:
+    """Run every executable check an item declares, for a bundled submit.
+
+    A refusal inside verification (no declared checks, an invalid spec)
+    never undoes the record the caller just wrote: it is reported in the
+    returned verdicts, mirroring how a review still stands when its
+    review-mode checks cannot verify.
+    """
+    ctx.index.sync()
+    if not query.check_states(ctx.index, item):
+        return {"verdicts": [], "passed": False, "reason": "no_checks_declared"}
+    try:
+        return verify(
+            ctx,
+            {
+                "target": item,
+                "worktree": worktree,
+                "verdict": None,
+                "evidence": [],
+                "confirm": None,
+                "key": key,
+            },
+            actor,
+        )
+    except (WriteRefused, ModelError) as exc:
+        return {
+            "verdicts": [],
+            "passed": False,
+            "reason": exc.message,
+            "code": exc.code,
+        }
 
 
 def check_decision(ctx: Context, params: Mapping[str, Any]) -> str:

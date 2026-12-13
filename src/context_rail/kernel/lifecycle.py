@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from context_rail.model.pack import Pack, Workflow
 
-__all__ = ["category_of", "check_transition"]
+__all__ = ["category_of", "check_transition", "done_target"]
 
 
 def check_transition(workflow: Workflow, current: str, target: str) -> str | None:
@@ -29,3 +29,20 @@ def check_transition(workflow: Workflow, current: str, target: str) -> str | Non
 def category_of(pack: Pack, status: str) -> str | None:
     """The category a status belongs to, or ``None`` for an unknown status."""
     return pack.statuses.get(status)
+
+
+def done_target(pack: Pack, workflow: Workflow, current: str) -> str | None:
+    """The done-category status reachable from ``current``, when exactly one is meant.
+
+    The literal ``done`` status wins when reachable; otherwise a single
+    done-category candidate is the target. No candidate, or several with no
+    literal ``done``, has no unambiguous target.
+    """
+    candidates = [
+        status
+        for status in workflow.transitions.get(current, ())
+        if category_of(pack, status) == "done"
+    ]
+    if "done" in candidates:
+        return "done"
+    return candidates[0] if len(candidates) == 1 else None

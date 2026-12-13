@@ -21,6 +21,7 @@ import os
 import sys
 import time
 import traceback
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from functools import cached_property
 from importlib import import_module
@@ -161,6 +162,22 @@ _COMPILED_SURFACE = frozenset(
 #: list narrows it; a decision edits the target, so it needs what ``update`` needs.
 _OPEN_TO_PROFILES = frozenset({"alias propose"})
 _DECIDES_AS_UPDATE = frozenset({"alias accept", "alias reject"})
+
+
+def _bundled_tool(tool_name: str, params: Mapping[str, Any]) -> str | None:
+    """The extra step a bundled flag runs inside ``tool_name``, if any.
+
+    ``result --verify`` also runs checks and ``review --close`` also moves;
+    the facade spellings bundle the same steps. The bundled step keeps its
+    own permission: naming the wrapper never grants the wrapped verb.
+    """
+    if params.get("verify") and tool_name in ("result", "task submit"):
+        return "verify"
+    if params.get("close") and tool_name in ("review", "task review"):
+        return "move"
+    return None
+
+
 #: Tools whose dry_run is a read-only preview, so it needs no actor.
 _PREVIEW_TOOLS = frozenset({"upgrade"})
 
@@ -896,6 +913,19 @@ def _authorize(
                 f"profile {actor!r} may not use {tool.name!r}",
                 {
                     "tool": tool.name,
+                    "profile": actor,
+                    "allowed_methods": list(profile.allowed_methods),
+                },
+            )
+        bundled = _bundled_tool(tool.name, params)
+        if bundled is not None and profile is not None and bundled not in allowed:
+            return fail(
+                "PERMISSION_DENIED",
+                f"profile {actor!r} may not use {bundled!r}",
+                {
+                    "reason": "bundled_step_not_in_profile",
+                    "tool": bundled,
+                    "base_tool": tool.name,
                     "profile": actor,
                     "allowed_methods": list(profile.allowed_methods),
                 },

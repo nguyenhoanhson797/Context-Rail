@@ -10,7 +10,13 @@ from context_rail.context import loops as loop_context
 from context_rail.context import operating, recipes, surface
 from context_rail.core.util import now_iso
 from context_rail.gateway.gateway import Context
-from context_rail.gateway.handlers import candidates, docs as docs_handler, results, reviews
+from context_rail.gateway.handlers import (
+    candidates,
+    checks as checks_handler,
+    docs as docs_handler,
+    results,
+    reviews,
+)
 from context_rail.gateway.handlers.common import (
     checkout,
     read_doc,
@@ -373,66 +379,89 @@ def task_submit(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any
         ctx.index.sync()
         saved = replay(ctx.store, key)
         if saved is not None:
-            return _replayed_submit(ctx, slug, saved)
-        loop_context.check_submit_brief(ctx, slug)
-        candidate_commit = None
-        extra: list[dict[str, Any]] = []
-        commit = args.get("commit")
-        if commit is None:
-            latest = query.latest_candidate(ctx.index, slug)
-            if latest is not None:
-                commit = latest["commit"]
-        existing = _existing_candidate(ctx, slug, commit)
-        if commit is not None and existing is None:
-            _require_candidate(ctx)
-            payload, _budgets, recorded = candidates._payload(
-                ctx, {**args, "item": slug, "commit": commit}, actor
-            )
-            if recorded is not None:
-                existing = _candidate_for_commit(ctx, slug, recorded.get("commit"))
-            else:
-                assert payload is not None
-                candidate_commit = payload["commit"]
-                extra.append(
-                    {"kind": CANDIDATE_KIND, "about": [slug], "data": payload}
-                )
-        result_args = {
-            **args,
-            "item": slug,
-            "commit": None if candidate_commit is not None else commit,
-        }
-        request, _ = results._prepare(
-            ctx, result_args, actor, resolved_candidate=candidate_commit
-        )
-        committed = commit_records(
-            ctx.store,
-            ctx.manifest,
-            [],
-            request,
+            value = _replayed_submit(ctx, slug, saved)
+        else:
+            value = _submit_fresh(ctx, args, actor, slug, key)
+    if not args.get("verify"):
+        return value
+    return {
+        **value,
+        "checks": checks_handler.verify_item(
+            ctx,
+            slug,
+            worktree=args.get("worktree"),
+            key=None if key is None else f"{key}:verify",
             actor=actor,
-            key=key,
-            index=ctx.index,
-            extra_records=extra,
+        ),
+    }
+
+
+def _submit_fresh(
+    ctx: Context,
+    args: dict[str, Any],
+    actor: str,
+    slug: str,
+    key: str | None,
+) -> dict[str, Any]:
+    loop_context.check_submit_brief(ctx, slug)
+    candidate_commit = None
+    extra: list[dict[str, Any]] = []
+    commit = args.get("commit")
+    if commit is None:
+        latest = query.latest_candidate(ctx.index, slug)
+        if latest is not None:
+            commit = latest["commit"]
+    existing = _existing_candidate(ctx, slug, commit)
+    if commit is not None and existing is None:
+        _require_candidate(ctx)
+        payload, _budgets, recorded = candidates._payload(
+            ctx, {**args, "item": slug, "commit": commit}, actor
         )
-        stored = query.result_by_record(ctx.index, committed["record"])
-        if stored is None:
-            raise WriteRefused(
-                "INTEGRATION_FAILURE",
-                "the result was written but is not in the index yet",
-                {"record": committed["record"]},
+        if recorded is not None:
+            existing = _candidate_for_commit(ctx, slug, recorded.get("commit"))
+        else:
+            assert payload is not None
+            candidate_commit = payload["commit"]
+            extra.append(
+                {"kind": CANDIDATE_KIND, "about": [slug], "data": payload}
             )
-        candidate_row = (
-            existing
-            if existing is not None
-            else _candidate_for_commit(ctx, slug, candidate_commit)
+    result_args = {
+        **args,
+        "item": slug,
+        "commit": None if candidate_commit is not None else commit,
+    }
+    request, _ = results._prepare(
+        ctx, result_args, actor, resolved_candidate=candidate_commit
+    )
+    committed = commit_records(
+        ctx.store,
+        ctx.manifest,
+        [],
+        request,
+        actor=actor,
+        key=key,
+        index=ctx.index,
+        extra_records=extra,
+    )
+    stored = query.result_by_record(ctx.index, committed["record"])
+    if stored is None:
+        raise WriteRefused(
+            "INTEGRATION_FAILURE",
+            "the result was written but is not in the index yet",
+            {"record": committed["record"]},
         )
-        return {
-            "result": results._receipt(stored, replayed=False),
-            "candidate": None
-            if candidate_row is None
-            else candidates._value(ctx, candidate_row, replayed=False),
-            "replayed": False,
-        }
+    candidate_row = (
+        existing
+        if existing is not None
+        else _candidate_for_commit(ctx, slug, candidate_commit)
+    )
+    return {
+        "result": results._receipt(stored, replayed=False),
+        "candidate": None
+        if candidate_row is None
+        else candidates._value(ctx, candidate_row, replayed=False),
+        "replayed": False,
+    }
 
 
 def task_review(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:

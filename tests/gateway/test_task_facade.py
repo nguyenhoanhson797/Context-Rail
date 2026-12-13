@@ -457,6 +457,114 @@ def test_today_is_task_scoped_and_bounded(role_store: SimpleNamespace) -> None:
     assert [task["slug"] for task in scoped["value"]["tasks"]] == [role_store.o2]
 
 
+def _declare_result_check(
+    store: Path, tmp_path: Path, slug: str, target: str, seat: str
+) -> None:
+    spec = tmp_path / f"{slug}.json"
+    spec.write_text(
+        json.dumps({"schema": 1, "mode": "result", "acceptance": False}),
+        encoding="utf-8",
+        newline="\n",
+    )
+    declared = as_seat(
+        store,
+        seat,
+        "check",
+        {
+            "slug": slug,
+            "target": target,
+            "spec_file": str(spec),
+            "expect": "absent",
+        },
+    )
+    assert is_ok(declared), declared
+
+
+def test_task_submit_verify_needs_the_verify_permission(
+    role_store: SimpleNamespace, tmp_path: Path
+) -> None:
+    store = role_store.store
+    grant(store, "impl-a", "implementer", role_store.o1, "external")
+    assert is_ok(as_seat(store, "lead-1", "task start", {"item": role_store.o1}))
+    _declare_result_check(
+        store, tmp_path, f"{role_store.o1}-check", role_store.o1, "lead-1"
+    )
+    body = submit_body(tmp_path)
+
+    refused = as_seat(
+        store,
+        "impl-a",
+        "task submit",
+        {
+            "item": role_store.o1,
+            "body_file": str(body),
+            "verify": True,
+        },
+        task=role_store.o1,
+    )
+    assert refusal(refused) == ("PERMISSION_DENIED", "preset_not_in_can_verify")
+    assert records_of(store, "result.recorded") == []
+
+    submitted = as_seat(
+        store,
+        "lead-1",
+        "task submit",
+        {
+            "item": role_store.o1,
+            "body_file": str(body),
+            "verify": True,
+        },
+    )
+    assert is_ok(submitted), submitted
+    assert submitted["value"]["checks"]["passed"] is True
+    assert [row["check"] for row in submitted["value"]["checks"]["verdicts"]] == [
+        f"{role_store.o1}-check"
+    ]
+
+
+def test_task_review_close_needs_the_move_permission(
+    role_store: SimpleNamespace, tmp_path: Path
+) -> None:
+    store = role_store.store
+    grant(store, "impl-a", "implementer", role_store.o1, "external")
+    grant(store, "rev-a", "reviewer", role_store.o1, "external")
+    assert is_ok(as_seat(store, "lead-1", "task start", {"item": role_store.o1}))
+    root = prepare_repo(store)
+    commit = commit_change(root)
+    body = submit_body(tmp_path)
+    submitted = as_seat(
+        store,
+        "impl-a",
+        "task submit",
+        {
+            "item": role_store.o1,
+            "commit": commit,
+            "body_file": str(body),
+            "model": "model-a",
+        },
+        task=role_store.o1,
+    )
+    assert is_ok(submitted), submitted
+
+    notes = write_review_notes_for_test(store, role_store.o1, tmp_path)
+    refused = as_seat(
+        store,
+        "rev-a",
+        "task review",
+        {
+            "item": role_store.o1,
+            "commit": commit,
+            "verdict": "approve",
+            "notes_file": str(notes),
+            "model": "model-b",
+            "close": True,
+        },
+        task=role_store.o1,
+    )
+    assert refusal(refused) == ("PERMISSION_DENIED", "status_not_in_can_move")
+    assert records_of(store, "review.verdict") == []
+
+
 def test_today_marks_a_task_folder_older_than_the_model(
     role_store: SimpleNamespace,
 ) -> None:

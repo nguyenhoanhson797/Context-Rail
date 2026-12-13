@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from context_rail.context import loops as loop_context
+from context_rail.gateway.handlers import checks as checks_handler
 from context_rail.gateway.handlers.common import (
     STDIN,
     parse_set_values,
@@ -172,10 +173,27 @@ def record_result(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, A
         if saved is not None:
             record_id = saved.get("record") or ""
             found = query.result_by_record(ctx.index, record_id) if record_id else None
-            if found is None:
-                return {"record": saved.get("record"), "replayed": True}
-            return _receipt(found, replayed=True)
-        return _record(ctx, args, actor, key)
+            value = (
+                {"record": saved.get("record"), "replayed": True}
+                if found is None
+                else _receipt(found, replayed=True)
+            )
+        else:
+            value = _record(ctx, args, actor, key)
+    if args.get("verify"):
+        item = value.get("item") or args.get("item")
+        if isinstance(item, str) and item.strip():
+            value = {
+                **value,
+                "checks": checks_handler.verify_item(
+                    ctx,
+                    item.strip(),
+                    worktree=args.get("worktree"),
+                    key=None if key is None else f"{key}:verify",
+                    actor=actor,
+                ),
+            }
+    return value
 
 
 def _prepare(

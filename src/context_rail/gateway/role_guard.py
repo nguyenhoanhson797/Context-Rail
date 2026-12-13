@@ -20,7 +20,7 @@ from context_rail.core.util import load_yaml
 from context_rail.gateway.attestation import ATTESTED_TOOLS
 from context_rail.gateway.delegation import DELEGATED_TOOLS
 from context_rail.gateway.tools import TOOLS
-from context_rail.kernel.lifecycle import category_of
+from context_rail.kernel.lifecycle import category_of, done_target
 from context_rail.model.roles import master_role, role_tools
 from context_rail.store import query
 from context_rail.store.index import Index
@@ -552,6 +552,9 @@ def authorize_role(
     if tool.name == "add":
         return _check_add(context, role, reach, targets)
     if tool.name in _ITEM_TOOLS:
+        bundled = _bundled_refusal(context, role, reach, tool.name, params)
+        if bundled is not None:
+            return bundled
         return _check_item(context, tool.name, role, reach, targets)
     return _check_document(context, tool.name, role, reach, targets, identity.name)
 
@@ -668,7 +671,7 @@ def _check_task_tool(
                 f"role {role.name!r} may not {key} {preset!r}",
                 reach_hint(reach, context.identity.name),
             )
-    return None
+    return _bundled_refusal(context, role, reach, tool_name, params)
 
 
 def _check_loop_tool(
@@ -1087,6 +1090,49 @@ def _check_action(
             f"{slug!r} is outside the bot's write reach",
             reach_hint(reach, context.identity.name),
         )
+    return None
+
+
+def _bundled_refusal(
+    context: Context,
+    role: Any,
+    reach: ReachSet | None,
+    tool_name: str,
+    params: Mapping[str, Any],
+) -> dict[str, Any] | None:
+    """Refusal when a bundled ``--verify``/``--close`` outruns the role.
+
+    The wrapped verb keeps its own rule: ``--verify`` needs ``can.verify``
+    for the item's preset, ``--close`` needs the done target in ``can.move``.
+    An unknown item is left for the handler to answer NOT_FOUND.
+    """
+    if params.get("verify") and tool_name in ("result", "task submit"):
+        item = _text(params.get("item")) or context.identity.task
+        targets = targets_for("verify", {"target": item}, context)
+        return _check_item(context, "verify", role, reach, targets)  # type: ignore[arg-type]
+    if params.get("close") and tool_name in ("review", "task review"):
+        item = _text(params.get("item")) or context.identity.task
+        row = _doc(context.index, item)
+        if row is None:
+            return None
+        status_row = context.index.conn.execute(
+            "SELECT status FROM docs WHERE slug = ? AND primitive = 'item' "
+            "AND broken = 0 ORDER BY path LIMIT 1",
+            (item,),
+        ).fetchone()
+        status = status_row[0] if status_row is not None else None
+        workflow = context.pack.workflow_for(row[1] or "")
+        target = done_target(context.pack, workflow, status or "")
+        if target is None:
+            return _refuse(
+                "status_not_in_can_move",
+                f"role {role.name!r} may not move {row[1]!r} to 'done'",
+                reach_hint(reach, context.identity.name),
+                preset=row[1],
+                status="done",
+            )
+        targets = targets_for("move", {"slug": item, "status": target}, context)
+        return _check_document(context, "move", role, reach, targets, context.identity.name)  # type: ignore[arg-type]
     return None
 
 

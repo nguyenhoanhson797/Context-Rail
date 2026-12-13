@@ -32,7 +32,13 @@ Begin every session with `rail start` and end it with `rail pending`; each
 response about an item names the `next_step`. For code, `rail task submit
 <item> --commit <sha> --body-file <md>` records the candidate and the result in
 one call; the separate `candidate` then `result --commit` calls remain for the
-explicit two-step form.
+explicit two-step form. Add `--verify` to `work result` or `task submit` to run
+the item's declared checks in the same call (the verdicts ride in the
+response's `checks` field), and `--close` to `work review` or `task review`
+to move the item to done on an approve verdict — the etag is read fresh
+inside the call, and the full done gate still decides. The bundled step keeps
+its own permission (`verify`/`move`), so a profile or role without it refuses
+before anything is recorded.
 
 Steps 1, 3–6 and 7/8 are rail commands. Working/committing is your tool, in
 your own checkout. Move is `rail change move`, which the item's gate allows or
@@ -48,12 +54,12 @@ rail task [<item>]                              # the current loop step and its 
 
 rail work brief <item> [--role implementer|reviewer] [--commit <sha>] [--max-chars N]
 rail work result <item> --body-file <md> [--commit <sha>] [--outcome completed|partial|blocked|failed]
-                 [--set <k=v>]... [--model <text>] [--harness <text>] [--key <k>]
+                 [--set <k=v>]... [--model <text>] [--harness <text>] [--verify] [--worktree <path>] [--key <k>]
 rail work candidate <item> --commit <sha> [--base <sha>] [--model <text>] [--harness <text>]
                     [--usage NAME=NUMBER]... [--duration SECONDS] [--key <k>]
 rail check run <item> [--worktree <path>]       # the declared checks (incl. mode: result)
 rail work review <item> [--commit <sha>] [--result <id>] --verdict approve|reject
-                 [--notes-file <md>] [--set <k=v>]... [--key <k>]
+                 [--notes-file <md>] [--set <k=v>]... [--close] [--key <k>]
 rail change move <item> <status> --expect <etag>
 
 rail work report [<item>] [--candidate <sha>] --report-file <json>

@@ -9,13 +9,20 @@ from typing import TYPE_CHECKING, Any
 
 from context_rail.context import loops as loop_context
 from context_rail.gateway.handlers import checks as checks_handler
-from context_rail.gateway.handlers.common import STDIN, checkout, preset_for, read_stdin_text
+from context_rail.gateway.handlers.common import (
+    STDIN,
+    checkout,
+    preset_for,
+    read_doc,
+    read_stdin_text,
+)
 from context_rail.gateway.handlers.independence import independence_refusal
 from context_rail.gateway.handlers.results import (
     artifact_fields,
     read_result_body,
     read_stdin_result_body,
 )
+from context_rail.kernel.lifecycle import done_target
 from context_rail.kernel.rights import separation_problem
 from context_rail.model.candidate import TEXT_CAP
 from context_rail.model.errors import ModelError
@@ -27,6 +34,7 @@ from context_rail.model.results import (
 )
 from context_rail.runner import git
 from context_rail.store import query
+from context_rail.store.doc import etag
 from context_rail.store.location import local_dir
 from context_rail.store.lock import store_lock
 from context_rail.store.results import select_result
@@ -45,17 +53,92 @@ _VERDICTS = ("approve", "reject")
 def record_review(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
     """Record one reviewer verdict, then verify review-mode checks."""
     key = args.get("key")
+    fresh = False
     with store_lock(ctx.store):
         ctx.index.sync()
         saved = replay(ctx.store, key)
         if saved is not None:
             found = query.review_by_record(ctx.index, saved.get("record") or "")
             if found is None:
-                return {"record": saved.get("record"), "replayed": True}
-            return {**_review_value(found), "checks_verified": [], "replayed": True}
-        value = _record_review(ctx, args, actor, key)
-    value["checks_verified"] = verify_review_checks(ctx, value["item"], actor)
+                value = {"record": saved.get("record"), "replayed": True}
+            else:
+                value = {**_review_value(found), "checks_verified": [], "replayed": True}
+        else:
+            value = _record_review(ctx, args, actor, key)
+            fresh = True
+    if fresh:
+        value["checks_verified"] = verify_review_checks(ctx, value["item"], actor)
+    if args.get("close"):
+        value = _close_after_review(ctx, value, args, actor)
     return value
+
+
+def _close_after_review(
+    ctx: Context,
+    value: dict[str, Any],
+    args: dict[str, Any],
+    actor: str,
+) -> dict[str, Any]:
+    """Move an approved item to done, reading its etag fresh in this call.
+
+    The review above binds the item digest it judged; the move re-reads the
+    etag under the store lock and re-runs the full done gate, so a stale
+    approval still cannot close a changed item. A refused close leaves the
+    review standing; retrying with the same key replays it and retries here.
+    """
+    item = value.get("item") or args.get("item")
+    if not isinstance(item, str) or not item.strip():
+        raise WriteRefused(
+            "VALIDATION_FAILED",
+            "close needs the reviewed item",
+            {"reason": "item_required", "param": "item"},
+        )
+    item = item.strip()
+    if (value.get("verdict") or args.get("verdict")) != "approve":
+        return {**value, "moved": False}
+    ctx.index.sync()
+    row = ctx.index.conn.execute(
+        "SELECT path, preset, status, category FROM docs WHERE slug = ? "
+        "AND primitive = 'item' AND broken = 0 ORDER BY path LIMIT 1",
+        (item,),
+    ).fetchone()
+    if row is None:
+        raise WriteRefused(
+            "NOT_FOUND", f"{item!r} is not an item", {"reason": "item_unknown", "item": item}
+        )
+    path, preset, status, category = row
+    if category == "done":
+        return {**value, "moved": False, "already_closed": True, "status": status}
+    workflow = ctx.pack.workflow_for(preset or "")
+    target = done_target(ctx.pack, workflow, status or "")
+    if target is None:
+        raise WriteRefused(
+            "INVALID_STATE",
+            f"item {item!r} has no unambiguous done move from {status!r}",
+            {
+                "reason": "no_done_move",
+                "item": item,
+                "status": status,
+                "command": f"rail change move {item} <done status> --expect <etag>",
+            },
+        )
+    from context_rail.gateway.handlers import docs as docs_handler
+
+    data, _doc = read_doc(ctx.store, path)
+    key = args.get("key")
+    docs_handler.move(
+        ctx,
+        {
+            "slug": item,
+            "status": target,
+            "expect": etag(data),
+            "resolution": None,
+            "confirm": None,
+            "key": None if key is None else f"{key}:close",
+        },
+        actor,
+    )
+    return {**value, "moved": True, "status": target, "to": target}
 
 
 def _record_review(
