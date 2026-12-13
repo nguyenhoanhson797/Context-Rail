@@ -555,9 +555,15 @@ def _brief_sections(
     approval_section = by_key["approval"]
     approval_section.fixed.append(f"charter approval: {approval['state']}")
     if approval["state"] != "approved":
-        approval_section.fixed.append(
-            "blocked: nothing executes until the charter is approved"
-        )
+        policy = context.policy
+        if policy is not None and getattr(policy, "mode", "full") == "solo":
+            approval_section.fixed.append(
+                "solo mode: charter approval is skipped; quality gates still apply"
+            )
+        else:
+            approval_section.fixed.append(
+                "blocked: nothing executes until the charter is approved"
+            )
         changed = _changed_protected(approval.get("changed"))
         if changed:
             approval_section.fixed.append(f"changed since approval: {changed}")

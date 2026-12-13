@@ -36,3 +36,26 @@ def test_a_reviewer_may_record_a_review_in_solo_mode(approved_store: Path) -> No
 
     assert not is_ok(response), response
     assert response["error"]["code"] != "PERMISSION_DENIED", response
+
+
+def test_overview_in_solo_mode_does_not_claim_execution_is_blocked(
+    approved_store: Path,
+) -> None:
+    store = approved_store
+    charter = store / "charter.md"
+    charter.write_text(
+        charter.read_text(encoding="utf-8") + "\n# drift after approval\n",
+        encoding="utf-8",
+    )
+    assert is_ok(invoke("reindex", {}, store=store, actor="human"))
+
+    full = invoke("overview", {}, store=store, actor="cto")
+    assert is_ok(full), full
+    assert "blocked: nothing executes until the charter is approved" in full["value"]["text"]
+
+    _make_solo(store)
+    solo = invoke("overview", {}, store=store, actor="cto")
+    assert is_ok(solo), solo
+    text = solo["value"]["text"]
+    assert "blocked: nothing executes" not in text
+    assert "solo mode: charter approval is skipped" in text
