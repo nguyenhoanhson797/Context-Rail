@@ -109,6 +109,13 @@ rail ops pack show --name scrum        # operating block or "neutral", three dig
 rail ops pack create --name team --from scrum
 ```
 
+Switching packs is a human operation, but an agent may run it attested with
+the human's exact chat words (the record marks the claim unverified):
+
+```powershell
+rail ops pack use --name ui-loop --expect <rail.yaml etag> --approved-by "<human>" --user-approval "<their exact words>"
+```
+
 - `semantic_digest` covers statuses, workflows, quality, presets, fields,
   actions, `operating`, placement and policy. It is the approval and
   compatibility target.

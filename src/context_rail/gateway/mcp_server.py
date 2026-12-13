@@ -6,6 +6,8 @@ import json
 import os
 from pathlib import Path
 
+from typing import Any
+
 import anyio
 import mcp.types as types
 from mcp.server import Server
@@ -25,9 +27,29 @@ from context_rail.gateway.gateway import _open_context, invoke
 from context_rail.gateway.identity import resolve_identity, roles_declared
 from context_rail.gateway.mcp_schema import input_schema, read_only_hint, tool_meta
 from context_rail.gateway.role_guard import tools_for
+from context_rail.model.roles import master_role
 from context_rail.gateway.tools import TOOLS, listed_names
 
 _SESSION_COMMAND = "rail bot open <bot> --print-env"
+
+
+def _default_listing(context: Any) -> str:
+    """The listing a scoped MCP session gets when none was chosen.
+
+    A worker bot sees the small agent listing; the bot holding the master
+    role plans the work, so it sees the lead listing like the human does.
+    The listing only narrows visibility — ``tools_for`` already intersected
+    it with what the seat's role may call.
+    """
+    identity = context.identity
+    if identity.kind != "seat":
+        return "lead"
+    operating = getattr(context.pack, "operating", None)
+    master = master_role(operating.roles) if operating is not None else None
+    role = identity.role
+    if master is not None and role is not None and role.name == master.name:
+        return "lead"
+    return "agent"
 
 
 def build_server(
@@ -43,8 +65,9 @@ def build_server(
     it with every call. A store that declares roles and has no session is read
     only, and the actor name is never sent: role mode refuses one. ``audience``
     narrows only the listing: a call to an unlisted tool still goes through
-    ``invoke`` and its permission checks. Left out, a bot session lists the
-    ``agent`` tools and anyone else the ``lead`` tools; ``full`` lists them all.
+    ``invoke`` and its permission checks. Left out, a worker bot session lists
+    the ``agent`` tools, a bot holding the master role lists the ``lead``
+    tools like anyone else, and ``full`` lists them all.
     """
     chosen = None if audience is None else listed_names(audience)
     pinned_session = session if session is not None else _environment_session(store)
@@ -69,8 +92,7 @@ def build_server(
             context.identity = resolve_identity(
                 context, actor=None, session=pinned_session, tty=False
             )
-            default = "agent" if context.identity.kind == "seat" else "lead"
-            return tools_for(context) & (chosen or listed_names(default))
+            return tools_for(context) & (chosen or listed_names(_default_listing(context)))
         except Exception:
             return frozenset()
         finally:

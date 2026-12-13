@@ -50,9 +50,12 @@ def test_a_validator_session_lists_only_read_and_report_tools(
 def test_a_lead_session_lists_its_can_tools(role_store: SimpleNamespace) -> None:
     session = open_test_session(role_store.store, role_store.lead)
 
-    listed = {tool["name"] for tool in mcp_list(role_store.store, session=session)}
+    listed = {
+        tool["name"]
+        for tool in mcp_list(role_store.store, session=session, audience=None)
+    }
 
-    assert {"add", "verify", "report", "triage"} <= listed
+    assert {"add", "verify", "report"} <= listed
     assert not {"dispatch", "merge", "cto tick"} & listed
     assert "init" not in listed
 
