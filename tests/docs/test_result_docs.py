@@ -31,14 +31,24 @@ def test_cli_help_and_mcp_schemas_expose_result_and_review_contract_flags(
 
     result_help = run_cli(tmp_path, "loop", "result", "--help")
     assert result_help.returncode == 0, result_help.stderr
-    for flag in ("--body-file", "--commit", "--outcome", "--set", "--model", "--harness", "--key"):
+    for flag in (
+        "--body-file",
+        "--commit",
+        "--outcome",
+        "--set",
+        "--model",
+        "--harness",
+        "--verify",
+        "--worktree",
+        "--key",
+    ):
         assert flag in result_help.stdout, flag
     for forbidden in ("--path", "--title"):
         assert forbidden not in result_help.stdout, forbidden
 
     review_help = run_cli(tmp_path, "loop", "review", "--help")
     assert review_help.returncode == 0, review_help.stderr
-    for flag in ("--commit", "--result", "--verdict", "--notes-file", "--set"):
+    for flag in ("--commit", "--result", "--verdict", "--notes-file", "--set", "--close"):
         assert flag in review_help.stdout, flag
 
     tools = {entry["name"]: entry for entry in mcp_list(store, actor="cto")}
@@ -52,6 +62,8 @@ def test_cli_help_and_mcp_schemas_expose_result_and_review_contract_flags(
         "set",
         "model",
         "harness",
+        "verify",
+        "worktree",
         "key",
     }
     assert result_schema["additionalProperties"] is False

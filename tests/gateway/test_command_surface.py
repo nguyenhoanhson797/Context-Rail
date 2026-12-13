@@ -313,7 +313,18 @@ def test_loop_result_alias_and_schema_flags() -> None:
     assert tool.permission == "write"
     assert tool.daemon is False
     names = {param.name for param in tool.params}
-    assert names == {"item", "body_file", "commit", "outcome", "set", "model", "harness", "key"}
+    assert names == {
+        "item",
+        "body_file",
+        "commit",
+        "outcome",
+        "set",
+        "model",
+        "harness",
+        "verify",
+        "worktree",
+        "key",
+    }
     assert "path" not in names and "title" not in names
     body_param = next(p for p in tool.params if p.name == "body_file")
     assert body_param.path is True
@@ -340,6 +351,7 @@ def test_loop_review_alias_and_optional_commit_flags() -> None:
         "set",
         "model",
         "harness",
+        "close",
         "key",
     }
     assert params["commit"].required is False
