@@ -191,6 +191,43 @@ def test_find_text_uses_fts_and_binds_tag_values(indexed_store):
     assert find(index, preset="task")["total"] == 140
 
 
+def test_find_text_ranks_by_relevance_before_recency(indexed_store):
+    store, index = indexed_store.store, indexed_store.ix
+    filler = " ".join(["plain"] * 24)
+    for slug, stamp, body in (
+        (
+            "recent-thin",
+            "2026-12-01T00:00:00Z",
+            f"ranktoken once among {filler} words in a longer ordinary note body.",
+        ),
+        (
+            "old-relevant",
+            "2026-10-01T00:00:00Z",
+            "ranktoken " * 8 + f"among {filler} words in a longer ordinary note body.",
+        ),
+    ):
+        path = store / f"notes/note/{slug}.md"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            "---\n"
+            "primitive: note\n"
+            "preset: note\n"
+            f"title: {slug}\n"
+            "tags: []\n"
+            f"created: '{stamp}'\n"
+            f"updated: '{stamp}'\n"
+            "---\n"
+            f"# {slug}\n\n{body}\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+    index.sync()
+
+    found = find(index, text="ranktoken")
+
+    assert [item["slug"] for item in found["items"]] == ["old-relevant", "recent-thin"]
+
+
 def test_find_text_accepts_hyphenated_terms(indexed_store):
     store, index = indexed_store.store, indexed_store.ix
     note = store / "notes/note/hyphens.md"

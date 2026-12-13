@@ -129,7 +129,8 @@ def find(
 ) -> dict[str, Any]:
     """Page through documents matching every supplied filter.
 
-    Results are ordered by ``updated`` descending, then slug, then path. The
+    Results are ordered by ``updated`` descending, then slug, then path; a
+    text search orders by FTS relevance (bm25) first, then recency. The
     total counts each document once no matter how many of its rows match, and
     ``omitted`` reports what the page left behind. ``allow`` filters a
     restricted caller's matches by slug, path and preset before paging, and the
@@ -166,27 +167,32 @@ def find(
             "WHERE r.src_path = d.path AND r.rel = ? AND r.dst = ?)"
         )
         params.extend(relation)
-    if term is not None:
-        where.append("d.rowid IN (SELECT rowid FROM docs_fts WHERE docs_fts MATCH ?)")
-        params.append(term)
     clause = " AND ".join(where)
+    if term is not None:
+        source = "docs d JOIN docs_fts ON docs_fts.rowid = d.rowid"
+        clause += " AND docs_fts MATCH ?"
+        match_params = [*params, term]
+        order = "bm25(docs_fts), d.updated DESC, d.slug ASC, d.path ASC"
+    else:
+        source = "docs d"
+        match_params = params
+        order = "d.updated DESC, d.slug ASC, d.path ASC"
 
     try:
         if allow is None:
             total = ix.conn.execute(
-                f"SELECT COUNT(DISTINCT d.path) FROM docs d WHERE {clause}", params
+                f"SELECT COUNT(DISTINCT d.path) FROM {source} WHERE {clause}", match_params
             ).fetchone()[0]
             rows = ix.conn.execute(
-                f"SELECT {_ITEM_COLUMNS} FROM docs d WHERE {clause} "
-                "ORDER BY d.updated DESC, d.slug ASC, d.path ASC LIMIT ?",
-                [*params, limit],
+                f"SELECT {_ITEM_COLUMNS} FROM {source} WHERE {clause} "
+                f"ORDER BY {order} LIMIT ?",
+                [*match_params, limit],
             ).fetchall()
             outside_reach = 0
         else:
             candidates = ix.conn.execute(
-                f"SELECT {_ITEM_COLUMNS} FROM docs d WHERE {clause} "
-                "ORDER BY d.updated DESC, d.slug ASC, d.path ASC",
-                params,
+                f"SELECT {_ITEM_COLUMNS} FROM {source} WHERE {clause} ORDER BY {order}",
+                match_params,
             ).fetchall()
             kept = [
                 row for row in candidates if allow(row[0], row[6], row[3])
