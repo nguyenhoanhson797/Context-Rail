@@ -1550,16 +1550,22 @@ def _effort_issues(context: Any, ix: Index) -> list[dict[str, Any]]:
     """One warning per current completed result that reports no effort at all.
 
     Silence is visible, never a refusal: an agent whose harness exposes no
-    counters states ``unknown`` and still finishes.
+    counters states ``unknown`` and still finishes. A finished item is silent
+    history, not a current problem: its result is immutable, so the warning
+    could only be answered by superseding the proof that closed it.
     """
     from context_rail.store.results import historical_result_exempt, select_result
 
     items = ix.conn.execute(
-        "SELECT DISTINCT item FROM results WHERE valid = 1 AND item IS NOT NULL "
-        "AND outcome = 'completed' ORDER BY item"
+        "SELECT DISTINCT r.item, (SELECT category FROM docs d WHERE d.slug = r.item "
+        "AND d.primitive = 'item' AND d.broken = 0 ORDER BY d.path LIMIT 1) "
+        "FROM results r WHERE r.valid = 1 AND r.item IS NOT NULL "
+        "AND r.outcome = 'completed' ORDER BY r.item"
     ).fetchall()
     issues: list[dict[str, Any]] = []
-    for (item,) in items:
+    for item, category in items:
+        if category in FINISHED_CATEGORIES:
+            continue
         selection = select_result(context, item)
         record = selection.record
         if record is None or not selection.current or not selection.completed:

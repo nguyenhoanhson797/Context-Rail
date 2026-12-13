@@ -52,6 +52,23 @@ def test_silence_warns_once_and_never_blocks_the_gate(effort_store) -> None:
     assert gate["value"]["counts"]["error"] == 0
 
 
+def test_a_finished_item_is_historical_silence_not_a_warning(effort_store) -> None:
+    record_result_for_test(effort_store.store, effort_store.task)
+    assert len(_issues(effort_store.store)) == 1
+
+    row = effort_store.ix.conn.execute(
+        "SELECT path FROM docs WHERE slug = ?", (effort_store.task,)
+    ).fetchone()
+    path = effort_store.store / row[0]
+    path.write_text(
+        path.read_text(encoding="utf-8").replace("status: todo", "status: done", 1),
+        encoding="utf-8",
+        newline="\n",
+    )
+
+    assert _issues(effort_store.store) == []
+
+
 def test_the_warning_is_not_limited_to_an_alphabetical_first_twenty(effort_store) -> None:
     store = effort_store.store
     for number in range(20):
