@@ -17,7 +17,13 @@ import {
   workflowForPreset,
   workflowStatuses,
 } from '../capabilities';
-import { labelOf, titleCase } from './operating';
+import {
+  labelOf,
+  parseGateRequirements,
+  parseReferences,
+  parseStaleness,
+  titleCase,
+} from './operating';
 import { LoopApproval } from './loop-approval';
 import { isWaiting, parseLanes, stepText, StepRail, type LoopLane } from './loop-model';
 
@@ -140,6 +146,10 @@ export function ItemSheet({
   const claim = rows(object(snapshot).claims).find((entry) => text(entry.task) === id);
   const who = claim ? text(claim.actor, text(claim.holder, 'claimed')) : '';
   const priority = text(item?.priority, text(object(item?.fields).priority));
+  const references = parseReferences(item?.reference_states);
+  const staleness = parseStaleness(item?.staleness);
+  const gateRequirements = parseGateRequirements(item?.gate_requirements);
+  const gateRequirementsSatisfied = gateRequirements.filter((entry) => entry.satisfied).length;
   const actions = !item
     ? []
     : (() => {
@@ -147,7 +157,9 @@ export function ItemSheet({
         const named = strings(card.actions);
         return named.length ? known.filter((action) => named.includes(text(action.name))) : known;
       })();
-  const relations = Object.entries(object(item?.relations)).filter(([, value]) => Array.isArray(value) && value.length);
+  const relations = Object.entries(object(item?.relations)).filter(
+    ([rel, value]) => rel !== 'references' && Array.isArray(value) && value.length,
+  );
   const byId = new Map(allItems(snapshot).map((entry) => [text(entry.id), entry]));
 
   useEffect(() => {
@@ -400,6 +412,114 @@ export function ItemSheet({
           {review ? <div className="ri-require"><CircleDashed size={13} /> a review is required</div> : null}
           {human ? <div className="ri-require"><CircleDashed size={13} /> human approval required</div> : null}
           {children ? <div className="ri-require"><CircleDashed size={13} /> every child must finish first</div> : null}
+        </section>
+      ) : null}
+
+      {gateRequirements.length ? (
+        <section className="ri-section">
+          <div className="ri-section-head">
+            <h3>Gate requirements</h3>
+            <span className="rf-chip rf-chip-muted">
+              {`${gateRequirementsSatisfied}/${gateRequirements.length} satisfied`}
+            </span>
+          </div>
+          <div className="ri-gatereqs">
+            {gateRequirements.map((entry) => (
+              <div className={cn('ri-gatereq', entry.satisfied ? 'ok' : 'open')} key={entry.status}>
+                <div className="ri-gatereq-head">
+                  <span className={cn('ri-check-ic', entry.satisfied ? 'ok' : 'no')}>
+                    {entry.satisfied ? <Check size={13} /> : <Circle size={13} />}
+                  </span>
+                  <b>{titleCase(entry.status)}</b>
+                  <span className="faint">{entry.satisfied ? 'satisfied' : 'waiting'}</span>
+                </div>
+                <div className="ri-gatereq-reqs">
+                  {entry.requirements.map((clause, index) => (
+                    <span key={`${clause.preset}:${index}`}>
+                      {`Needs ${labelOf(snapshot, clause.preset)}${
+                        clause.states.length
+                          ? ` in ${clause.states.join(', ')}`
+                          : clause.category
+                            ? ` in category ${clause.category}`
+                            : ''
+                      }`}
+                    </span>
+                  ))}
+                </div>
+                {!entry.satisfied && entry.reasons.length ? (
+                  <ul className="ri-gatereq-reasons">
+                    {entry.reasons.map((why, index) => (
+                      <li key={`${why}:${index}`}>{why}</li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {references.length || staleness.stale ? (
+        <section className="ri-section">
+          <div className="ri-section-head">
+            <h3>{`References (${references.length})`}</h3>
+            <span className={cn('rf-chip', staleness.stale ? 'rf-chip-gate' : 'rf-chip-muted')}>
+              {staleness.stale
+                ? `stale ${staleness.changes.length}`
+                : staleness.state === 'fresh'
+                  ? 'fresh'
+                  : staleness.state}
+            </span>
+          </div>
+          {references.length ? (
+            <div className="ri-refs">
+              {references.map((reference) => (
+                <div
+                  className={cn('ri-ref', !reference.readable && 'broken')}
+                  key={`${reference.slug}:${reference.origin}`}
+                >
+                  <span
+                    className={cn('ri-ref-dot', reference.readable ? 'ok' : 'no')}
+                    aria-hidden="true"
+                  />
+                  <span className="ri-ref-main">
+                    <button
+                      type="button"
+                      className="ri-link ri-ref-slug"
+                      onClick={() => openDoc(reference.slug)}
+                    >
+                      {text(byId.get(reference.slug)?.title, reference.slug)}
+                    </button>
+                    <span className="ri-ref-meta">
+                      {reference.preset ? labelOf(snapshot, reference.preset) : 'Item'}
+                      {reference.status ? ` ${reference.status}` : ''}
+                      {reference.origin && reference.origin !== 'self' ? ` via ${reference.origin}` : ''}
+                    </span>
+                    {!reference.readable ? (
+                      <span className="ri-ref-bad">
+                        {reference.reasons[0] ?? 'reference is unreadable'}
+                      </span>
+                    ) : null}
+                  </span>
+                  {reference.status ? (
+                    <span className="ri-ref-status">{reference.status}</span>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="ri-muted">No referenced documents remain.</p>
+          )}
+          {staleness.stale && staleness.changes.length ? (
+            <div className="ri-ref-changes">
+              {staleness.changes.map((change) => (
+                <div className="ri-ref-change" key={`${change.slug}:${change.reason}`}>
+                  <b>{text(byId.get(change.slug)?.title, change.slug)}</b>
+                  <span>{change.reason}</span>
+                </div>
+              ))}
+            </div>
+          ) : null}
         </section>
       ) : null}
 

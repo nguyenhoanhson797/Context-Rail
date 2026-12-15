@@ -112,6 +112,68 @@
 .rm-leg i { width: 7px; height: 7px; border-radius: 50%; background: var(--tone); flex: none; }
 .rm-leg b { color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; }
 
+/* ---------- map: configurable canvas metrics and layers ---------- */
+.rm-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-top: 13px;
+}
+.rm-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 9px 12px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+.rm-metric > span:first-child {
+  color: var(--text-4);
+  font-size: var(--fs-2xs);
+  font-weight: 650;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+.rm-metric b {
+  color: var(--text);
+  font-size: var(--fs-xl);
+  font-weight: 680;
+  letter-spacing: -.03em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.rm-metric small { color: var(--text-4); font-size: var(--fs-2xs); }
+.rm-metric .rm-odometer-bar { margin-top: 4px; }
+.rm-metric.warn {
+  border-color: color-mix(in srgb, var(--amber) 38%, var(--border));
+  background: color-mix(in srgb, var(--amber) 5%, var(--surface));
+}
+.rm-metric.warn b { color: var(--amber); }
+.rm-layers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 9px;
+}
+.rm-layer {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-full);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: var(--fs-2xs);
+}
+.rm-layer i { width: 7px; height: 7px; border-radius: 2px; background: var(--accent); flex: none; }
+.rm-layer b { color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; }
+
 /* ---------- shared toolbar ---------- */
 .rm-toolbar, .rq-toolbar {
   display: flex;
@@ -343,6 +405,10 @@
   cursor: pointer;
 }
 .rm-mark.mark-loop:hover { border-color: var(--green); }
+.rm-mark.mark-ref { border-color: color-mix(in srgb, var(--blue) 34%, var(--border)); color: var(--blue); }
+.rm-mark.mark-gate { border-color: color-mix(in srgb, var(--amber) 34%, var(--border)); color: var(--amber); }
+.rm-mark.mark-gate.ok { border-color: color-mix(in srgb, var(--green) 34%, var(--border)); color: var(--green); }
+.rm-mark.mark-stale { border-color: color-mix(in srgb, var(--red) 34%, var(--border)); color: var(--red); }
 .rm-where, .rm-next {
   display: flex;
   flex-wrap: wrap;
@@ -612,6 +678,72 @@
 .rc-edge.dep .react-flow__edge-text { fill: var(--red); font-size: 11px; }
 .rc-edge.dep .react-flow__edge-textbg { fill: var(--surface); }
 .rc-edge.dep marker path, .react-flow__arrowhead polyline { stroke: currentColor; }
+.rc-edge.ref { color: var(--blue); }
+.rc-edge.ref .react-flow__edge-path { stroke: var(--blue); stroke-width: 1.5; stroke-dasharray: 3 4; }
+.rc-edge.ref .react-flow__edge-text { fill: var(--blue); font-size: 11px; }
+.rc-edge.ref .react-flow__edge-textbg { fill: var(--surface); }
+.rc-edge.ref.via-loop { color: var(--amber); }
+.rc-edge.ref.via-loop .react-flow__edge-path { stroke: var(--amber); }
+.rc-edge.ref.via-loop .react-flow__edge-text { fill: var(--amber); }
+.rc-edge.ref.broken { color: var(--red); }
+.rc-edge.ref.broken .react-flow__edge-path { stroke: var(--red); }
+.rc-edge.ref marker path { fill: currentColor; stroke: currentColor; }
+.rc-indicators { display: flex; flex-wrap: wrap; gap: 4px; }
+.rc-ind {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-full);
+  background: var(--surface-2);
+  color: var(--text-3);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rc-ind.refs { border-color: color-mix(in srgb, var(--blue) 32%, var(--border)); color: var(--blue); }
+.rc-ind.gate.open {
+  border-color: color-mix(in srgb, var(--amber) 38%, var(--border));
+  background: color-mix(in srgb, var(--amber) 8%, var(--surface));
+  color: var(--amber);
+}
+.rc-ind.gate.ok, .rc-ind.fresh {
+  border-color: color-mix(in srgb, var(--green) 32%, var(--border));
+  color: var(--green);
+}
+.rc-ind.stale {
+  border-color: color-mix(in srgb, var(--red) 38%, var(--border));
+  background: color-mix(in srgb, var(--red) 7%, var(--surface));
+  color: var(--red);
+}
+.rc-canvas .react-flow__node-layer { pointer-events: none; }
+.rc-layer {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 10px 14px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--surface) 52%, transparent);
+}
+.rc-layer-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.rc-layer-title {
+  color: var(--text-3);
+  font-size: var(--fs-2xs);
+  font-weight: 650;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.rc-layer-count { color: var(--text-4); font-size: var(--fs-2xs); font-variant-numeric: tabular-nums; }
+.rc-layer-presets { display: block; color: var(--text-4); font-size: var(--fs-2xs); }
+.rc-canvas .rc-mini.rc-layer-node { fill: var(--surface-2); stroke: var(--border); }
 
 .rm-movebar {
   display: flex;

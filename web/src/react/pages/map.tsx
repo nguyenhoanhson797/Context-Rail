@@ -9,7 +9,20 @@ import { ChevronDown, History, Layers, ListChecks, MapIcon, RotateCcw, Search, T
 import { object, rows, text, type Data, type PageProps } from '../contracts';
 import { cn } from '../ui';
 import { CATEGORY_LABEL } from '../capabilities';
-import { hierarchyLevels, progressOf, titleCase, unitLabel } from './operating';
+import {
+  canvasOf,
+  hierarchyLevels,
+  parseGateRequirements,
+  parseReferences,
+  parseStaleness,
+  progressOf,
+  requirementText,
+  titleCase,
+  unitLabel,
+  type GateRequirement,
+  type ReferenceState,
+  type Staleness,
+} from './operating';
 import { LoopApproval } from './loop-approval';
 import { isWaiting, parseLanes, stepName, type LoopLane } from './loop-model';
 
@@ -33,8 +46,18 @@ export interface MapNode {
   attachments: number;
   loops: string[];
   loopsDone: string[];
+  references: ReferenceState[];
+  staleness: Staleness;
+  gateRequirements: GateRequirement[];
   updated: string;
   etag: string;
+}
+
+export interface ReferenceEdge {
+  src: string;
+  dst: string;
+  via: string;
+  readable: boolean;
 }
 
 export type { LoopLane, LoopStep, LoopTask } from './loop-model';
@@ -46,6 +69,7 @@ interface MapRead {
   needs: Map<string, string[]>;
   loops: Map<string, LoopLane>;
   doneLoops: Map<string, LoopLane>;
+  referenceEdges: ReferenceEdge[];
 }
 
 export const MARKER_LABEL: Record<string, string> = {
@@ -86,6 +110,9 @@ function parseMap(value: unknown): MapRead {
       attachments: Number(row.attachments) || 0,
       loops: Array.isArray(row.loops) ? row.loops.map((slug) => text(slug)).filter(Boolean) : [],
       loopsDone: Array.isArray(row.loops_done) ? row.loops_done.map((slug) => text(slug)).filter(Boolean) : [],
+      references: parseReferences(row.references ?? row.reference_states),
+      staleness: parseStaleness(row.staleness),
+      gateRequirements: parseGateRequirements(row.gate_requirements),
       updated: text(row.updated),
       etag: text(row.etag),
     };
@@ -99,7 +126,42 @@ function parseMap(value: unknown): MapRead {
     needs.set(src, [...(needs.get(src) ?? []), dst]);
   }
   const roots = Array.isArray(data.roots) ? data.roots.map((slug) => text(slug)) : [];
-  return { nodes, roots, where: object(data.where), needs, loops, doneLoops };
+  return {
+    nodes,
+    roots,
+    where: object(data.where),
+    needs,
+    loops,
+    doneLoops,
+    referenceEdges: parseReferenceEdges(data.reference_edges ?? data.references),
+  };
+}
+
+function parseReferenceEdges(value: unknown): ReferenceEdge[] {
+  if (Array.isArray(value)) {
+    return rows(value)
+      .map((edge) => ({
+        src: text(edge.src),
+        dst: text(edge.dst),
+        via: text(edge.via, 'self'),
+        readable: edge.readable !== false,
+      }))
+      .filter((edge) => !!edge.src && !!edge.dst);
+  }
+  const edges: ReferenceEdge[] = [];
+  for (const [src, entries] of Object.entries(object(value))) {
+    for (const entry of rows(entries)) {
+      const dst = text(entry.slug ?? entry.dst);
+      if (!src || !dst) continue;
+      edges.push({
+        src,
+        dst,
+        via: text(entry.origin ?? entry.via, 'self'),
+        readable: entry.readable !== false,
+      });
+    }
+  }
+  return edges;
 }
 
 function lastVisit(project: string): string {
@@ -135,10 +197,11 @@ function rememberVisit(project: string, stamp: string): void {
 }
 
 export function MapPage({ snapshot, project, params, navigate, openDoc, read, mutate, busy, refresh, theme }: PageProps) {
+  const canvas = canvasOf(snapshot);
   const [data, setData] = useState<MapRead | null>(null);
   const [error, setError] = useState('');
   const [open, setOpen] = useState<Set<string> | null>(null);
-  const [depth, setDepth] = useState(2);
+  const [depth, setDepth] = useState(() => canvas.defaultDepth);
   const [since] = useState(() => lastVisit(project));
   const [showChanged, setShowChanged] = useState(false);
   const [view, setView] = useState<View>(savedView);
@@ -283,6 +346,31 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
   const focusTrail = [...rows(where.path), ...(where.focus ? [object(where.focus)] : [])];
   const nextUp = rows(where.next);
 
+  const depthChoices = useMemo(
+    () => [...new Set([1, 2, 3, 4, canvas.defaultDepth])].sort((left, right) => left - right),
+    [canvas.defaultDepth],
+  );
+  const metricNodes = useMemo(() => data?.nodes ?? [], [data]);
+  const gateEntries = useMemo(
+    () => metricNodes.flatMap((node) => node.gateRequirements),
+    [metricNodes],
+  );
+  const gatesTotal = gateEntries.length;
+  const gatesSatisfied = gateEntries.filter((entry) => entry.satisfied).length;
+  const gatesOpen = gatesTotal - gatesSatisfied;
+  const staleNodes = metricNodes.filter((node) => node.staleness.stale);
+  const staleChanges = staleNodes.reduce((sum, node) => sum + node.staleness.changes.length, 0);
+  const liveLoops = data?.loops.size ?? 0;
+  const blockedLoops = [...(data?.loops.values() ?? [])].filter((lane) => lane.blocked).length;
+  const layerCounts = useMemo(
+    () =>
+      canvas.layers.map((layer) => ({
+        ...layer,
+        count: metricNodes.filter((node) => layer.presets.includes(node.preset)).length,
+      })),
+    [canvas.layers, metricNodes],
+  );
+
   /* Only a human gate is "needs you": a work step is the agent's, and a review
      is owed by the reviewer. A blocked loop is the other thing that waits. */
   const needs = useMemo(() => {
@@ -312,6 +400,20 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
     const markers = changed.has(node.slug) ? [...node.markers, 'changed'] : node.markers;
     const share = node.rollup?.total ? Math.round((node.rollup.complete / node.rollup.total) * 100) : 0;
     const container = children.length > 0 || node.rollup !== null;
+    const openGates = node.gateRequirements.filter((entry) => !entry.satisfied);
+    const referenceTitle = node.references
+      .map(
+        (reference) =>
+          `${reference.slug} (${reference.preset || 'item'} ${reference.status}${reference.origin !== 'self' ? ` via ${reference.origin}` : ''}${reference.readable ? '' : ' - unreadable'})`,
+      )
+      .join('\n');
+    const gateTitle = node.gateRequirements
+      .map(
+        (entry) =>
+          `${entry.status}: ${entry.satisfied ? 'satisfied' : entry.reasons[0] ?? (entry.requirements.map(requirementText).join('; ') || 'waiting')}`,
+      )
+      .join('\n');
+    const staleTitle = node.staleness.changes.map((change) => `${change.slug}: ${change.reason}`).join('\n');
     return (
       <li
         className={cn('rm-node', container && 'branch', markers.includes('focus') && 'focused', node.slug === selected && 'selected')}
@@ -343,21 +445,43 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
                 {MARKER_LABEL[marker] ?? marker}
               </span>
             ))}
-            {node.loopsDone.map((name) => {
-              const lane = data?.doneLoops.get(name);
-              const steps = lane?.complete && lane.stepsTotal ? ` ${lane.stepsMet}/${lane.stepsTotal}` : '';
-              return (
-                <button
-                  type="button"
-                  className="rm-mark mark-loop"
-                  key={name}
-                  title={lane ? `${lane.title} - loop ${lane.state}. Open the loop.` : `Open loop ${name}`}
-                  onClick={() => openDoc(name)}
-                >
-                  {`Loop ${lane?.state ?? 'done'}${steps}`}
-                </button>
-              );
-            })}
+            {node.references.length ? (
+              <span className="rm-mark mark-ref" title={referenceTitle}>
+                {`Refs ${node.references.length}`}
+              </span>
+            ) : null}
+            {node.gateRequirements.length ? (
+              <span
+                className={cn('rm-mark', 'mark-gate', openGates.length ? 'open' : 'ok')}
+                title={gateTitle}
+              >
+                {openGates.length
+                  ? `${openGates.length} gate${openGates.length === 1 ? '' : 's'} open`
+                  : `${node.gateRequirements.length} gate${node.gateRequirements.length === 1 ? '' : 's'} ok`}
+              </span>
+            ) : null}
+            {node.staleness.stale ? (
+              <span className="rm-mark mark-stale" title={staleTitle}>
+                {`Stale ${node.staleness.changes.length || ''}`.trim()}
+              </span>
+            ) : null}
+            {canvas.showLoops
+              ? node.loopsDone.map((name) => {
+                  const lane = data?.doneLoops.get(name);
+                  const steps = lane?.complete && lane.stepsTotal ? ` ${lane.stepsMet}/${lane.stepsTotal}` : '';
+                  return (
+                    <button
+                      type="button"
+                      className="rm-mark mark-loop"
+                      key={name}
+                      title={lane ? `${lane.title} - loop ${lane.state}. Open the loop.` : `Open loop ${name}`}
+                      onClick={() => openDoc(name)}
+                    >
+                      {`Loop ${lane?.state ?? 'done'}${steps}`}
+                    </button>
+                  );
+                })
+              : null}
           </span>
           {node.status ? <span className={cn('rm-status', `cat-${node.category}`)}>{node.status}</span> : <span />}
           {node.rollup ? (
@@ -414,16 +538,62 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
           ) : null}
         </div>
         <div className="rm-head-side">
-          <div className="rm-odometer">
-            <b>{pct}%</b>
-            <span>{`${complete} of ${total} ${text(whereProgress.label) || unitLabel(snapshot, true)} complete`}</span>
-            <span className="rm-odometer-bar" role="img" aria-label={`${pct}% complete`}><i style={{ width: `${pct}%` }} /></span>
-          </div>
           <button type="button" className="rf-chip" disabled={busy} onClick={() => void (refresh ? refresh() : load())}>
             <RotateCcw size={13} aria-hidden="true" /> {busy ? 'Reading...' : 'Refresh'}
           </button>
         </div>
       </header>
+
+      {canvas.metrics.length ? (
+        <section className="rm-metrics" aria-label="Canvas metrics">
+          {canvas.metrics.map((metric) => {
+            if (metric === 'progress') {
+              return (
+                <div className="rm-metric metric-progress" key={metric}>
+                  <span>Progress</span>
+                  <b>{pct}%</b>
+                  <small>{`${complete} of ${total} ${text(whereProgress.label) || unitLabel(snapshot, true)} complete`}</small>
+                  <span className="rm-odometer-bar" role="img" aria-label={`${pct}% complete`}>
+                    <i style={{ width: `${pct}%` }} />
+                  </span>
+                </div>
+              );
+            }
+            if (metric === 'gates') {
+              return (
+                <div className={cn('rm-metric metric-gates', gatesOpen && 'warn')} key={metric}>
+                  <span>Gates</span>
+                  <b>{gatesOpen}</b>
+                  <small>{`${gatesSatisfied} of ${gatesTotal} gate requirements satisfied`}</small>
+                </div>
+              );
+            }
+            if (metric === 'stale') {
+              return (
+                <div className={cn('rm-metric metric-stale', staleNodes.length && 'warn')} key={metric}>
+                  <span>Stale</span>
+                  <b>{staleNodes.length}</b>
+                  <small>
+                    {staleChanges
+                      ? `${staleChanges} reference change${staleChanges === 1 ? '' : 's'}`
+                      : 'references ready'}
+                  </small>
+                </div>
+              );
+            }
+            if (metric === 'loops') {
+              return (
+                <div className={cn('rm-metric metric-loops', blockedLoops && 'warn')} key={metric}>
+                  <span>Loops</span>
+                  <b>{liveLoops}</b>
+                  <small>{blockedLoops ? `${blockedLoops} blocked` : liveLoops === 1 ? 'live loop' : 'live loops'}</small>
+                </div>
+              );
+            }
+            return null;
+          })}
+        </section>
+      ) : null}
 
       <div className="rm-legend">
         {Object.entries(object(progress.by_category)).map(([name, value]) => (
@@ -432,6 +602,16 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
           </span>
         ))}
       </div>
+
+      {layerCounts.length ? (
+        <div className="rm-layers" aria-label="Canvas layers">
+          {layerCounts.map((layer) => (
+            <span className="rm-layer" key={layer.id} title={layer.presets.join(', ')}>
+              <i aria-hidden="true" /> {layer.title} <b>{layer.count}</b>
+            </span>
+          ))}
+        </div>
+      ) : null}
 
       <div className="rm-toolbar">
         <div className="rm-depth" role="group" aria-label="Map view">
@@ -469,7 +649,7 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
         </label>
         <div className="rm-depth" role="group" aria-label="Unfold depth">
           <span><Layers size={12} aria-hidden="true" /> Depth</span>
-          {[1, 2, 3, 4].map((level) => (
+          {depthChoices.map((level) => (
             <button
               type="button"
               key={level}
@@ -581,6 +761,8 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
                 needs={data.needs}
                 loops={data.loops}
                 doneLoops={data.doneLoops}
+                referenceEdges={data.referenceEdges}
+                canvas={canvas}
                 selected={selected}
                 expandedLoop={expandedLoop}
                 theme={theme}

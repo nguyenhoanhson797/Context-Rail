@@ -25,12 +25,32 @@ import '@xyflow/react/dist/style.css';
 import { ChevronDown, GitBranch, Target } from '../icons';
 import { cn } from '../ui';
 import { LoopFlowNode, type LoopNodeType } from './loop-node';
-import { MARKER_LABEL, isWaiting, stepName, stepText, type LoopLane, type MapNode } from './map';
+import { requirementText, type CanvasConfig } from './operating';
+import {
+  MARKER_LABEL,
+  isWaiting,
+  stepName,
+  stepText,
+  type LoopLane,
+  type MapNode,
+  type ReferenceEdge,
+} from './map';
 
 const COL = 296;
 const ROW = 96;
 const WIDTH = 252;
 const ROOT_GAP = 0.5;
+
+const LAYER_PAD = 26;
+const LAYER_HEAD = 40;
+const LAYER_GAP = 38;
+const LAYER_MIN_WIDTH = 320;
+const LAYER_MIN_HEIGHT = 220;
+const LAYER_CARD_H = 178;
+const LAYER_CARD_GAP_X = 30;
+const LAYER_CARD_GAP_Y = 22;
+const LAYER_MAX_PER_AXIS = 4;
+const LAYER_TOP = 24;
 
 interface CardData extends Record<string, unknown> {
   node: MapNode;
@@ -44,8 +64,16 @@ interface CardData extends Record<string, unknown> {
   openDoc: (id: string) => void;
 }
 
+interface LayerData extends Record<string, unknown> {
+  id: string;
+  title: string;
+  presets: string[];
+  count: number;
+}
+
 type CardNode = Node<CardData, 'rail'>;
-type CanvasNode = CardNode | LoopNodeType;
+type LayerNodeType = Node<LayerData, 'layer'>;
+type CanvasNode = CardNode | LoopNodeType | LayerNodeType;
 
 const LOOP_WIDTH = 300;
 const LOOP_GAP = 24;
@@ -63,6 +91,8 @@ export interface MapCanvasProps {
   needs: Map<string, string[]>;
   loops: Map<string, LoopLane>;
   doneLoops: Map<string, LoopLane>;
+  referenceEdges: ReferenceEdge[];
+  canvas: CanvasConfig;
   selected: string;
   expandedLoop: string;
   theme: 'light' | 'dark' | 'system';
@@ -86,6 +116,25 @@ const Card = memo(function Card({ data, selected }: NodeProps<CardNode>) {
   const { node, markers, loops, doneLoops, children, open, hit, toggle, openDoc } = data;
   const share = node.rollup?.total ? Math.round((node.rollup.complete / node.rollup.total) * 100) : 0;
   const waiting = loops.some(isWaiting);
+  const openGates = node.gateRequirements.filter((entry) => !entry.satisfied);
+  const referenceTitle = node.references
+    .map(
+      (reference) =>
+        `${reference.slug} (${reference.preset || 'item'} ${reference.status}${reference.origin !== 'self' ? ` via ${reference.origin}` : ''}${reference.readable ? '' : ' - unreadable'})`,
+    )
+    .join('\n');
+  const gateTitle = node.gateRequirements
+    .map(
+      (entry) =>
+        `${entry.status}: ${entry.satisfied ? 'satisfied' : entry.reasons[0] ?? (entry.requirements.map(requirementText).join('; ') || 'waiting')}`,
+    )
+    .join('\n');
+  const staleTitle = node.staleness.changes.map((change) => `${change.slug}: ${change.reason}`).join('\n');
+  const hasIndicators =
+    node.references.length > 0 ||
+    node.gateRequirements.length > 0 ||
+    node.staleness.stale ||
+    node.staleness.state === 'fresh';
   return (
     <div
       className={cn(
@@ -107,6 +156,31 @@ const Card = memo(function Card({ data, selected }: NodeProps<CardNode>) {
         {node.status ? <span className={cn('rm-status', `cat-${node.category}`)}>{node.status}</span> : null}
       </div>
       <div className="rc-title" title={`${node.title} (${node.slug})`}>{node.title}</div>
+      {hasIndicators ? (
+        <div className="rc-indicators">
+          {node.references.length ? (
+            <span className="rc-ind refs" title={referenceTitle}>
+              {`${node.references.length} ref${node.references.length === 1 ? '' : 's'}`}
+            </span>
+          ) : null}
+          {node.gateRequirements.length ? (
+            <span className={cn('rc-ind gate', openGates.length ? 'open' : 'ok')} title={gateTitle}>
+              {openGates.length
+                ? `${openGates.length}/${node.gateRequirements.length} gates open`
+                : `${node.gateRequirements.length} gate${node.gateRequirements.length === 1 ? '' : 's'} ok`}
+            </span>
+          ) : null}
+          {node.staleness.stale ? (
+            <span className="rc-ind stale" title={staleTitle}>
+              {`stale ${node.staleness.changes.length}`}
+            </span>
+          ) : node.staleness.state === 'fresh' ? (
+            <span className="rc-ind fresh" title="References unchanged since the last gate">
+              fresh
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       {loops.length ? (
         <div className="rc-loops">
           {loops.map((lane) => (
@@ -180,7 +254,19 @@ const Card = memo(function Card({ data, selected }: NodeProps<CardNode>) {
   );
 });
 
-const NODE_TYPES = { rail: Card, loop: LoopFlowNode };
+const LayerBand = memo(function LayerBand({ data }: NodeProps<LayerNodeType>) {
+  return (
+    <div className="rc-layer" data-layer={data.id}>
+      <div className="rc-layer-head">
+        <span className="rc-layer-title">{data.title}</span>
+        <span className="rc-layer-count">{data.count}</span>
+      </div>
+      {data.presets.length ? <span className="rc-layer-presets">{data.presets.join(' / ')}</span> : null}
+    </div>
+  );
+});
+
+const NODE_TYPES = { rail: Card, loop: LoopFlowNode, layer: LayerBand };
 
 /* A tidy left-to-right tree: leaves take consecutive rows, a parent sits
    midway between its first and last shown child, depth sets the column. A
@@ -230,6 +316,138 @@ function layout(
   return { cards, loops };
 }
 
+interface LayerSlot {
+  id: string;
+  title: string;
+  presets: string[];
+  count: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+interface LayerLayout {
+  cards: Map<string, { x: number; y: number }>;
+  loops: Map<string, { x: number; y: number }>;
+  layers: LayerSlot[];
+}
+
+function layerLayout(
+  nodes: MapNode[],
+  bySlug: Map<string, MapNode>,
+  keep: (slug: string) => boolean,
+  isOpen: (slug: string) => boolean,
+  canvas: CanvasConfig,
+): LayerLayout {
+  const cards = new Map<string, { x: number; y: number }>();
+  const layers: LayerSlot[] = [];
+  const visibleNodes = nodes.filter((node) => {
+    if (!keep(node.slug)) return false;
+    let ancestor = node.parent;
+    const seen = new Set<string>();
+    while (ancestor && !seen.has(ancestor)) {
+      seen.add(ancestor);
+      if (bySlug.has(ancestor) && !isOpen(ancestor)) return false;
+      ancestor = bySlug.get(ancestor)?.parent ?? null;
+    }
+    return true;
+  });
+  const groups = canvas.layers.map((layer) => ({
+    id: layer.id,
+    title: layer.title,
+    presets: layer.presets,
+    cards: visibleNodes.filter((node) => layer.presets.includes(node.preset)),
+  }));
+  const layered = new Set(groups.flatMap((group) => group.presets));
+  const extras = visibleNodes.filter((node) => !layered.has(node.preset));
+  if (extras.length) {
+    groups.push({ id: 'other', title: 'Other', presets: [], cards: extras });
+  }
+  const axis = canvas.orientation === 'vertical' ? 'vertical' : 'horizontal';
+  const bands = groups.map((group) => {
+    const count = group.cards.length;
+    let cols: number;
+    let rows: number;
+    if (axis === 'vertical') {
+      cols = count ? Math.min(LAYER_MAX_PER_AXIS, count) : 1;
+      rows = count ? Math.ceil(count / cols) : 0;
+    } else {
+      rows = count ? Math.min(LAYER_MAX_PER_AXIS, count) : 1;
+      cols = count ? Math.ceil(count / rows) : 0;
+    }
+    return { ...group, count, cols, rows };
+  });
+
+  if (axis === 'vertical') {
+    const maxCols = Math.max(1, ...bands.map((band) => band.cols));
+    const width = Math.max(
+      LAYER_MIN_WIDTH,
+      LAYER_PAD * 2 + maxCols * WIDTH + Math.max(0, maxCols - 1) * LAYER_CARD_GAP_X,
+    );
+    let top = LAYER_TOP;
+    for (const band of bands) {
+      const height = band.count
+        ? LAYER_HEAD + LAYER_PAD * 2 + band.rows * LAYER_CARD_H + Math.max(0, band.rows - 1) * LAYER_CARD_GAP_Y
+        : LAYER_HEAD + 54;
+      layers.push({
+        id: band.id,
+        title: band.title,
+        presets: band.presets,
+        count: band.count,
+        x: 0,
+        y: top,
+        width,
+        height,
+      });
+      band.cards.forEach((node, index) => {
+        const col = index % band.cols;
+        const row = Math.floor(index / band.cols);
+        cards.set(node.slug, {
+          x: LAYER_PAD + col * (WIDTH + LAYER_CARD_GAP_X),
+          y: top + LAYER_HEAD + LAYER_PAD + row * (LAYER_CARD_H + LAYER_CARD_GAP_Y),
+        });
+      });
+      top += height + LAYER_GAP;
+    }
+  } else {
+    const maxRows = Math.max(1, ...bands.map((band) => band.rows));
+    const height = Math.max(
+      LAYER_MIN_HEIGHT,
+      LAYER_HEAD + LAYER_PAD * 2 + maxRows * LAYER_CARD_H + Math.max(0, maxRows - 1) * LAYER_CARD_GAP_Y,
+    );
+    let left = 0;
+    for (const band of bands) {
+      const cols = Math.max(1, band.cols);
+      const width = Math.max(
+        LAYER_MIN_WIDTH,
+        LAYER_PAD * 2 + cols * WIDTH + Math.max(0, cols - 1) * LAYER_CARD_GAP_X,
+      );
+      layers.push({
+        id: band.id,
+        title: band.title,
+        presets: band.presets,
+        count: band.count,
+        x: left,
+        y: LAYER_TOP,
+        width,
+        height,
+      });
+      band.cards.forEach((node, index) => {
+        const rows = Math.max(1, band.rows);
+        const col = Math.floor(index / rows);
+        const row = index % rows;
+        cards.set(node.slug, {
+          x: left + LAYER_PAD + col * (WIDTH + LAYER_CARD_GAP_X),
+          y: LAYER_TOP + LAYER_HEAD + LAYER_PAD + row * (LAYER_CARD_H + LAYER_CARD_GAP_Y),
+        });
+      });
+      left += width + LAYER_GAP;
+    }
+  }
+  return { cards, loops: new Map(), layers };
+}
+
 function Canvas({
   nodes,
   roots,
@@ -241,6 +459,8 @@ function Canvas({
   needs,
   loops,
   doneLoops,
+  referenceEdges,
+  canvas,
   selected,
   expandedLoop,
   theme,
@@ -260,9 +480,11 @@ function Canvas({
   const target = useRef('');
 
   const bySlug = useMemo(() => new Map(nodes.map((node) => [node.slug, node])), [nodes]);
+  const showLoops = canvas.showLoops;
+  const showReferences = canvas.showReferences;
   const lanes = useMemo(
-    () => [...loops.values()].filter((lane) => lane.tasks.length > 0),
-    [loops],
+    () => (showLoops ? [...loops.values()].filter((lane) => lane.tasks.length > 0) : []),
+    [loops, showLoops],
   );
   /* A live loop replaces its member tasks in the general picture: the loop
      node is their one container, and the frame shows their cards when open. */
@@ -294,10 +516,18 @@ function Canvas({
     return { at, anchored };
   }, [lanes, bySlug, keep]);
 
-  const placement = useMemo(
-    () => layout(roots, kids, keep, isOpen, loopAnchors.at),
-    [roots, kids, keep, isOpen, loopAnchors],
+  const layered = useMemo(
+    () =>
+      canvas.layers.length
+        ? layerLayout(nodes, bySlug, keep, isOpen, canvas)
+        : null,
+    [canvas, nodes, bySlug, keep, isOpen],
   );
+  const placement = useMemo(
+    () => layered ?? layout(roots, kids, keep, isOpen, loopAnchors.at),
+    [layered, roots, kids, keep, isOpen, loopAnchors],
+  );
+  const layerSlots = useMemo(() => layered?.layers ?? [], [layered]);
   const positions = placement.cards;
   const displayPositions = useMemo(() => {
     if (!moved.size) return positions;
@@ -332,6 +562,23 @@ function Canvas({
   }, [lanes, expandedLoop, placement, moved]);
 
   const laidOut = useMemo<CanvasNode[]>(() => {
+    const layerNodes: LayerNodeType[] = layerSlots.map((layer) => ({
+      id: `layer:${layer.id}`,
+      type: 'layer',
+      position: { x: layer.x, y: layer.y },
+      style: { width: layer.width, height: layer.height },
+      selectable: false,
+      draggable: false,
+      focusable: false,
+      zIndex: -1,
+      className: 'rc-layer-node',
+      data: {
+        id: layer.id,
+        title: layer.title,
+        presets: layer.presets,
+        count: layer.count,
+      },
+    }));
     const tree: CardNode[] = [...displayPositions].map(([slug, position]) => {
       const node = bySlug.get(slug)!;
       const children = (kids.get(slug) ?? []).filter((child) => keep(child.slug)).length;
@@ -345,12 +592,14 @@ function Canvas({
         data: {
           node,
           markers: changed.has(slug) ? [...node.markers, 'changed'] : node.markers,
-          loops: node.loops
-            .map((name) => loops.get(name))
-            .filter((lane): lane is LoopLane => !!lane),
-          doneLoops: node.loopsDone
-            .map((name) => doneLoops.get(name))
-            .filter((lane): lane is LoopLane => !!lane),
+          loops: showLoops
+            ? node.loops.map((name) => loops.get(name)).filter((lane): lane is LoopLane => !!lane)
+            : [],
+          doneLoops: showLoops
+            ? node.loopsDone
+                .map((name) => doneLoops.get(name))
+                .filter((lane): lane is LoopLane => !!lane)
+            : [],
           children,
           open: children > 0 && isOpen(slug),
           hit: hits.has(slug),
@@ -382,8 +631,8 @@ function Canvas({
         },
       };
     });
-    return [...loopNodes, ...tree];
-  }, [displayPositions, loopPositions, bySlug, kids, keep, isOpen, selected, expandedLoop, canMove, changed, hits, loops, doneLoops, lanes, toggle, selectLoop, approve, openDoc]);
+    return [...layerNodes, ...loopNodes, ...tree];
+  }, [displayPositions, loopPositions, bySlug, kids, keep, isOpen, selected, expandedLoop, canMove, changed, hits, loops, doneLoops, lanes, toggle, selectLoop, approve, openDoc, layerSlots, showLoops]);
 
   const [shown, setShown, onNodesChange] = useNodesState<CanvasNode>(laidOut);
   useEffect(() => setShown(laidOut), [laidOut, setShown]);
@@ -449,8 +698,29 @@ function Canvas({
         });
       }
     }
+    if (showReferences) {
+      for (const reference of referenceEdges) {
+        if (!positions.has(reference.src) || !positions.has(reference.dst)) continue;
+        out.push({
+          id: `r:${reference.src}>${reference.dst}:${reference.via}`,
+          source: reference.src,
+          target: reference.dst,
+          sourceHandle: 'out',
+          targetHandle: 'in',
+          type: 'smoothstep',
+          className: cn(
+            'rc-edge ref',
+            !reference.readable && 'broken',
+            reference.via !== 'self' && 'via-loop',
+          ),
+          markerEnd: { type: MarkerType.ArrowClosed, width: 12, height: 12 },
+          label: reference.via !== 'self' ? `via ${reference.via}` : undefined,
+          focusable: false,
+        });
+      }
+    }
     return out;
-  }, [positions, bySlug, needs, links, loopAnchors]);
+  }, [positions, bySlug, needs, links, loopAnchors, referenceEdges, showReferences]);
 
   const subtree = useCallback(
     (slug: string): Set<string> => {
@@ -488,7 +758,7 @@ function Canvas({
       let over = '';
       let best = 0;
       for (const node of flow.getIntersectingNodes(dragged) as CanvasNode[]) {
-        if (node.type === 'loop') continue;
+        if (node.type !== 'rail') continue;
         const card = node as CardNode;
         const area = overlap(card);
         if (!own.has(card.id) && area > best) {
@@ -507,7 +777,7 @@ function Canvas({
       target.current = slug;
       setShown((current) =>
         current.map((node) => {
-          if (node.type === 'loop') return node;
+          if (node.type !== 'rail') return node;
           return {
             ...node,
             className: cn(`cat-${node.data.node.category}`, node.id === slug && 'drop-target'),
@@ -618,6 +888,7 @@ function Canvas({
         selectNodesOnDrag={false}
         attributionPosition="top-right"
         onNodeClick={(_, node) => {
+          if (node.type === 'layer') return;
           fromCanvas.current = true;
           if (node.type === 'loop') {
             openDoc(node.id.slice('loop:'.length));
@@ -626,15 +897,16 @@ function Canvas({
           openDoc(node.id);
         }}
         onNodeDoubleClick={(_, node) => {
-          if (node.type === 'loop') return;
+          if (node.type !== 'rail') return;
           if ((kids.get(node.id) ?? []).length) toggle(node.id);
         }}
         onNodeDrag={(_, node) => {
-          if (node.type === 'loop') return;
+          if (node.type !== 'rail') return;
           mark(dropTarget(node as CardNode));
         }}
         onNodeDragStop={(_, node) => {
           const position = { x: node.position.x, y: node.position.y };
+          if (node.type === 'layer') return;
           if (node.type === 'loop') {
             setMoved((current) => new Map(current).set(node.id, position));
             return;

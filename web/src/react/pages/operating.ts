@@ -23,6 +23,143 @@ export const cardFieldsOf = (snapshot: Snapshot | Data): string[] => fieldsOf(sn
 export const filterFieldsOf = (snapshot: Snapshot | Data): string[] => fieldsOf(snapshot).filters ?? [];
 export const columnFieldsOf = (snapshot: Snapshot | Data): string[] => fieldsOf(snapshot).columns ?? [];
 
+export interface CanvasLayer {
+  id: string;
+  title: string;
+  presets: string[];
+}
+
+export interface CanvasConfig {
+  orientation: 'vertical' | 'horizontal';
+  layers: CanvasLayer[];
+  showReferences: boolean;
+  showLoops: boolean;
+  defaultDepth: number;
+  metrics: string[];
+}
+
+const DEFAULT_CANVAS: CanvasConfig = {
+  orientation: 'vertical',
+  layers: [],
+  showReferences: true,
+  showLoops: true,
+  defaultDepth: 2,
+  metrics: ['progress', 'gates', 'stale'],
+};
+
+export function canvasOf(snapshot: Snapshot | Data): CanvasConfig {
+  const raw = operatingOf(snapshot).canvas;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ...DEFAULT_CANVAS, layers: [], metrics: [...DEFAULT_CANVAS.metrics] };
+  }
+  const data = raw as Data;
+  const layers: CanvasLayer[] = rows(data.layers)
+    .map((layer) => ({
+      id: text(layer.id),
+      title: text(layer.title, titleCase(text(layer.id))),
+      presets: Array.isArray(layer.presets)
+        ? layer.presets.filter((entry): entry is string => typeof entry === 'string')
+        : [],
+    }))
+    .filter((layer) => !!layer.id);
+  const rawDepth = Number(data.default_depth);
+  const defaultDepth = Number.isFinite(rawDepth) && rawDepth >= 0 ? Math.min(12, Math.floor(rawDepth)) : 2;
+  const metrics = Array.isArray(data.metrics)
+    ? data.metrics.filter((entry): entry is string => typeof entry === 'string')
+    : [...DEFAULT_CANVAS.metrics];
+  return {
+    orientation: text(data.orientation) === 'horizontal' ? 'horizontal' : 'vertical',
+    layers,
+    showReferences: data.show_references !== false,
+    showLoops: data.show_loops !== false,
+    defaultDepth,
+    metrics,
+  };
+}
+
+export interface ReferenceState {
+  slug: string;
+  preset: string;
+  status: string;
+  origin: string;
+  readable: boolean;
+  etag: string;
+  reasons: string[];
+}
+
+export interface ReferenceChange {
+  slug: string;
+  reason: string;
+}
+
+export interface Staleness {
+  state: string;
+  stale: boolean;
+  changes: ReferenceChange[];
+}
+
+export interface RequirementClause {
+  preset: string;
+  states: string[];
+  category: string | null;
+}
+
+export interface GateRequirement {
+  status: string;
+  satisfied: boolean;
+  reasons: string[];
+  requirements: RequirementClause[];
+}
+
+export function parseReferences(value: unknown): ReferenceState[] {
+  return rows(value).map((entry) => ({
+    slug: text(entry.slug),
+    preset: text(entry.preset),
+    status: text(entry.status),
+    origin: text(entry.origin, 'self'),
+    readable: entry.readable !== false,
+    etag: text(entry.etag),
+    reasons: Array.isArray(entry.reasons)
+      ? entry.reasons.filter((reason): reason is string => typeof reason === 'string')
+      : [],
+  }));
+}
+
+export function parseStaleness(value: unknown): Staleness {
+  const data = object(value);
+  return {
+    state: text(data.state, 'unrecorded'),
+    stale: data.stale === true,
+    changes: rows(data.changes).map((change) => ({
+      slug: text(change.slug),
+      reason: text(change.reason),
+    })),
+  };
+}
+
+export function parseGateRequirements(value: unknown): GateRequirement[] {
+  return rows(value).map((entry) => ({
+    status: text(entry.status),
+    satisfied: entry.satisfied === true,
+    reasons: Array.isArray(entry.reasons)
+      ? entry.reasons.filter((reason): reason is string => typeof reason === 'string')
+      : [],
+    requirements: rows(entry.requirements).map((clause) => ({
+      preset: text(clause.preset),
+      states: Array.isArray(clause.states)
+        ? clause.states.filter((state): state is string => typeof state === 'string')
+        : [],
+      category: text(clause.category) || null,
+    })),
+  }));
+}
+
+export function requirementText(clause: RequirementClause): string {
+  if (clause.states.length) return `${clause.preset} in ${clause.states.join(', ')}`;
+  if (clause.category) return `${clause.preset} in category ${clause.category}`;
+  return clause.preset;
+}
+
 export interface ScreenDef {
   id: string;
   kind: string;
