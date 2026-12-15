@@ -15,7 +15,13 @@ import pytest
 from context_rail import cli
 from context_rail.core.result import is_ok
 from context_rail.gateway.gateway import invoke
-from helpers import approve_store, run_cli, write_legacy_runtime_files
+from helpers import (
+    approve_store,
+    init_loop_store,
+    loop_begin,
+    run_cli,
+    write_legacy_runtime_files,
+)
 
 SRC_DIR = Path(cli.__file__).resolve().parent.parent
 
@@ -91,6 +97,21 @@ def test_cli_exit_codes(tmp_path):
     ok = run_cli(tmp_path, "status")
     assert ok.returncode == 0
     assert _json(ok)["ok"] is True
+
+
+def test_cli_task_commands_pass_the_positional_item(tmp_path):
+    store = init_loop_store(tmp_path)
+    _loop, task = loop_begin(store, "simple", "Batch one")
+
+    started = run_cli(
+        tmp_path, "--actor", "cto", "task", "start", task, store=store
+    )
+    assert started.returncode == 0, (started.stdout, started.stderr)
+    assert _json(started)["ok"] is True
+
+    leaf = run_cli(tmp_path, "--actor", "cto", "task", task, store=store)
+    assert leaf.returncode == 0, (leaf.stdout, leaf.stderr)
+    assert _json(leaf)["value"]["slug"] == task
 
 
 def test_cli_init_dry_run_writes_nothing(tmp_path):

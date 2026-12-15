@@ -143,13 +143,6 @@ def card(context: Any, slug: str, *, limit: int = CARD_CHARS) -> dict[str, Any]:
         )
         payload["references"] = summary["references"]
         payload["staleness"] = summary["staleness"]
-        payload["reference_requirements"] = [
-            entry
-            for entry in reference_context.requirements_for_item(
-                context, workflow, _item_row(context, doc["slug"]), current=states
-            )["requirements"]
-            if entry["requirements"]
-        ]
     compiled_model = _compiled(context)
     wf_results = (getattr(compiled_model, "results", {}) or {}).get(workflow.name)
     if wf_results is not None:
@@ -508,19 +501,6 @@ def _requirement_dicts(requirements: Sequence[Any]) -> list[dict[str, Any]]:
     ]
 
 
-def _item_row(context: Any, slug: str) -> Any:
-    from context_rail.context import operating
-
-    row = operating.item_row(context, slug)
-    if row is None:
-        row = type(
-            "ItemRow",
-            (),
-            {"slug": slug, "status": None},
-        )()
-    return row
-
-
 def _is_container(context: Any, doc: Mapping[str, Any]) -> bool:
     preset = context.pack.presets.get(doc["preset"] or "")
     return bool(preset is not None and preset.container)
@@ -564,16 +544,31 @@ def _surface_results_full(wf_results: Any) -> dict[str, Any]:
     }
 
 
+_TRIM_LAST = ("references", "next", "actions")
+
+
 def _bounded(payload: dict[str, Any], limit: int) -> dict[str, Any]:
-    """Trim list fields until the JSON fits, and name what was left out."""
+    """Trim list fields until the JSON fits, and name what was left out.
+
+    Reference, next-step and action lists are trimmed last: they carry the
+    card's decision keys, so expendable lists like state names go first.
+    """
     if len(json.dumps(payload, sort_keys=True)) <= limit:
         payload.setdefault("omitted", 0)
         return payload
+    keys = [
+        key
+        for key, value in payload.items()
+        if isinstance(value, list) and key not in _TRIM_LAST
+    ]
+    keys += [
+        key
+        for key in _TRIM_LAST
+        if key in payload and isinstance(payload[key], list)
+    ]
     omitted = 0
-    for key in list(payload):
+    for key in keys:
         value = payload[key]
-        if not isinstance(value, list):
-            continue
         while value and len(json.dumps(payload, sort_keys=True)) > limit:
             value.pop()
             omitted += 1

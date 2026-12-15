@@ -55,6 +55,26 @@ def _tools_by_head(tools: tuple[Tool, ...]) -> dict[str, tuple[Tool, ...]]:
 _TOOLS_BY_HEAD: dict[str, tuple[Tool, ...]] = _tools_by_head(SURFACE_TOOLS)
 
 
+def _scoped_tools(argv: list[str], index: int) -> tuple[Tool, ...] | None:
+    """Tools for one command head, disambiguating a leaf that also has children.
+
+    A leaf with positional params cannot share an argparse parser with nested
+    subcommands: the optional positional steals the subcommand token, and the
+    subparser's default overwrites the leaf option. Scope to one side by whether
+    the next token names a child.
+    """
+    tools = _TOOLS_BY_HEAD.get(argv[index])
+    if not tools:
+        return None
+    leaves = tuple(tool for tool in tools if " " not in tool.name)
+    grouped = tuple(tool for tool in tools if " " in tool.name)
+    if not leaves or not grouped:
+        return tools
+    children = {tool.name.split(" ")[1] for tool in grouped}
+    following = argv[index + 1] if index + 1 < len(argv) else None
+    return grouped if following in children else leaves
+
+
 class _Parser(argparse.ArgumentParser):
     """Argparse that reports usage errors as one Result envelope."""
 
@@ -408,7 +428,7 @@ def main(argv: list[str] | None = None) -> int:
     if not any(token.startswith(("-h", "--he", "--vers")) for token in joined):
         idx = _command_index(joined)
         if idx is not None:
-            scoped = _TOOLS_BY_HEAD.get(joined[idx])
+            scoped = _scoped_tools(joined, idx)
     parser = _parser(scoped) if scoped else _parser()
     try:
         namespace = parser.parse_args(joined)

@@ -16,6 +16,7 @@ from helpers import (
 )
 from portfolio_helpers import _answers_file
 
+from context_rail.context import surface
 from context_rail.core.result import is_ok
 from context_rail.gateway.gateway import Context, invoke
 from context_rail.model.manifest import load_manifest
@@ -405,3 +406,8 @@ def test_canvas_snapshot_and_map_expose_config_references_and_gates(
     assert {"src": task, "dst": ba, "via": "self", "readable": True} in tree[
         "reference_edges"
     ]
+    task_card = invoke("show", {"slug": task}, store=store, actor="cto")["value"][
+        "card"
+    ]
+    assert [entry["slug"] for entry in task_card["references"]] == [ba]
+    assert len(json.dumps(task_card, sort_keys=True)) <= surface.CARD_CHARS + 64
