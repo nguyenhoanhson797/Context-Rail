@@ -137,13 +137,16 @@ def card(context: Any, slug: str, *, limit: int = CARD_CHARS) -> dict[str, Any]:
         "command": _command(doc["slug"], next_states),
     }
     if preset.primitive == "item":
-        summary = reference_context.reference_summary(context, doc["slug"])
+        states = reference_context.effective_references(context, doc["slug"])
+        summary = reference_context.reference_summary(
+            context, doc["slug"], current=states
+        )
         payload["references"] = summary["references"]
         payload["staleness"] = summary["staleness"]
         payload["reference_requirements"] = [
             entry
             for entry in reference_context.requirements_for_item(
-                context, workflow, _item_row(context, doc["slug"])
+                context, workflow, _item_row(context, doc["slug"]), current=states
             )["requirements"]
             if entry["requirements"]
         ]

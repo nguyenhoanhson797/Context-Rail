@@ -82,7 +82,11 @@ def completion_facts(
     reference_requirements = (
         workflow.requires_for(target) if workflow is not None else ()
     )
-    reference_states = tuple(reference_context.effective_references(ctx, item))
+    reference_states = (
+        tuple(reference_context.effective_references(ctx, item))
+        if reference_requirements
+        else ()
+    )
     rows = query.check_states(ctx.index, item)
     missing: list[str] = []
     if required is None:

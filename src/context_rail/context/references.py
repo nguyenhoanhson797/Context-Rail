@@ -12,7 +12,6 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from context_rail.kernel import gates
-from context_rail.store import query
 
 if TYPE_CHECKING:
     from context_rail.gateway.gateway import Context
@@ -258,13 +257,23 @@ def reference_snapshot(ctx: Context, slug: str) -> list[dict[str, Any]]:
 
 def latest_snapshot(ctx: Context, slug: str) -> list[dict[str, Any]] | None:
     """The newest recorded reference snapshot, or None when none was recorded."""
-    for record in query.records_about(ctx.index, slug, limit=100):
-        if record.get("kind") != "status.changed":
+    rows = ctx.index.conn.execute(
+        "SELECT f.value_json FROM docs d "
+        "JOIN relations r ON r.src_path = d.path AND r.rel = 'about' AND r.dst = ? "
+        "JOIN fields k ON k.path = d.path AND k.key = 'kind' "
+        "JOIN fields f ON f.path = d.path AND f.key = 'data' "
+        "WHERE d.primitive = 'record' AND d.broken = 0 "
+        "AND k.value_json = '\"status.changed\"' "
+        "ORDER BY d.record_at DESC, d.slug DESC, d.path ASC",
+        (slug,),
+    ).fetchall()
+    for (raw,) in rows:
+        try:
+            data = json.loads(raw)
+        except (TypeError, ValueError):
             continue
-        data = record.get("data") or {}
-        snapshot = data.get("references")
-        if isinstance(snapshot, list):
-            return snapshot
+        if isinstance(data, dict) and isinstance(data.get("references"), list):
+            return data["references"]
     return None
 
 
@@ -288,12 +297,16 @@ def requirements_for_item(
     current: list[gates.ReferenceState] | None = None,
 ) -> dict[str, Any]:
     """Reference requirement status for every gated status the workflow declares."""
+    declared = [
+        (target, rule.requires)
+        for target, rule in workflow.quality.items()
+        if rule.requires
+    ]
+    if not declared:
+        return {"requirements": [], "needs": []}
     refs = effective_references(ctx, row.slug) if current is None else current
     entries: list[dict[str, Any]] = []
-    for target, rule in workflow.quality.items():
-        requirements = rule.requires
-        if not requirements:
-            continue
+    for target, requirements in declared:
         reasons = gates.reference_reasons(requirements, refs)
         entries.append(
             {
@@ -316,9 +329,14 @@ def requirements_for_item(
     }
 
 
-def reference_summary(ctx: Context, slug: str) -> dict[str, Any]:
+def reference_summary(
+    ctx: Context,
+    slug: str,
+    *,
+    current: list[gates.ReferenceState] | None = None,
+) -> dict[str, Any]:
     """References, snapshot staleness and requirement entries for one item."""
-    states = effective_references(ctx, slug)
+    states = effective_references(ctx, slug) if current is None else current
     return {
         "references": [_state_dict(state) for state in states],
         "staleness": staleness(ctx, slug, current=states),
