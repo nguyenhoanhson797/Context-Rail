@@ -81,8 +81,12 @@ A gate refusal names the gate and what is missing:
 | `review` | a separated `rail work review` |
 | `human` | an explicitly named human verdict |
 | `children` | finish or drop every child item |
+| `references` | link a required item with `rail change link <src> references <dst>` (or `--rel references=<dst>` on add) and move it to the required state; a loop's references apply to every task in it |
 
-Do not lower the gate. Propose the exception and let the human decide.
+Do not lower the gate. Propose the exception and let the human decide. When a
+referenced item changes after a gate passed, the stored reference snapshot is
+stale: `rail why` names the changed references and fields; re-pass the gate
+once the current references satisfy its `requires` rules.
 
 ## Focus refusals
 
@@ -112,8 +116,8 @@ rail approve <protected-slug> --confirm "APPROVE <slug>" --confirmer "Ada"
 ```
 
 If the semantic digest moved, reapprove the pack first, then the charter. A
-label, screen or card-field change touches only the presentation digest and does
-not need reapproval.
+label, screen, card-field or canvas-config change touches only the presentation
+digest and does not need reapproval.
 
 ## Doctor codes
 

@@ -59,7 +59,7 @@ reads what it produced, so the CLI, MCP, UI and every agent see one answer.
 | **Files are the truth** | SQLite is a cache under the git dir (or `.rail-local/` outside git); deleting it only costs a rebuild. Records are append-only and never rewritten. |
 | **Paths are derived, never chosen** | You pass `--rel part_of=sprint-3`; the placement template renders the path. `rail change repath --dry-run` shows every implied move before you apply it. |
 | **Quality belongs to the workflow** | A status can name a charter gate and the checks it selects. A missing or stale check refuses the move and names the command that produces it. Check modes cover commands (`cmd`), files (`exists`), informational environment probes (`environment`), supplied proof (`evidence`), candidate `review`, completed result freshness (`result`), `human` sign-off, and `store` checks that prove a child store's committed item category without writing the child store or running git on reads (freshness checks the child's committed `HEAD` and item etag). |
-| **Approval is data** | `approve` records who signed it, its channel and the human it names. A charter may set `approval.agents: false` to require a human signature. Change the semantics (transition, placement, operating block) and the store reports `approval_mismatch` until it is reapproved. |
+| **Approval is data** | `approve` records who signed it, its channel and the human it names. A charter may set `approval.agents: false` to require a human signature. Change the semantics (transition, placement, quality `requires`, operating block) and the store reports `approval_mismatch` until it is reapproved. |
 | **Agents get a narrow surface** | They never parse `pack.yaml`; they ask `rail types`, `rail next`, `rail read show`, `rail why`, `rail explain`, and run declared verbs with `rail do`. |
 | **Your tool does the work** | The rail hands out a brief and records the candidate commit, the workflow-shaped Markdown `rail work result` record, the check and the review. Your tool runs its own sub-agents in its own git worktrees and you merge in git; `gate` never runs Checks. |
 | **Collisions are impossible to miss** | Every write carries the etag it read; a stale write is refused. Every retry carries a `--key` and gets the same record back. |
@@ -107,8 +107,9 @@ for any executable leaf outside exactly one live loop (`loop_required`). The
 current step. A `test_plan` step selects the checks to run; a `human` step needs
 `rail consent` naming the loop and the declared step; a `gate` step evaluates
 the named charter gate. `rail read map` overlays each task's loop and step and
-rolls each loop up, and a `canvas` screen in `surface.yaml` draws the same tree
-with step chips and assignees. `rail today` adds the assigned task's loop, step
+rolls each loop up, and a `canvas` screen in `surface.yaml` draws a layered
+tree with reference edges, gate requirements and optional loop lanes with step
+chips and assignees. `rail today` adds the assigned task's loop, step
 and state; `rail task` returns the current step and the evidence it still needs.
 
 When two live loops change the same file, the candidate's response lists the
@@ -123,7 +124,7 @@ approval ceremony is skipped, the quality gates still apply). The approval
 record names its signer and the human it was made for. In a name-mode store
 `--actor human` records that signature but does not prove a person typed it; a
 role-mode store proves the human through a terminal, the UI channel or a live
-seat, and refuses `--actor`. For `ops upgrade`, `ops adapters render` and
+bot, and refuses `--actor`. For `ops upgrade`, `ops adapters render` and
 `approve`, an agent may instead pass the human's exact chat words as
 `--user-approval` (plus `--approved-by` for the two operational actions); the
 record names the agent that relayed them and marks the claim unverified.
@@ -133,6 +134,33 @@ contribution cap, `--key` idempotency, nullable `candidate_commit` so discovery
 never fabricates a commit); a `rail ops upgrade` (run by the human or by an
 agent carrying the human's chat approval) plus `approve` adopts shipped result
 contracts on older stores without rewriting historical done items.
+
+## References and layered gates
+
+The `references` relation points an item or a loop at an item. A workflow
+status quality rule may add a `requires` list of reference requirements, for
+example:
+
+```yaml
+quality:
+  accepted:
+    gate: item_done
+    requires:
+      - {preset: deliverable, states: [approved]}
+```
+
+Each requirement names an item `preset` and exactly one of `states` or
+`category`. Moving into the status passes only when at least one referenced
+item of that preset satisfies the requirement, every readable reference of
+that preset is in an allowed state or category, and no reference is dangling,
+unreadable or ambiguous. An item's effective references are its own
+`references` plus the references of every loop it runs in. A move that passes
+a gate records a snapshot of the reference states in `status.changed`; when a
+referenced item changes later, `rail why`, cards, map nodes and the UI report
+the gate snapshot as stale until it passes again. Reference requirements are
+always enforced; onboarding seeds every gate a workflow names, keeping the
+standard gates' defaults and starting any custom gate with all four flags
+false.
 
 ## Shape any kind of project
 
@@ -184,7 +212,7 @@ project-canvas  goal ──▶ requirement ──▶ BA document ──▶ deliv
 | Focus | active sprint | active phase | active scene | continuous | continuous | none (concurrent) | continuous | active requirement |
 | Queue | story·task·bug | deliverable·task·bug | shot | story·task·bug | task·bug | slice·release | trivial·standard·critical change | task, bug, fix |
 | Progress | done / sprint | done / phase | `approved` / scene | done / epic | done / goal | done / component | done / goal | done / requirement |
-| Gate | `item_done` (bugfix adds `repro-check`+`acceptance`) | `item_done` | `item_done` | `item_done` (default) | `item_done` (default) | `item_done` + `release` (`store` checks) | `item_done` (critical adds `smoke`) | references: goal→requirement, requirement→BA document, BA document→deliverable, deliverable→task |
+| Gate | `item_done` (bugfix adds `repro-check`+`acceptance`) | `item_done` | `item_done` | `item_done` (default) | `item_done` (default) | `item_done` + `release` (`store` checks) | `item_done` (critical adds `smoke`) | `g1` on `requirement` approved requires referenced `goal` approved; `g2` on `ba-doc` approved requires `requirement` approved; `g3` on `deliverable` approved requires `ba-doc` approved; `g4` on task `review` requires `ba-doc` approved; `item_done` on `accepted` requires `deliverable` approved |
 
 Every move into a done-category status needs the charter's `item_done` gate
 (or `scope_done` for a scope entry), whether or not the workflow names it.
@@ -211,9 +239,11 @@ The spine is fixed: seven primitives (`item`, `note`, `record`, `check`,
 it doesn't recognize. Everything project-specific is *data* in the pack: the
 words, the order, the gates, the labels. So:
 
-- relabelling or retitling screens is a `surface.yaml` change, no reapproval;
-- changing semantics (a transition, placement, or the `operating` block)
-  changes the digest and forces reapproval (`approval_mismatch`);
+- relabelling a preset, retitling screens or configuring the canvas is a
+  `surface.yaml` change, no reapproval;
+- changing semantics (a transition, placement, quality `requires`, or the
+  `operating` block) changes the digest and forces reapproval
+  (`approval_mismatch`);
 - a new shape is a copied pack with different data: no engine code, no
   special cases, no UI changes.
 
@@ -227,13 +257,18 @@ approval).
 ## The mental model in 60 seconds
 
 - **Presentation is presentation**: it is never part of what you approve.
-  Relabel a pack, retitle screens in `surface.yaml` → the human's approval
-  stands. Change a transition, placement, preset or the `operating` block →
-  `approval_mismatch`, and a human re-approves with
+  Relabel a pack, retitle screens or configure the canvas in `surface.yaml` →
+  the human's approval stands. Change a transition, placement, preset, quality
+  `requires` or the `operating` block → `approval_mismatch`, and a human
+  re-approves with
   `rail --actor human approve pack:<name>` (and `approve charter`).
 - **Pack v2** adds an `operating` block (`unit`, `hierarchy`, `focus`, `queue`,
   `progress`), which is semantic and approved. A pack v1 loads with the
   neutral model and keeps its approval; nothing guesses what the pack meant.
+  A **pack v3** may declare loop presets and an `operating` version 3 recipe
+  catalog, and a workflow quality rule may add `requires` reference gates. A
+  custom gate declared by a pack workflow is seeded on onboarding with all four
+  flags false; its reference requirements are always enforced.
 - **Quality is workflow-owned.** Two workflows can share a status name and
   still demand different proof; the engine never branches on a gate name.
 - **Agents never read `pack.yaml`.** The compiled views are the whole surface:
@@ -373,11 +408,21 @@ branches on a pack name.
 
 The Map screen draws the same tree as `rail read map` on a pannable canvas:
 cards carry kind, status, markers and rollups; `part_of` edges form the spine
-and `depends_on` edges can be shown on top. Find highlights and frames the
-hits, a minimap shows where you are, and an Outline view lists the same tree.
-Dragging a card onto another card proposes moving that whole branch; nothing
-changes until you confirm, and the move runs as the same
-`change link --replace --expect` call an agent would make.
+and `depends_on` edges can be shown on top. A pack's `surface.yaml` may declare
+an optional `canvas:` block to present a layered project canvas: `orientation`
+(`vertical` or `horizontal`), ordered `layers` (`id`, `title`, and item
+`presets`), `show_references`, `show_loops`, `default_depth` (default 2, range
+0-12) and `metrics` (`progress`, `gates`, `stale`, `loops`). Every preset in a
+layer must be an item preset the pack declares and may appear in only one
+layer. The canvas draws layer bands, reference edges with broken/stale
+indicators, gate requirements and optional loop markers; the item sheet lists
+gate requirements and references with origin and staleness. The `canvas` block
+and screen kind are presentation only: changes touch the presentation digest
+and never move the semantic approval.
+Find highlights and frames the hits, a minimap shows where you are, and an
+Outline view lists the same tree. Dragging a card onto another card proposes
+moving that whole branch; nothing changes until you confirm, and the move runs
+as the same `change link --replace --expect` call an agent would make.
 
 ## Code graph
 
@@ -513,7 +558,7 @@ rail --actor human ops migrate --source <old> --dir <project>
 
 ## Bots and workspaces
 
-A **bot** is the renamed **seat**: one role on one anchor, bound to a session.
+A **bot** is one role on one anchor, bound to a session (`seat` is the old name).
 The rail never spawns it; a harness does. The bot keeps its identity in a
 profile actor and its work in a task folder, so context survives a harness
 restart or a worker change.
@@ -572,16 +617,15 @@ worktrees and live messages stay with the harness; the rail models no
 sub-agents and no chat bus. The old `rail seat ...` and `rail agent ...`
 spellings remain compatibility aliases for `rail bot ...`.
 
-## Roles and seats
+## Roles and bots
 
 A pack's `operating` block, version 2, can declare roles: a lead, one lead per hierarchy level
 (sprint lead, scene lead), an implementer and a reviewer, or any names the pack
-chooses. A **seat** binds one agent to one role on one anchor - the whole
+chooses. A **bot** binds one agent to one role on one anchor - the whole
 project or one container. Roles live in the approved pack, so widening a role
 changes the semantic digest and needs re-approval.
 
-The **bot** is the renamed **seat**. For one local agent, bind its bot once and
-drop the token ceremony:
+For one local agent, bind its bot once and drop the token ceremony:
 
 ```bash
 rail bot enable impl-1 --role implementer --anchor send-invoice
@@ -619,11 +663,11 @@ is a read-only lens when the session belongs to another bot. The old
 `rail seat grant` and `rail seat open` spellings remain aliases.
 
 Human-only actions - using a pack, granting a `human: true` role, and the first
-grant when no seat exists yet - need the human on a terminal or through the UI,
+grant when no bot exists yet - need the human on a terminal or through the UI,
 or the human's chat approval carried by an agent (below). A bot session on its
 own never satisfies these, and neither does the local agent credential, which
-is a seat session, not the human. Approval is different: a project-anchored
-lead seat may sign it with its own session when the charter allows it, and the
+is a bot session, not the human. Approval is different: a project-anchored
+lead bot may sign it with its own session when the charter allows it, and the
 record names the signer and the human it was made for.
 
 The operational tools a human otherwise runs on a terminal accept a chat
@@ -679,7 +723,7 @@ delegation:
 ```
 
 The block is part of the charter's approved meaning. While the approval is
-current, that live project-anchored seat may run every operational action, or
+current, that live project-anchored bot may run every operational action, or
 only the listed subset. A stale approval makes the delegation dormant until a
 fresh approval records the edited charter, and a delegate never widens its own
 list. `ops pack use`, `ops migrate`, `ops delegate`, `init`, `pack create` and a
@@ -704,8 +748,8 @@ lead; the approval becomes stale until you approve the edited charter again.
 
 A store whose pack
 declares no roles keeps the name-based `--actor` behaviour unchanged; there
-`rail seat ...` and the lens refuse with "this pack declares no roles" and point
-at `rail ops pack use`.
+the bot commands and the lens refuse with "this pack declares no roles" and
+point at `rail ops pack use`.
 
 To opt a pack into role mode, write a draft with starter roles and select it:
 
@@ -717,7 +761,7 @@ rail ops pack use --name mine --expect <rail-yaml-etag> \
 
 Run the pack switch yourself in a terminal: role mode refuses `--actor`, and a
 session is never human. The generated roles are a starting point; edit them in
-the draft before the new pack is approved. The human's first project seat
+the draft before the new pack is approved. The human's first project bot
 can then be granted; after that, a lead may grant only the roles its own
 `can.grant` lists and only inside its write reach.
 

@@ -112,9 +112,20 @@ protected picture.
 | `project-canvas` | requirements, BA documents, deliverables and tasks | reference gates between layers and a layered project canvas |
 
 Every pack also declares the shared base presets (`goal`, `scope`, `task`, `bug`,
-`risk`, `question`, `note`, `decision`, `check`, `charter`, `profile`, …). If
-none fits, copy one with `rail ops pack create` and edit the copy — never fork
-the engine.
+`risk`, `question`, `note`, `convention`, `code`, `decision`, `event`, `check`,
+`charter`, `vision`, `wont`, `skill`, `cto`, `profile`, `fix`, `result` and
+`review-result`). If none fits, copy one with `rail ops pack create` and edit
+the copy — never fork the engine.
+
+`project-canvas` links its layers with the `references` relation: a gate
+requirement names a referenced preset and the states or category it must be
+in. A task's effective references also include those of the loop it runs in;
+changing a referenced item marks a gate snapshot stale. Onboarding seeds every
+gate the pack workflow names: custom gates start with all four flags false and
+enforce only their reference requirements, while standard gates keep their
+defaults. Its `surface.yaml` declares the layered canvas (`orientation`,
+`layers`, `show_references`, `show_loops`, `default_depth`, `metrics`), which is
+presentation only.
 
 ## Bots and workspaces
 

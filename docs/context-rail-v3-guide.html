@@ -488,7 +488,7 @@
     <span class="eyebrow">03 · Data model</span>
     <h2>Behavior comes from structure, not from names</h2>
     <p class="lede">
-      Seven primitives, nine relation names and five lifecycle categories. The
+      Seven primitives, ten relation names and five lifecycle categories. The
       engine never reads a status name or a tag; packs map their own words onto
       these fixed categories.
     </p>
@@ -571,9 +571,14 @@
           <code>part_of</code> <code>depends_on</code> <code>verifies</code>
           <code>about</code> <code>because_of</code> <code>supersedes</code>
           <code>resolves</code> <code>owned_by</code> <code>runs_in</code>
+          <code>references</code>
         </p>
         <p class="small" style="margin-top: 10px;">
           Fixed names. A pack can add presets and tags, never new engine relations.
+          <code>references</code> points an item or loop at another item; a
+          workflow quality rule can require referenced items of a preset to be in
+          approved states or a category before a move passes, and a loop's
+          references apply to every task in it.
         </p>
       </div>
       <div class="card">
@@ -590,6 +595,22 @@
           only ever reads the category.
         </p>
       </div>
+    </div>
+
+    <div class="note" style="margin-top: 18px;">
+      <b>Layered requirements and canvas</b>
+      A workflow quality rule may add a <code>requires:</code> entry naming a
+      referenced item <code>preset</code> and the <code>states</code> or
+      <code>category</code> it must be in; a move is refused until the
+      <code>references</code> link satisfies it, and a loop's references apply
+      to every task in it. Onboarding seeds every gate a workflow names: custom
+      gates start with all four flags false and enforce only their reference
+      requirements. An optional <code>canvas:</code> block in
+      <code>surface.yaml</code> (<code>orientation</code>, <code>layers</code>,
+      <code>show_references</code>, <code>show_loops</code>,
+      <code>default_depth</code>, <code>metrics</code>) draws the layers,
+      reference edges, gate requirements and loop markers. It is presentation
+      only and keeps approval.
     </div>
 
     <h3 style="margin-top: 28px;">What one document looks like</h3>
@@ -1194,7 +1215,7 @@ rail ops doctor</code></pre>
           <tr><td><code>rail ops pack list | show | validate | use | create</code></td><td>Inspect or switch the workflow pack.</td></tr>
           <tr><td><code>rail ops sync install</code></td><td>Install the git drivers for store-only clones.</td></tr>
           <tr><td><code>rail --actor human migrate</code></td><td>Import a v1/v2 store into a fresh v3 store.</td></tr>
-          <tr><td><code>rail --actor human ops upgrade</code></td><td>Rewrite an older v3 store: <code>dispatch</code> becomes <code>queue</code>, and <code>merge</code> and <code>policy.retries</code> are dropped with a hint. A role-mode store acts by seat: the human runs <code>rail ops upgrade</code> in a terminal or the local UI, or the charter delegates it.</td></tr>
+          <tr><td><code>rail --actor human ops upgrade</code></td><td>Rewrite an older v3 store: <code>dispatch</code> becomes <code>queue</code>, and <code>merge</code> and <code>policy.retries</code> are dropped with a hint. A role-mode store acts by bot: the human runs <code>rail ops upgrade</code> in a terminal or the local UI, or the charter delegates it.</td></tr>
           <tr><td><code>rail serve mcp</code> · <code>rail serve ui</code> · <code>rail serve daemon</code></td><td>Same tool table over MCP, a loopback web UI or the store's warm daemon.</td></tr>
         </tbody>
       </table>

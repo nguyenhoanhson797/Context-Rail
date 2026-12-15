@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light">
 <link rel="icon" href="data:,">
 <title>Context Rail v3 — engine graph</title>
-<meta name="description" content="A visual map of the Context Rail v3 engine: seven primitives, nine relations, the one write path, the lifecycle categories and the full agent loop.">
+<meta name="description" content="A visual map of the Context Rail v3 engine: seven primitives, ten relations, the one write path, the lifecycle categories and the full agent loop.">
 <style>
   :root {
     --paper: #f6f4ee;
@@ -602,16 +602,16 @@
     <p class="eyebrow">Context Rail v3 · engine map</p>
     <h1>The engine,<br><em>end to end.</em></h1>
     <p class="lede">
-      Seven fixed primitives, nine named relations, one atomic write path, and the loop that turns
+      Seven fixed primitives, ten named relations, one atomic write path, and the loop that turns
       a goal into recorded, verified work. Hover the graphs, follow the arrows, and see the rules the
       code actually enforces.
     </p>
     <div class="stats" aria-label="Engine counts">
       <div class="stat"><b>7</b><span>fixed primitives</span></div>
-      <div class="stat"><b>9</b><span>named relations</span></div>
+      <div class="stat"><b>10</b><span>named relations</span></div>
       <div class="stat"><b>5</b><span>status categories</span></div>
       <div class="stat"><b>8</b><span>check modes</span></div>
-      <div class="stat"><b>60</b><span>tools · one table</span></div>
+      <div class="stat"><b>96</b><span>tools · one table</span></div>
       <div class="stat"><b>1</b><span>write path</span></div>
     </div>
     <div class="hero-note">
@@ -745,7 +745,7 @@
               <g class="node node--handlers" data-node="handlers" tabindex="0" role="button" aria-label="Tool table and handlers">
                 <rect x="130" y="252" width="860" height="74" rx="16"/>
                 <text class="n-title" x="560" y="279" text-anchor="middle">One tool table · 96 tools</text>
-                <text class="n-sub" x="560" y="299" text-anchor="middle">read · change · gate · loop · operate</text>
+                <text class="n-sub" x="560" y="299" text-anchor="middle">read · change · gate · work · loop · task · bot · operate</text>
                 <text class="n-small" x="560" y="317" text-anchor="middle">CLI, MCP and UI are all generated from the same tuple</text>
               </g>
 
@@ -927,10 +927,10 @@
       <div class="section-head">
         <div>
           <p class="kicker">03 · wiring</p>
-          <h2>Nine relations connect everything.</h2>
+          <h2>Ten relations connect everything.</h2>
         </div>
         <p class="section-lede">
-          Direction matters: a Check verifies an Item; an Item does not verify a Check. These nine
+          Direction matters: a Check verifies an Item; an Item does not verify a Check. These ten
           names are the whole relation vocabulary. Hover a row to trace the matching edge.
         </p>
       </div>
@@ -938,7 +938,7 @@
       <div class="card rel-graph">
         <svg id="relation-graph" viewBox="0 0 1120 620" role="img" aria-labelledby="rel-graph-title rel-graph-desc">
           <title id="rel-graph-title">The seven primitives and their relations</title>
-          <desc id="rel-graph-desc">Checks verify Items; Records and Notes point at Items with about; Items resolve and are because_of Records; Items are owned_by Actors; Items run in Loops with runs_in; Items form part_of and depends_on graphs; Records supersede Records; the charter Policy constrains Actors and Items.</desc>
+          <desc id="rel-graph-desc">Checks verify Items; Records and Notes point at Items with about; Items resolve and are because_of Records; Items are owned_by Actors; Items run in Loops with runs_in; Items and Loops reference Items with references; Items form part_of and depends_on graphs; Records supersede Records; the charter Policy constrains Actors and Items.</desc>
           <defs>
             <marker id="arrowRel" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto" markerUnits="strokeWidth">
               <path d="M0 0 L10 4 L0 8 z" fill="#64748b"/>
@@ -953,6 +953,9 @@
 
           <path class="rel-edge" data-rel-edge="runs_in" d="M730 300 C780 300 800 325 850 330"/>
           <text class="rel-label" data-rel-edge="runs_in" x="790" y="318" text-anchor="middle">runs_in</text>
+
+          <path class="rel-edge" data-rel-edge="references" d="M930 370 C900 430 760 400 730 340"/>
+          <text class="rel-label" data-rel-edge="references" x="835" y="408" text-anchor="middle">references</text>
 
           <path class="rel-edge" data-rel-edge="verifies" d="M850 200 C800 200 780 235 730 265"/>
           <text class="rel-label" data-rel-edge="verifies" x="793" y="222" text-anchor="middle">verifies</text>
@@ -1078,10 +1081,16 @@
               <td><span class="dir"><i class="pdot p-item"></i>Item → <i class="pdot p-loop"></i>Loop</span></td>
               <td>Execution overlay. The task joins exactly one live loop; the loop's recipe gates the step evidence.</td>
             </tr>
+            <tr data-rel-row="references">
+              <td class="rel-name">references</td>
+              <td><span class="dir"><i class="pdot p-item"></i>Item / <i class="pdot p-loop"></i>Loop → <i class="pdot p-item"></i>Item</span></td>
+              <td>Requirement layer. A workflow quality rule (<code>requires</code>) refuses a move until referenced items of a declared preset are in allowed states or category; a loop's references apply to every task in it, and changing a referenced item marks the gate snapshot stale.</td>
+            </tr>
           </tbody>
         </table>
       </div>
-      <p class="note"><b>Only these eight names exist.</b> <code>part_of</code> and <code>depends_on</code> make the work graph; <code>verifies</code> makes the proof graph; <code>about</code>, <code>because_of</code>, <code>supersedes</code> and <code>resolves</code> make the memory graph; <code>owned_by</code> attaches documents to an Actor.</p>
+      <p class="note"><b>Only these ten names exist.</b> <code>part_of</code> and <code>depends_on</code> make the work graph; <code>verifies</code> makes the proof graph; <code>about</code>, <code>because_of</code>, <code>supersedes</code> and <code>resolves</code> make the memory graph; <code>owned_by</code> attaches documents to an Actor; <code>runs_in</code> runs tasks in a loop; <code>references</code> connects a requirement, BA document, deliverable or task to the item its gate requires.</p>
+      <p class="note"><b>The project canvas is presentation.</b> An optional <code>canvas:</code> block in <code>surface.yaml</code> declares <code>orientation</code>, ordered <code>layers</code> of item presets, <code>show_references</code>, <code>show_loops</code>, <code>default_depth</code> and <code>metrics</code>; the <code>canvas</code> screen draws these reference edges, gate requirements and loop markers. The compiler validates it against the pack, and changing it touches only the presentation digest, never semantic approval.</p>
     </div>
   </section>
 
@@ -1583,13 +1592,12 @@ rail gate</code></pre>
       <div class="command-grid">
         <div class="family">Change</div><div class="tools"><code>add</code> · <code>update</code> · <code>link</code> · <code>move</code> · <code>rename</code> · <code>repath</code> · <code>check declare</code> · <code>check run</code></div>
         <div class="family">Read</div><div class="tools"><code>start</code> · <code>pending</code> · <code>read find</code> · <code>read show</code> · <code>read status</code> · <code>read map</code> · <code>read loops</code> · <code>overview</code> · <code>read digest</code> · <code>read ledger</code> · <code>types</code> · <code>next</code> · <code>model</code> · <code>explain</code> · <code>why</code> · <code>check list</code> · <code>ops measure versions</code> · <code>ops measure fix</code> · <code>ops measure usage</code> · <code>ops measure calls</code> · <code>ops pack list</code> · <code>ops pack show</code> · <code>ops pack validate</code></div>
-        <div class="family">Gate</div><div class="tools"><code>approve</code> · <code>consent</code> · <code>ops pack use</code> · <code>ops migrate</code> · <code>ops upgrade</code> <span class="mono">(human only)</span></div>
+        <div class="family">Gate</div><div class="tools"><code>approve</code> · <code>consent</code> · <code>ops pack use</code> · <code>ops migrate</code> <span class="mono">(human only)</span> · <code>ops upgrade</code> <span class="mono">(human or live lead)</span></div>
         <div class="family">Work</div><div class="tools"><code>brief</code> · <code>result</code> · <code>candidate</code> · <code>review</code> · <code>report</code> · <code>triage</code> · <code>execution record</code></div>
         <div class="family">Loop</div><div class="tools"><code>loop new</code> · <code>loop start</code> · <code>loop advance</code> · <code>loop done</code> · <code>loop drop</code> · <code>loop add</code> · <code>loop remove</code> · <code>loop show</code> <span class="mono">(master or human)</span></div>
         <div class="family">Bot day</div><div class="tools"><code>today</code> · <code>task</code> · <code>task start</code> · <code>task submit</code> · <code>task review</code> · <code>task block</code> · <code>task note</code> · <code>task brief</code> · <code>task assign</code> · <code>task handoff</code></div>
-        <div class="family">Operate</div><div class="tools"><code>init</code> · <code>gate</code> · <code>do</code> · <code>ops doctor</code> · <code>ops repair</code> · <code>ops reindex</code> · <code>ops sync</code> · <code>ops adapters render</code> · <code>ops rollback</code> · <code>ops pack create</code> · <code>ops codegraph setup</code> · <code>serve mcp</code> · <code>serve ui</code> · <code>serve daemon</code></div>
-        <div class="family">Agent</div><div class="tools"><code>agent enable</code> · <code>agent show</code> · <code>agent disable</code></div>
-        <div class="family">Seat</div><div class="tools"><code>seat grant</code> · <code>seat list</code> · <code>seat show</code> · <code>seat open</code> · <code>seat close</code> · <code>seat revoke</code></div>
+        <div class="family">Operate</div><div class="tools"><code>init</code> · <code>gate</code> · <code>do</code> · <code>ops doctor</code> · <code>ops repair</code> · <code>ops reindex</code> · <code>ops sync</code> · <code>ops adapters render</code> · <code>ops rollback</code> · <code>ops delegate</code> · <code>ops pack create</code> · <code>ops codegraph setup|refresh|status|adopt</code> · <code>serve mcp</code> · <code>serve ui</code> · <code>serve daemon</code></div>
+        <div class="family">Bot</div><div class="tools"><code>bot enable</code> · <code>bot show</code> · <code>bot disable</code> · <code>bot list</code> · <code>bot grant</code> · <code>bot revoke</code> · <code>bot open</code> · <code>bot close</code> · <code>bot render</code> · <code>bot whoami</code> · <code>bot journal add</code> · <code>bot journal show</code> · <code>bot handoff</code></div>
       </div>
       <p class="note"><b>96 tools, one table.</b> The CLI, MCP server and UI cannot drift from each other because they are generated from <code>src/context_rail/gateway/tools.py</code>.</p>
     </div>
@@ -1672,7 +1680,7 @@ rail gate</code></pre>
         kind: "tool table",
         title: "96 tools, one table",
         blurb: "Every command is a Tool entry: name, summary, permission, decision class, parameters and a lazily imported handler.",
-        points: ["Families: read, change, gate, loop, seat and operate.", "Human-only: ops migrate, ops upgrade, ops pack use. Approve records its signer; a named lead may sign when the charter allows it.", "Execution: verify, candidate and review; brief is a read.", "The CLI, MCP server and UI all read this tuple."],
+        points: ["Families: read, change, gate, work, loop, task, bot and operate.", "Human-only: ops migrate and ops pack use. Ops upgrade is available to a live project lead while the charter approval is current. Approve records its signer; a named lead may sign when the charter allows it.", "Execution: verify, candidate and review; brief is a read.", "The CLI, MCP server and UI all read this tuple."],
         meta: "gateway/tools.py"
       },
       kernel: {
@@ -1700,7 +1708,7 @@ rail gate</code></pre>
         kind: "truth",
         title: "Files",
         blurb: "A project is a context-rail/ folder of Markdown and JSON plus rail.yaml, committed to git and editable by hand.",
-        points: ["rail.yaml holds schema 3, the pack and placement patterns.", "Documents are parsed into primitives, relations, tags and Checks.", "Hand edits are allowed; doctor and CI detect drift.", "Deleting the index costs a rebuild, not data."],
+        points: ["rail.yaml holds schema 5, the pack and placement patterns.", "Documents are parsed into primitives, relations, tags and Checks.", "Hand edits are allowed; doctor and CI detect drift.", "Deleting the index costs a rebuild, not data."],
         meta: "store/doc.py · model/manifest.py"
       },
       index: {

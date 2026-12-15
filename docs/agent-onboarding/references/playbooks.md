@@ -173,7 +173,7 @@ rail approve charter --confirm "APPROVE charter" --confirmer "Ada"
 
 ## 10. Upgrading a built-in pack
 
-Shipped packs are version 2 and carry an operating block, so their semantic
+Shipped packs are version 2 or 3 and carry an operating block, so their semantic
 digest changed. A store on a package built-in reports `approval_mismatch` after
 an upgrade.
 
@@ -198,8 +198,9 @@ rail --actor human ops pack use --name my-team --expect <rail.yaml etag> \
      --map todo=intake --confirm "USE PACK my-team"
 ```
 
-A label or screen change is presentation and keeps approval. An operating,
-transition, preset or placement change is semantic and needs reapproval.
+A label, screen or canvas-config change is presentation and keeps approval. An
+operating, transition, preset, quality `requires` or placement change is
+semantic and needs reapproval.
 
 ## 12. Personal knowledge base
 
@@ -237,7 +238,7 @@ execution screen counts render records separately from workflow completion.
 
 Coordinate independent repositories from one `portfolio` store while each child
 repository keeps its own store and pack (`scrum`, `flow`, `basic`, ...). For one
-local lead, `agent enable` replaces the grant/open/export steps. Use
+local lead, `bot enable` replaces the grant/open/export steps. Use
 `--session-env` when several agents or remote environments hold separate tokens.
 
 ```bash
@@ -308,7 +309,7 @@ rail ops adapters render
 ```
 
 A name-mode store runs the write as `rail --actor human ops upgrade ...`. A
-role-mode store acts by seat. The human can run `rail ops upgrade` in a terminal
+role-mode store acts by bot. The human can run `rail ops upgrade` in a terminal
 or the local UI with no `--actor`; an approved charter can delegate `ops upgrade`
 to the live lead; or the agent can carry the human's chat approval:
 
@@ -345,3 +346,36 @@ protected picture. That makes the old approval a mismatch even when the charter
 text itself did not change; `rail overview` names the changed paths under
 "changed since approval". Reapprove the charter, render the agent files, and
 only then run the stale `rail check run` commands the doctor reports.
+
+## 18. Requirements to delivery (project-canvas)
+
+`project-canvas` links a goal, requirement, BA document, deliverable and task
+through the `references` relation. Workflow quality rules require each
+referenced layer to reach its approved state before the next move passes:
+`g1` on a requirement needs an approved goal, `g2` on a BA document needs an
+approved requirement, `g3` on a deliverable needs an approved BA document,
+`g4` on a task's `review` needs an approved BA document, and `item_done` on
+`accepted` needs an approved deliverable. Custom gates start with all four
+flags false; their reference requirements are still enforced.
+
+```bash
+rail init --pack project-canvas
+rail change add goal "Ship the billing portal"
+rail change add requirement "Invoice history" --rel references=ship-the-billing-portal
+rail change add ba-doc "Invoice history BA" --rel references=invoice-history
+rail change add deliverable "Invoice list" --rel references=invoice-history-ba
+rail change add task "Render invoice rows" --rel references=invoice-list --rel references=invoice-history-ba
+rail loop new run "Invoice run" --recipe verified
+rail loop add invoice-run render-invoice-rows
+rail loop start invoice-run
+```
+
+Move each referenced item to its required state (`approved`, or `accepted` for
+a task) through its workflow, and run tasks inside a live loop: a v3 executable
+leaf refuses to start outside one. `rail model`, `rail read show` and `rail why`
+show the gate requirements, effective references (including references on the
+loop), snapshot staleness and pending proof. The pack's `surface.yaml` defines
+a layered `canvas:` (`orientation`, `layers`, `show_references`, `show_loops`,
+`default_depth`, `metrics`) and a `canvas` screen; a task's references on its
+loop apply to it too. The canvas config is presentation only and keeps
+approval.

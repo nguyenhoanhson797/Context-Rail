@@ -127,6 +127,9 @@ git drivers, and returns every stage plus the next steps. Add `--confirmer NAME`
 with the `--confirm` phrase to record the charter approval in the same call;
 without it, approval stays missing and `rail approve ...` does it later.
 
+`model` prints the compiled operating model, presentation labels/screens/canvas
+config and its three digests.
+
 `overview` is the bounded daily page. `read status` is the machine view.
 `read map` is the project map: the focus path, progress, next and the work
 tree with markers and rollups; `<item>` reads one branch with its etag,
@@ -324,7 +327,10 @@ task carries that step's evidence:
 `rail read loops [<loop>]` is the loop-first read: every live loop as a lane
 with recipe, current step, owner, per-task evidence and blockers. `rail read
 map` marks each task with its loop and step and rolls each loop up; a `canvas`
-screen in `surface.yaml` draws the same tree with step chips and assignees.
+screen in `surface.yaml` draws a layered tree with reference edges, gate
+requirements and optional loop lanes/step chips. Its optional `canvas:` block
+(`orientation`, `layers`, `show_references`, `show_loops`, `default_depth`,
+`metrics`) is presentation only and keeps approval.
 `rail today` adds each assigned task's live loop, step and state; `rail task`
 returns only the current step and the evidence it still needs.
 
@@ -352,6 +358,15 @@ rail do <action> [--item SLUG] [--etag ETAG] [--set NAME=VALUE]... [--key KEY]
 - `change link` adds or removes one relation; `--reason` records a reversible
   decision. `--replace` makes `dst` the only target: with `part_of` it moves the
   whole branch, descendants included, to a new parent in one write.
+- `references` links an item or loop to an item (`--rel references=<dst>` on
+  `change add`, or `rail change link <src> references <dst> --expect <etag>`).
+  A workflow quality rule may declare `requires` reference requirements: the
+  move passes only when referenced items of the declared preset are in allowed
+  states/category, unreadable/dangling references block, and a loop's
+  references apply to every task in it. Passing a gate snapshots the references
+  in `status.changed`; later changes make that snapshot stale on `why`, cards,
+  the map and the UI. Onboarding seeds every gate a workflow names, custom ones
+  with all four flags false and reference-only enforcement.
 - `change repath` lists and applies every move the current placement implies.
 - `do` runs one declarative pack verb through the gateway as the caller.
 

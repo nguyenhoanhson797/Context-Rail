@@ -30,7 +30,7 @@ categories. Everything project-specific is data.
 ```text
 rail.yaml     The manifest  → pack name, placement templates, code-graph provider
 pack.yaml     The domain    → statuses, transitions, presets, workflows, gates, actions
-surface.yaml  The view      → labels, screens, card/filter/column fields
+surface.yaml  The view      → labels, screens, card/filter/column fields, canvas config
 charter.md    The bar       → gates, decision rights, budgets, human-only actions
 ```
 
@@ -40,12 +40,15 @@ charter.md    The bar       → gates, decision rights, budgets, human-only acti
 - **`pack.yaml` is the state machine.** It names the statuses and their
   categories, the allowed moves, the item presets and their fields, and the
   workflow whose quality rule selects a charter gate and its checks.
-- **`surface.yaml` is presentation only.** It can relabel a preset or retitle a
-  screen; it cannot introduce a status, a transition, an action or a permission.
-  A presentation change keeps approval. A pack, placement or operating change
-  moves the semantic digest and needs reapproval.
-- **`charter.md` is the quality bar.** Gates (`item_done`, `scope_done`, `merge`,
-  `release`), decision rights, budgets and the human-only floor live there.
+- **`surface.yaml` is presentation only.** It can relabel a preset, retitle a
+  screen or configure the project canvas (`orientation`, `layers`,
+  `show_references`, `show_loops`, `default_depth`, `metrics`); it cannot
+  introduce a status, a transition, an action or a permission. A presentation
+  change keeps approval. A pack, placement or operating change moves the
+  semantic digest and needs reapproval.
+- **`charter.md` is the quality bar.** Standard gates (`item_done`, `scope_done`,
+  `merge`, `release`), pack-declared custom gates, decision rights, budgets and
+  the human-only floor live there.
 
 Paths are derived, never supplied. An agent asks for a brief and gets the item,
 the checks, the result shape and the exact path its record will take. It cannot
@@ -60,7 +63,7 @@ Validate → Authorize → Lock → Atomic write → Record → Index
 ```
 
 A malformed pack key, an unauthorized actor, a stale etag, a missing gate or a
-write outside a seat's reach **halts the write**. A refusal leaves the store
+write outside a bot's reach **halts the write**. A refusal leaves the store
 unchanged and names the command that would produce the missing proof. The SQLite
 index is only a cache under the git directory; delete it and the next command
 rebuilds it from the files.
@@ -100,6 +103,11 @@ rebuilds it from the files.
 - **Several repositories, one queue.** The `portfolio` pack coordinates child
   stores: a master slice is gated on a child's committed, proven item, without
   writing the child store or running git on reads.
+- **Requirements traced to delivery.** The `project-canvas` pack links
+  requirement, BA document, deliverable and task layers with the `references`
+  relation and workflow `requires` gates. A declarative `canvas` block in
+  `surface.yaml` draws the layers, reference edges, gates and loop steps; its
+  settings are presentation only and keep approval.
 
 ## Try it in 5 minutes
 
@@ -150,7 +158,7 @@ naming `duration_s`, `usage`, `model` and `harness`. See the
 
 A pack v3 can also model the run itself. A **loop** groups a task set under a
 compiled recipe and gates each step; only the master or the human runs
-`rail loop new|start|advance|done`. Workers read `rail read loops` and act
+`rail loop new|start|advance|done|drop`. Workers read `rail read loops` and act
 through `rail task`, which names the current step and the evidence it needs.
 
 ## Connect your tools
@@ -206,8 +214,9 @@ rail ops pack create --name <name> --from basic
 
 Edit the copy, then switch with `rail ops pack use` (human-only, or attested
 with the human's chat approval). Relabelling a
-preset or retitling a screen never needs re-approval; changing a transition,
-placement, preset or operating block does.
+preset, retitling a screen or configuring the canvas never needs re-approval;
+changing a transition, placement, preset, quality `requires` or operating
+block does.
 
 ## Why it holds up
 

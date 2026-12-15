@@ -70,6 +70,15 @@ v3 pack compiles the recipe into ordered steps (`plan`, `test_plan`, `work`,
 `review`, `human`, `gate`), and only the loop's current step accepts evidence.
 The master or the human runs the loop lifecycle; the items stay ordinary work.
 
+The tenth relation, `references`, points an item or a loop at another item -
+for example a requirement at its goal, a task at its deliverable, or a loop at
+the BA document every task needs. A workflow quality rule can require
+referenced items of a declared preset in allowed states or a category before a
+move passes; a loop's references apply to every task in it, and changing a
+referenced item marks the gate snapshot stale until the move passes again. The
+optional layered canvas in `surface.yaml` groups item presets into bands and
+draws these reference edges, gate indicators and loop markers over the tree.
+
 ### How a project runs
 
 ```mermaid

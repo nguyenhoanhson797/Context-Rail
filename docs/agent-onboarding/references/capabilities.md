@@ -60,7 +60,7 @@ a pack name.
 packs/<name>/
   pack.yaml        # name, version, statuses, transitions, presets, policy, operating
   layout.yaml      # optional: seed placement + preset placements
-  surface.yaml     # optional presentation: labels, screens, fields
+  surface.yaml     # optional presentation: labels, screens, fields, canvas config
   profiles/        # cto, implementer, reviewer, ...
   skills/          # worker skills copied into the store's workspace
   templates/       # one body template per primitive or preset
@@ -101,17 +101,52 @@ workflows:
 - The top-level `initial`/`transitions`/`execution` are the `default` workflow.
 - `container: true` marks a phase, sprint, epic, goal or scope: work that is not
   executable. `container: false` marks a unit. `null` keeps the old inference.
-- A quality rule names a charter gate and optionally the checks it selects.
-  Moving into that status evaluates the gate; missing or stale proof refuses and
-  names the command that produces it.
+- A quality rule names a charter gate, optionally the checks it selects and
+  optionally `requires:` reference requirements. Moving into that status
+  evaluates the gate; missing or stale proof refuses and names the command that
+  produces it.
 - `execution: {queue: false}` removes a status from executable work and from
   `rail next`. The old `dispatch`, `merge` and `policy.retries` keys are
   refused with a hint to run `rail ops upgrade`.
 
-## The operating model (pack version 2)
+### References and layered gates
 
-One optional semantic block. Version 1 packs load with a neutral model and may
-not declare it.
+The `references` relation points an item or loop at an item. A workflow status
+quality rule may add a `requires` list:
+
+```yaml
+quality:
+  accepted:
+    gate: item_done
+    requires:
+      - {preset: deliverable, states: [approved]}
+```
+
+Each entry names an item `preset` and exactly one of `states` (non-empty, unique
+and declared by that preset's workflow) or `category` (one of the five fixed
+categories). Moving into the status passes only when at least one referenced
+item of that preset satisfies the requirement, every readable reference of that
+preset is in an allowed state or category, and no reference is dangling,
+unreadable or ambiguous. An item's effective references are its own
+`references` plus those of every loop it runs in. A gate-passing move stores a
+reference snapshot in `status.changed`; when a referenced item changes later,
+`rail why`, cards, map nodes and the UI report the snapshot as stale until the
+move passes again. `rail change link <src> references <dst>` adds one; `src`
+must be an item or loop and `dst` an item.
+
+Onboarding writes a charter gate for every gate name a workflow declares,
+without asking. The four standard gates (`item_done`, `scope_done`, `merge`,
+`release`) keep their existing flag defaults; any custom gate starts with
+`require_checks`, `require_acceptance`, `require_review` and `require_human`
+all false and enforces only the workflow's `requires` reference requirements.
+Reference requirements are always enforced.
+
+## The operating model (pack version 2+)
+
+One optional semantic block introduced with pack version 2. Version 1 packs
+load with a neutral model and may not declare it. Operating version 2 may add
+`roles` (below); operating version 3 inside a pack version 3 may add `recipes`
+(below).
 
 ```yaml
 operating:
@@ -157,28 +192,29 @@ in exactly one live loop (`loop_required`). Only the master or the human runs
 `loop new|start|advance|done|drop`; a loop pack also requires `runs_in` in the
 `can.link` of every assigning role.
 
-## Roles, seats and sessions
+## Roles, bots and sessions
 
-A pack's version-2 `operating` block may declare `roles`. A role is a name
+A pack's `operating` block, version 2, may declare `roles`. A role is a name
 mapped to fixed keys: `anchor` (`project`, `{level: CONTAINER}`,
 `{item: [PRESET, ...]}`), `reach` (read/write store terms and code patterns),
 `can` (canonical methods), `sees` (brief recipe), `workspace`
 (`none`/`read`/`write`), `independent_of`, `human` and `skills`. Roles are semantic: changing one changes the digest and
 needs re-approval. The engine never branches on a role name.
 
-A **seat** binds one role to one anchor. Seats are engine records folded into
-the index; grant and revoke records are immutable. The live table cascades a
-revoke through every seat the target granted. A run seat is implicit
-(`<role>@<run-id>`) and lives only while the run is open.
+A **bot** binds one role to one anchor - the whole project or one container.
+Bots are engine records folded into the index; grant and revoke records are
+immutable. The live table cascades a revoke through every bot the target
+granted. `seat` is the old name; the old `rail seat ...` and `rail agent ...`
+spellings still resolve.
 
 Identity resolution in role mode:
 
 1. A `RAIL_SESSION` token (or the variable named by `--session-env NAME`, with
-   no fallback to `RAIL_SESSION`) resolves to its seat. The token is stored only
+   no fallback to `RAIL_SESSION`) resolves to that bot. The token is stored only
    as a SHA-256 hash under the local directory (never in the store tree).
 2. With no explicit session variable, a non-terminal caller uses the store's
    local agent credential written by `rail bot enable`. It is a normal session
-   for one live seat, so the role and reach rules apply. `rail bot show` reports
+   for one live bot, so the role and reach rules apply. `rail bot show` reports
    whether it is enabled; `rail bot disable` closes and removes it.
 3. A terminal human with no token is the human. `ui serve` is human-only; the
    UI's per-run channel is the other human proof.
@@ -195,25 +231,26 @@ Identity resolution in role mode:
 delegate`, `init`, `pack create`, a `human: true` grant, the first grant) need
 the terminal/UI proof, never a session token on its own — or an agent carrying
 the human's attested chat approval. `ops upgrade`, `ops adapters render` and `ops
-rollback` are available to the caller's live lead seat while the charter approval
-is current; a `delegation` block may narrow or pin them. The seat runs them and
+rollback` are available to the caller's live lead bot while the charter approval
+is current; a `delegation` block may narrow or pin them. The bot runs them and
 the use is recorded. The operational tools also accept a chat attestation:
 `--approved-by <human> --user-approval "<their exact words>"`, with no session
 or terminal. The record
 names the agent that relayed the claim and marks it unverified.
-`approve` is different: a project-anchored lead seat may sign it with its own
+`approve` is different: a project-anchored lead bot may sign it with its own
 session when the charter allows it (`approval.agents: true`, the default). The
-first grant when no seat exists is human-only or attested; after that a seat
+first grant when no bot exists is human-only or attested; after that a bot
 grants only inside its `can.grant` and write reach.
 
-Commands: `agent enable|disable|show`, `seat list|grant|revoke|open|close|show`
-and the `rail <seat>` lens.
-The lens is read-only unless the session belongs to that seat, and it never
+Commands: `bot list|grant|revoke|open|close|show|enable|disable|render|whoami`,
+`bot journal`, `bot handoff`, `today`, `task ...` and the `rail <bot>` lens.
+The old `seat` and `agent` spellings remain compatibility aliases.
+The lens is read-only unless the session belongs to that bot, and it never
 widens the caller's reach. MCP lists read tools plus the role's write tools; a
 legacy store and the human see the whole table.
 
 A pack without roles is compat mode: the existing name-based `--actor`
-behaviour, no session requirement. `seat` commands and the lens refuse with
+behaviour, no session requirement. The bot commands and the lens refuse with
 "this pack declares no roles" and point at `rail ops pack use`. `pack create
 --roles` writes a starter role block and operating version 2 into a draft.
 
@@ -228,13 +265,15 @@ placement:
 presets:
   sprint: "{part_of}/{slug}.md"
   task: "{part_of}/{field:area}/{slug}.md"
-  result: "records/{about}/{id}.json"
+  result: "records/results/{field:workflow_name}/{about.slug}/{id}.md"
   "kind:report.filed": "records/reports/{id}.json"
 ```
 
 Tokens: `{slug}`, `{preset}`, `{id}`, `{yyyy}`, `{yy}`, `{mm}`, `{dd}`,
-`{field:name}`, `{kind}`, `{part_of}`, `{about}`, `{verifies}`,
-`{part_of.slug}`, `{nearest:preset}`, `{root:preset}`, `{item}`, `{item.slug}`.
+`{field:name}`, `{kind}`, `{part_of}`, `{part_of.slug}`, `{part_of.title}`,
+`{about}`, `{about.slug}`, `{about.title}`, `{verifies}`, `{verifies.slug}`,
+`{verifies.title}`, `{nearest:preset}`, `{root:preset}`, `{item}`,
+`{item.slug}`, `{item.title}`.
 
 Rules:
 
@@ -269,10 +308,12 @@ child `HEAD` and item etag without running git). Every Check also sets
 `rail check run` executes it and records a verdict. A stale verdict is not a
 pass.
 
-The charter has four gates (`item_done`, `scope_done`, `merge`, `release`) and
-four booleans per gate (`require_checks`, `require_acceptance`,
-`require_review`, `require_human`). A workflow names a gate; the gate selects
-the proof. Workflow result contracts also enforce a current completed producer
+The charter ships four standard gates (`item_done`, `scope_done`, `merge`,
+`release`) and four booleans per gate (`require_checks`, `require_acceptance`,
+`require_review`, `require_human`). A workflow may also name custom gates;
+onboarding seeds every declared gate (custom flags false, reference-only). A
+workflow names a gate; the gate selects the proof and its `requires` reference
+requirements. Workflow result contracts also enforce a current completed producer
 Markdown result (`256 KiB` / `262,144` bytes max, ordered nonempty `##`
 headings, `4000`-char brief contribution cap, `5` history entries, `20` lead
 summaries, nullable commit, role-scoped reach, and explicit adoption via `ops
@@ -311,7 +352,9 @@ records the `work` step and refuses `brief_required` until the brief exists;
 `rail task review` records only the `review` step. `rail today` adds the live
 loop, recipe and step to each assigned task. `rail read loops` is the loop-first
 lane view, `rail read map` overlays each task's loop and step, and a `canvas`
-screen draws the same tree with step chips and assignees. Handoffs remain
+screen draws a layered tree with reference edges, gate requirements and
+optional loop lanes with step chips and assignees; its `canvas:` config is
+presentation only and keeps approval. Handoffs remain
 durable documents; live messages, sub-agents, models and worktrees stay in the
 harness, and the rail models no chat bus.
 
@@ -341,6 +384,30 @@ runs its own sub-agents and merges in git, and the rail records and gates.
   caller. `rail do <action>` records one `action.executed`. A verb cannot change
   the actor, a path, an etag or a profile.
 
+## Presentation and canvas
+
+`surface.yaml` is presentation only: labels, screens, card/filter/column
+fields and an optional top-level `canvas:` block. It is validated against the
+pack and never changes the semantic approval. A screen may pin one `preset` (or
+a `presets` list) and a `group_by`; a `canvas` screen kind requires a pack that
+declares a loop preset. Unknown kinds, keys, presets or fields are refused.
+
+The `canvas:` block configures the project canvas:
+
+| Key | Contract |
+|---|---|
+| `orientation` | `vertical` (default) or `horizontal` |
+| `layers` | ordered list of `{id, title, presets}`; each preset is a declared item preset in exactly one layer |
+| `show_references` | bool, default `true`: show `references` edges and broken/stale markers |
+| `show_loops` | bool, default `true`: show loop membership and step chips |
+| `default_depth` | integer `0`-`12`, default `2` |
+| `metrics` | subset of `progress`, `gates`, `stale`, `loops`; default `progress, gates, stale` |
+
+The map draws the declared layer bands, reference edges, gate requirements and
+loop markers; the item sheet lists gate requirements and references with their
+origin, staleness and changes. The `canvas` block belongs to the presentation
+digest only, so editing it never triggers `approval_mismatch`.
+
 ## Transports
 
 | Transport | Command | Notes |
@@ -363,14 +430,14 @@ idle minutes. `--no-daemon` or `RAIL_NO_DAEMON=1` bypasses it;
 
 | Digest | Covers | Use |
 |---|---|---|
-| `semantic_digest` | statuses, workflows, quality, presets, fields, actions, operating, placement, policy | approval and index compatibility |
-| `presentation_digest` | labels, screens, card/filter/column fields | UI and API cache |
+| `semantic_digest` | statuses, workflows, quality (including `requires`), presets, fields, actions, operating, placement, policy | approval and index compatibility |
+| `presentation_digest` | labels, screens, card/filter/column fields, canvas config | UI and API cache |
 | `full_digest` | canonical bytes of both | diagnostics |
 
-A label, screen or card change touches only the presentation digest. An
-operating, transition, preset or placement change is semantic and reports
-`approval_mismatch` until it is reapproved (a named lead may sign when the
-charter allows it).
+A label, screen, card or canvas-config change touches only the presentation
+digest. An operating, transition, preset, quality-requirement or placement
+change is semantic and reports `approval_mismatch` until it is reapproved (a
+named lead may sign when the charter allows it).
 
 ## State and lifecycle
 
@@ -397,7 +464,7 @@ A change that needs more time is a bug in the change. Never raise the budget.
 
 1. **A pack** — new presets, fields, workflows, quality rules and verbs.
 2. **A layout** — new placement and required metadata.
-3. **A surface** — labels, screens and fields, no semantic change.
+3. **A surface** - labels, screens, fields and canvas config, no semantic change.
 4. **A profile or skill** — agent behaviour and reusable methods.
 5. **An action** — a declarative verb over allowlisted tools.
 6. **Engine code** — only for a new automatic rule; it must keep the kernel pure
