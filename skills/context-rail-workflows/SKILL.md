@@ -32,6 +32,8 @@ binary.
 | `waterfall` | phase gates | `planned → designing → building → testing → done` | `requirement`, `phase`, `deliverable` |
 | `video` | scenes and shots | `draft → storyboard → generating → review → approved → published` | `scene`, `shot`, `asset`, `review` |
 | `portfolio` | cross-project coordination | `slice`: `intake → planned → delegated → integrating → verified → released`; `release`: `planned → releasing → released` | `component`, `slice`, `release`, `contract` |
+| `adaptive-contract` | risk-tiered code changes | `intake → contracted → approved → building → verifying → review → done` | `change`, `contract`, `lesson` |
+| `project-canvas` | requirements to delivery | `requirement`: `draft → review → approved`; `ba-doc`: `draft → review → approved`; `deliverable`: `planned → review → approved`; `task`: `draft → doing → review → accepted` | `requirement`, `ba-doc`, `deliverable`, `run` |
 
 Every pack also declares `blocked` and `dropped`; the table lists the flow the
 team sees. Every built-in pack also declares the shared base presets: `goal`, `scope`, `task`, `bug`,

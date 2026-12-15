@@ -30,11 +30,11 @@ CLI / MCP / UI
 ```
 
 Fixed vocabulary: **7 primitives** (`item`, `note`, `record`, `check`,
-`actor`, `policy`, `loop`), **9 relations** (`part_of`, `depends_on`,
+`actor`, `policy`, `loop`), **10 relations** (`part_of`, `depends_on`,
 `verifies`, `about`, `because_of`, `supersedes`, `resolves`, `owned_by`,
-`runs_in`), **5 categories** (`not_started`, `active`, `blocked`, `done`,
-`dropped`). Packs translate their own words into these; the engine never reads a
-status name or a tag.
+`runs_in`, `references`), **5 categories** (`not_started`, `active`, `blocked`,
+`done`, `dropped`). Packs translate their own words into these; the engine never
+reads a status name or a tag.
 
 ## 60-second start (verified)
 

@@ -570,5 +570,31 @@
       "f77b62b644f320f8bac6d0a17c190a2d5a4fdd15dccc450523cc279b7922b798",
       "1bffcb3e111063ff7c5c56d0615dd468e17079e5c9878a1d7058b318171c1ae9"
     ]
+  },
+  "project-canvas": {
+    "workspace/cto/profile.md": [
+      "b9b9a06d1856de779bbb864a8c91b6919e75ca58b5d3c15be6e2fae91fbed595"
+    ],
+    "workspace/cto/skills/rail-coordinate.md": [
+      "1322964132953f4d4d2168a06ec5b85a0db8e3cedc18a6d21a7dc2d8f78948db"
+    ],
+    "workspace/cto/skills/rail-triage.md": [
+      "b69b630d4bc90a0c42e2951f67a61c43bba108f54d59f06c87c22e3acfc1b4ff"
+    ],
+    "workspace/cto/skills/rail-recover.md": [
+      "5964698582bbc486be70b9ac85119c8c40166e81b989ece0b2bcc7bf92c1dbd5"
+    ],
+    "workspace/profiles/implementer/profile.md": [
+      "3a53f86643cd6d2cbdc9d2b4599fbfeb0c12abdaa7b667aa94579b2620b6f44a"
+    ],
+    "workspace/profiles/implementer/skills/lean-testing.md": [
+      "72da2a3e98adfc86902a9cedda6add9cde59f89af232ef897cb535c441aef68e"
+    ],
+    "workspace/profiles/reviewer/profile.md": [
+      "5a0640f5102ce346554213a9a870758c601c427f29980cf21d86eca09b4eb895"
+    ],
+    "workspace/profiles/reviewer/skills/review-checklist.md": [
+      "56009b88369e4e40855cbbe1ae5c3125b221db3c9aee87bcef4bf1c54844a8f8"
+    ]
   }
 }

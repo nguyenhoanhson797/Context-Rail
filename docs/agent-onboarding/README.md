@@ -108,6 +108,8 @@ protected picture.
 | `waterfall` | phase gates | requirements, design, build, test and release are distinct phases |
 | `video` | scenes and shots | production work with shots, render records, assets and reviews |
 | `portfolio` | components and slices | cross-project coordination across child stores with `store` checks |
+| `adaptive-contract` | risk-tiered changes | proportional verification selected by contract risk |
+| `project-canvas` | requirements, BA documents, deliverables and tasks | reference gates between layers and a layered project canvas |
 
 Every pack also declares the shared base presets (`goal`, `scope`, `task`, `bug`,
 `risk`, `question`, `note`, `decision`, `check`, `charter`, `profile`, …). If
@@ -225,7 +227,7 @@ The rail is not a task list with extra steps. The same compiled model drives:
 An agent never parses `pack.yaml`, `rail.yaml` or the charter to infer the
 workflow. It asks the compiled surface. That is what keeps one agent correct
 across `basic`, `flow`, `scrum`, `waterfall`, `video`, `portfolio`,
-`adaptive-contract` and any custom pack.
+`adaptive-contract`, `project-canvas` and any custom pack.
 
 ## Non-negotiables
 

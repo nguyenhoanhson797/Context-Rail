@@ -97,8 +97,9 @@ repository.
   refused, never guessed.
 - Primitive, relation and category names are fixed (see the plan's Global
   Constraints): seven primitives (`item`, `note`, `record`, `check`, `actor`,
-  `policy`, `loop`) and nine relations (`part_of`, `depends_on`, `verifies`,
-  `about`, `because_of`, `supersedes`, `resolves`, `owned_by`, `runs_in`). The
+  `policy`, `loop`) and ten relations (`part_of`, `depends_on`, `verifies`,
+  `about`, `because_of`, `supersedes`, `resolves`, `owned_by`, `runs_in`,
+  `references`). The
   four bot-document presets (`bot-profile`, `bot-brief`, `bot-handoff`,
   `bot-memory`) are fixed engine vocabulary too: a pack may template and map
   them, never rename them. Engine logic never branches on tag names.

@@ -16,7 +16,7 @@ def test_agents_md_states_the_amended_engine_rules() -> None:
 
     for phrase in (
         "seven primitives",
-        "nine relations",
+        "ten relations",
         "`runs_in`",
         "A pack v3 also names a recipe catalog",
         "a loop is the only interpreter boundary",

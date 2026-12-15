@@ -11,7 +11,7 @@ from context_rail.core.util import load_yaml
 from context_rail.model.cto import PROFILE_METHODS, REMOVED_PROFILE_KEYS, parse_profile
 from context_rail.model.errors import ModelError
 
-PACKS = ("adaptive-contract", "basic", "flow", "portfolio", "scrum", "video", "waterfall")
+PACKS = ("adaptive-contract", "basic", "flow", "portfolio", "project-canvas", "scrum", "video", "waterfall")
 FORBIDDEN_WORDS = ("droid", "rail-report", "parent writes", "worktree")
 REMOVED_COMMANDS = ("dispatch", "merge", "tick", "loop dispatch", "loop merge", "loop tick")
 

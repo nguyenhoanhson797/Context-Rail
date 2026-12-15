@@ -24,7 +24,7 @@ bar and irreversible actions still wait for a human yes.
 
 ## Shape the work from declarative files
 
-The engine is deliberately small: seven primitives, nine relations, five status
+The engine is deliberately small: seven primitives, ten relations, five status
 categories. Everything project-specific is data.
 
 ```text
@@ -196,6 +196,7 @@ Start with a built-in pack, or copy one into your store and make it yours:
 | `video` | Video and content production | scene → shot: storyboard → generating → review → approved → published |
 | `portfolio` | Several projects coordinated from one master store | component → slice, gated by child store checks |
 | `adaptive-contract` | Risk-aware code changes without test overhead | classify trivial, standard or critical → contract → build → proportionate checks → lesson |
+| `project-canvas` | Projects traced from requirements through BA documents to deliverables and tasks | requirement → BA document → deliverable → task, with reference gates and a layered project canvas |
 
 Want your own words or steps?
 

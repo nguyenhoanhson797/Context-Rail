@@ -174,16 +174,17 @@ flow       epic ──▶ story           (backlog → ready → building → re
 basic      goal ──▶ task            (todo → doing → done)
 portfolio  component ──▶ slice     (intake → planned → delegated → integrating → verified → released)
 adaptive-contract  change          (intake → contracted → approved → building → verifying → review → done)
+project-canvas  goal ──▶ requirement ──▶ BA document ──▶ deliverable ──▶ task
 ```
 
-| | scrum | waterfall | video | flow | basic | portfolio | adaptive-contract |
-|---|---|---|---|---|---|---|---|
-| Container | sprint (required) | phase (required) | scene (required) | epic (optional) | goal (optional) | component (required) | goal (optional) |
-| Unit | story | deliverable | shot | story | task | slice | standard-change |
-| Focus | active sprint | active phase | active scene | continuous | continuous | none (concurrent) | continuous |
-| Queue | story·task·bug | deliverable·task·bug | shot | story·task·bug | task·bug | slice·release | trivial·standard·critical change |
-| Progress | done / sprint | done / phase | `approved` / scene | done / epic | done / goal | done / component | done / goal |
-| Gate | `item_done` (bugfix adds `repro-check`+`acceptance`) | `item_done` | `item_done` | `item_done` (default) | `item_done` (default) | `item_done` + `release` (`store` checks) | `item_done` (critical adds `smoke`) |
+| | scrum | waterfall | video | flow | basic | portfolio | adaptive-contract | project-canvas |
+|---|---|---|---|---|---|---|---|---|
+| Container | sprint (required) | phase (required) | scene (required) | epic (optional) | goal (optional) | component (required) | goal (optional) | requirement, deliverable (optional) |
+| Unit | story | deliverable | shot | story | task | slice | standard-change | task |
+| Focus | active sprint | active phase | active scene | continuous | continuous | none (concurrent) | continuous | active requirement |
+| Queue | story·task·bug | deliverable·task·bug | shot | story·task·bug | task·bug | slice·release | trivial·standard·critical change | task, bug, fix |
+| Progress | done / sprint | done / phase | `approved` / scene | done / epic | done / goal | done / component | done / goal | done / requirement |
+| Gate | `item_done` (bugfix adds `repro-check`+`acceptance`) | `item_done` | `item_done` | `item_done` (default) | `item_done` (default) | `item_done` + `release` (`store` checks) | `item_done` (critical adds `smoke`) | references: goal→requirement, requirement→BA document, BA document→deliverable, deliverable→task |
 
 Every move into a done-category status needs the charter's `item_done` gate
 (or `scope_done` for a scope entry), whether or not the workflow names it.
@@ -205,7 +206,7 @@ Same engine, same five parts; only the pack's data changed.
 ### Why this costs zero engine code
 
 The spine is fixed: seven primitives (`item`, `note`, `record`, `check`,
-`actor`, `policy`, `loop`), nine relations, five categories (`not_started`,
+`actor`, `policy`, `loop`), ten relations, five categories (`not_started`,
 `active`, `blocked`, `done`, `dropped`), and the compiler refuses anything
 it doesn't recognize. Everything project-specific is *data* in the pack: the
 words, the order, the gates, the labels. So:
@@ -764,7 +765,7 @@ rail --store ../master/context-rail --session-env RAIL_SESSION_PORTFOLIO next
 | `src/context_rail/store/` | the only write path + SQLite cache |
 | `src/context_rail/gateway/` | tool table, permissions, envelope |
 | `src/context_rail/model/` | compiler, placement, operating model |
-| `src/context_rail/packs/` | `basic`, `flow`, `scrum`, `waterfall`, `video`, `portfolio`, `adaptive-contract` |
+| `src/context_rail/packs/` | `basic`, `flow`, `scrum`, `waterfall`, `video`, `portfolio`, `adaptive-contract`, `project-canvas` |
 | `web/` | React shell; built into `ui/static` and served by `rail serve ui` |
 | `docs/agent-onboarding/` | portable onboarding kit for any harness |
 | `skills/` | operator skills (`context-rail*`) for agent skill directories |

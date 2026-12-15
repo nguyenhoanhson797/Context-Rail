@@ -30,10 +30,11 @@ immutable model. Commands, agents and the UI read that model. None of them parse
 | `policy` | the charter: gates, decision rights, budgets |
 | `loop` | a task set executed under one compiled recipe |
 
-**9 relations**
+**10 relations**
 
 `part_of`, `depends_on`, `verifies`, `about`, `because_of`, `supersedes`,
-`resolves`, `owned_by`, `runs_in` (`item → loop`).
+`resolves`, `owned_by`, `runs_in` (`item → loop`), `references`
+(`item|loop → item`).
 
 **5 categories**
 

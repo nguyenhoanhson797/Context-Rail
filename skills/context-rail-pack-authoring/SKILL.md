@@ -18,7 +18,7 @@ pack and the layout; you never edit engine code to add a document type.
 - The folder layout has to change.
 - A new agent role, template or worker skill is needed.
 
-If the project fits `basic`, `flow`, `scrum` or `waterfall`, copy one with
+If the project fits `basic`, `flow`, `scrum`, `waterfall` or `project-canvas`, copy one with
 `rail ops pack create` and adjust it rather than starting from nothing.
 
 ## Pack anatomy

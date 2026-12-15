@@ -119,6 +119,12 @@ DEFAULT_SHAPES: dict[str, tuple[tuple[str, ...], tuple[str, ...], str, str]] = {
         "records/portfolio-results/",
         "records/portfolio-reviews/",
     ),
+    "project-canvas": (
+        ("Summary", "Requirement fit", "Findings", "Decisions", "Evidence", "Next steps"),
+        ("Summary", "Requirement fit", "Findings", "Evidence", "Verdict"),
+        "records/results/",
+        "records/result-reviews/",
+    ),
 }
 
 WORKFLOW_OVERRIDES: tuple[
@@ -269,7 +275,7 @@ def test_six_pack_default_artifacts_match_declared_shapes(
     expected_produce, expected_review, produce_prefix, review_prefix = DEFAULT_SHAPES[
         pack_name
     ]
-    assert pack.version == 2
+    assert pack.version == (3 if pack_name == "project-canvas" else 2)
     assert pack.results is not None
     assert "default" in compiled.results
     default = compiled.results["default"]
