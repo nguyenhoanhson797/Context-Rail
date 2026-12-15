@@ -27,7 +27,7 @@ If the project fits `basic`, `flow`, `scrum`, `waterfall` or `project-canvas`, c
 packs/<name>/
   pack.yaml        # name, version, statuses, transitions, presets, policy, operating
   layout.yaml      # optional: initial placement + preset placements
-  surface.yaml     # optional: labels, screens, card/filter/column fields
+  surface.yaml     # optional: labels, screens, card/filter/column fields, canvas config
   profiles/        # cto.md, implementer.md, reviewer.md, ...
   skills/          # worker skills copied into the store's workspace
   templates/       # one body template per primitive or preset
@@ -46,7 +46,7 @@ store.
 ```yaml
 presets:
   task:
-    primitive: item          # item, note, record, check, actor, policy
+    primitive: item          # item, note, record, check, actor, policy, loop
     tags: [task]             # free text, never engine behaviour
     fields:                  # closed value lists, enforced on add and update
       area: [frontend, backend, infra, general]
@@ -108,16 +108,49 @@ presets:
 - `container: true` for a phase, sprint, epic, goal or scope (not a unit of
   work); `container: false` for a task, bug, story or fix; `null` keeps the old
   "has a child" inference.
-- A workflow quality rule names a charter gate and optionally the checks it
-  selects. Moving into that status evaluates it; a missing check refuses and
-  names the command that produces it.
+- A workflow quality rule names a charter gate, optionally the checks it
+  selects and optionally `requires` reference requirements. Moving into that
+  status evaluates it; a missing check or unsatisfied reference refuses and
+  names the missing proof.
 - Add a gate to the charter when a workflow names one; `pack validate` and
-  `doctor` report an unknown gate.
+  `doctor` report an unknown gate. Onboarding seeds every gate a workflow names:
+  the four standard gates (`item_done`, `scope_done`, `merge`, `release`) keep
+  their existing flag defaults, and any custom gate starts with all four flags
+  false, enforcing only its workflow's `requires` reference requirements.
 
-### Result artifact contracts (`results`, pack version 2)
+### Reference requirements (`requires`)
 
-Version-2 packs may declare a `results` contract at the pack level (and
-complete per-artifact `produce` or `review` overrides under any workflow):
+A quality rule may require referenced items of a preset to be in given states
+or a category:
+
+```yaml
+quality:
+  accepted:
+    gate: item_done
+    requires:
+      - {preset: deliverable, states: [approved]}
+```
+
+- Each entry has `preset` naming an item preset and exactly one of `states`
+  (non-empty, unique, declared by that preset's workflow) or `category` (one of
+  the five fixed categories). Unknown keys, non-item presets, duplicate/unknown
+  states and both/neither of states/category are refused at pack load.
+- The moved item links its references with the `references` relation
+  (`item -> item` or `loop -> item`). Its effective references are its own plus
+  those of every loop it runs in, so a loop can supply a shared requirement to
+  every task in it.
+- A move passes only when at least one referenced item of the required preset
+  exists, every readable reference of that preset is in an allowed
+  state/category, and no reference is dangling, unreadable or ambiguous.
+  Passing a gate records a reference snapshot in `status.changed`; a later
+  change to a referenced item marks the snapshot stale on `why`, cards, map
+  nodes and the UI until the move passes again. Reference requirements are
+  always enforced, independent of the gate's four booleans.
+
+### Result artifact contracts (`results`, pack version 2+)
+
+Packs version 2 and newer may declare a `results` contract at the pack level
+(and complete per-artifact `produce` or `review` overrides under any workflow):
 
 ```yaml
 results:
@@ -161,11 +194,13 @@ not set `path`, `actor`, `key`, `profile` or `store`, call `do`,
 `pack use`, `relocate` or `adapters sync`, and it runs with the caller's
 permissions. `do` records one `action.executed`; read-only actions write nothing.
 
-## The operating model (pack version 2)
+## The operating model (pack version 2+)
 
-Version 2 adds one optional `operating` block. It changes command behaviour
+Pack version 2 adds one optional `operating` block. It changes command behaviour
 (scope, defaults, grouping and progress), so it is semantic and approved, never
 a theme. A v1 pack keeps loading with a neutral model and may not declare it.
+Operating version 2 may add `roles` (below); operating version 3 inside pack
+version 3 may add `recipes` (below).
 
 ```yaml
 version: 2
@@ -250,8 +285,11 @@ preset the pack does not declare is refused, as is an unknown step kind or key.
 A loop pack must declare `runs_in` in every assigning role's `can.link`, and
 only the master role may hold a loop preset in `can.add` or `can.move`.
 
-`surface.yaml` gains the `canvas` screen kind: the map tree with loop lanes,
-step chips and assignees. It is refused unless the pack declares a loop preset.
+`surface.yaml` gains the `canvas` screen kind: a layered map tree with
+reference edges, gate requirements and optional loop lanes, step chips and
+assignees. It is refused unless the pack declares a loop preset. An optional
+top-level `canvas:` block configures the layers, orientation, reference/loop
+visibility, default depth and metrics (see Presentation below).
 
 ## Roles (pack version 2)
 
@@ -293,9 +331,9 @@ operating:
   validated against the pack. A method absent from `can` is refused; reads are
   governed by `reach`.
 - `workspace` is `none`, `read` or `write`; a profile may only narrow its role.
-  `human: true` means only a verified human may hold the seat.
-- `independent_of` names `produce`, `review` or `grant`; a seat may not act on
-  an item where its seat or profile performed one of those steps.
+  `human: true` means only a verified human may hold a bot with that role.
+- `independent_of` names `produce`, `review` or `grant`; a bot may not act on
+  an item where that bot or its profile performed one of those steps.
 
 Generate a starting role block from an existing pack:
 
@@ -331,21 +369,40 @@ fields:
   card: [model, duration, status]
   filters: [scene, model, status]
   columns: [kind, model, duration]
+canvas:
+  orientation: vertical        # vertical or horizontal
+  layers:
+    - {id: intent, title: Intent, presets: [goal, scope]}
+    - {id: work, title: Work, presets: [shot]}
+  show_references: true        # default true
+  show_loops: true             # default true
+  default_depth: 3             # 0-12, default 2
+  metrics: [progress, gates, stale, loops]  # default progress, gates, stale
 ```
 
 Screen kinds: `summary`, `board`, `plan`, `timeline`, `workflow`, `execution`,
 `explorer`, `queue`, `catalog`, `records`, `pack`, `canvas`. A screen may pin
 one `preset` (or a `presets` list) and a `group_by`; all are checked against the
 pack and against declared fields. A `canvas` screen needs a pack that declares
-a loop preset; it draws the map tree with loop lanes and step chips. Labels and
-fields may only name presets and fields the pack declares. `surface.yaml` cannot
-introduce a preset, workflow, status or action. The shell renders the screens
-in the pack's order and under the pack's titles; an unknown kind or field is a
-`surface.yaml` validation error, never a guess.
+a loop preset; it draws layer bands, reference edges, gate indicators and
+optional loop lanes with step chips.
 
-Semantic versus presentation, in one line: a label, screen or card change is
-presentation and keeps the human approval; a unit, focus, queue, progress,
-transition, preset or placement change is semantic and needs reapproval.
+The optional `canvas:` block is presentation only and validated against the
+pack: keys are `orientation` (`vertical` or `horizontal`), `layers` (ordered
+`{id, title, presets}` with unique safe ids and non-empty item preset lists,
+each preset declared and appearing in at most one layer), `show_references`
+and `show_loops` booleans, `default_depth` (integer 0-12) and `metrics` (unique
+subset of `progress`, `gates`, `stale`, `loops`). Labels, fields and layers may
+only name presets and fields the pack declares. `surface.yaml` cannot introduce
+a preset, workflow, status or action. The shell renders the screens in the
+pack's order and under the pack's titles; an unknown kind, key, reference or
+field is a `surface.yaml` validation error, never a guess. A label, screen,
+field or canvas-config change touches only the presentation digest.
+
+Semantic versus presentation, in one line: a label, screen, card or canvas
+change is presentation and keeps the human approval; a unit, focus, queue,
+progress, transition, preset, quality `requires` or placement change is
+semantic and needs reapproval.
 
 ## Placement contract
 
@@ -359,7 +416,7 @@ placement:                 # by primitive, the fallback
 presets:                   # by preset, wins over the primitive
   sprint: "{part_of}/{slug}.md"
   task: "{part_of}/{field:area}/{slug}.md"
-  result: "records/{about}/{id}.json"
+  result: "records/results/{field:workflow_name}/{about.slug}/{id}.md"
   "kind:report.filed": "records/reports/{id}.json"
 ```
 
@@ -415,12 +472,12 @@ presets:
   phase: "items/phase/{slug}.md"
   sprint: "{part_of}/{slug}.md"
   task: "{part_of}/{slug}.md"
-  result: "records/{about}/{id}.json"
+  result: "records/results/{field:workflow_name}/{about.slug}/{id}.md"
 ```
 
 A phase at `items/phase/phase-1.md` gives `items/phase/phase-1/sprint-3.md`,
-then `items/phase/phase-1/sprint-3/implement-checkout.md`, and a result record
-below the task.
+then `items/phase/phase-1/sprint-3/implement-checkout.md`, and a result
+Markdown document under the task's slug in `records/results/`.
 
 **Flat per-parent folders.** When deep nesting gets unwieldy, take only the
 parent's slug:
@@ -529,9 +586,10 @@ attested with the human's exact chat words. A named lead may sign
 the reapproval when the charter allows it (`approval.agents: true`, the
 default).
 
-A semantic change (operating, transition, preset, placement, policy) changes the
-semantic digest. `rail ops pack show --name <name>` reports `semantic_digest`,
-`presentation_digest` and `full_digest` plus the approval state. When the
+A semantic change (operating, transition, preset, quality `requires`,
+placement, policy) changes the semantic digest. `rail ops pack show --name <name>`
+reports `semantic_digest`, `presentation_digest` and `full_digest` plus the
+approval state. When the
 semantic digest moved, the store reports `approval_mismatch`; inspect and
 reapprove:
 
@@ -544,5 +602,5 @@ A named lead may sign instead: drop `--actor human` and name the human in
 `--confirmer`. A charter with `approval.agents: false` accepts only the human
 signature shown above.
 
-A label, screen or card-field change touches only the presentation digest and
-never needs reapproval.
+A label, screen, card-field or canvas-config change touches only the
+presentation digest and never needs reapproval.

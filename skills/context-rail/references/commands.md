@@ -62,12 +62,22 @@ done gate.
 item preset (still respecting transitions, gates and actor rights), `--into`
 overrides the focus for one call, and `--focus-only` filters. `add` gives a unit
 its focus container as `part_of` unless `--rel part_of=...` is explicit.
-`model` prints the compiled operating model and its three digests.
+`model` prints the compiled operating model, presentation labels/screens/canvas
+config and its three digests.
 `read map` is the project map: bare, the focus path, progress, next and the work
 tree; with `<item>`, that branch with its path, etag, dependencies, attachments,
 siblings and subtree; `--find` lists every hit with its branch; `--since` marks
 and lists what changed. `change link --replace` makes `dst` the only target;
 with `part_of` it moves the whole branch and its files in one write.
+`references` links an item or loop to an item (`--rel references=<dst>` on
+`change add`, or `rail change link <src> references <dst> --expect <etag>`).
+A workflow quality rule may declare `requires` reference requirements: a move
+passes only when referenced items of the declared preset are in allowed
+states/category, unreadable/dangling references block, and a loop's references
+apply to every task in it. Passing a gate snapshots references in
+`status.changed`; later changes make that snapshot stale on `why`, cards, the
+map and the UI. Onboarding seeds every gate a workflow names, custom ones with
+all four flags false and reference-only enforcement.
 `read show --path PATH` selects one document when several share a slug, such as
 a skill copied into each profile.
 
@@ -240,7 +250,10 @@ task carries that step's evidence:
 `rail read loops [<loop>]` is the loop-first read: every live loop as a lane
 with recipe, current step, owner, per-task evidence and blockers. `rail read
 map` marks each task with its loop and step and rolls each loop up; a `canvas`
-screen in `surface.yaml` draws the same tree with step chips and assignees.
+screen in `surface.yaml` draws a layered tree with reference edges, gate
+requirements and optional loop lanes/step chips. Its optional `canvas:` block
+(`orientation`, `layers`, `show_references`, `show_loops`, `default_depth`,
+`metrics`) is presentation only and keeps approval.
 `rail today` adds each assigned task's live loop, step and state; `rail task`
 returns only the current step and the evidence it still needs.
 
@@ -311,7 +324,9 @@ true}`, and `approval.agents: false` keeps consent human-only too.
 
 `rail ops pack show` reports `operating` (or `"neutral"`), `semantic_digest`,
 `presentation_digest`, `full_digest` and the approval state. Approval binds to
-the semantic digest; `surface.yaml` changes only the presentation digest.
+the semantic digest; `surface.yaml` (including its optional `canvas:` block:
+`orientation`, `layers`, `show_references`, `show_loops`, `default_depth`,
+`metrics`) changes only the presentation digest.
 
 ## Operations
 

@@ -1,4 +1,4 @@
-# A complete, tested v4 example pack: one status dictionary, three workflows.
+# A complete, tested example pack: one status dictionary, three workflows.
 #
 # Copy it to <store>/packs/scrum-ba/pack.yaml, then:
 #   rail ops pack validate --name scrum-ba

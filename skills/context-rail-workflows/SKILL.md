@@ -18,8 +18,8 @@ binary.
 | Transitions | **Yes** | Pack `transitions`: allowed `status → [status]` moves |
 | Folder layout | **Yes** | `rail.yaml` `placement` / `presets`, then `rail change repath` |
 | Agent behaviour | **Yes** | Profile documents: prompt, recipe, methods, budgets, skills |
-| Evidence gates | **Yes, per project** | Charter: 4 gates × 4 rules |
-| Primitives / relations / categories | **No** | 6 / 8 / 5, fixed by the engine |
+| Evidence gates | **Yes, per project** | Charter: 4 standard gates × 4 rules plus pack-declared gates; workflow `requires` reference requirements |
+| Primitives / relations / categories | **No** | 7 / 10 / 5, fixed by the engine |
 | New automatic rules | **Needs engine code** | E.g. a per-transition evidence precondition |
 
 ## Built-in packs (named by workflow, not team size)
@@ -38,7 +38,8 @@ binary.
 Every pack also declares `blocked` and `dropped`; the table lists the flow the
 team sees. Every built-in pack also declares the shared base presets: `goal`, `scope`, `task`, `bug`,
 `risk`, `question`, `note`, `convention`, `code`, `decision`, `event`, `check`,
-`charter`, `vision`, `wont`, `skill`, `cto`, `profile` and `fix`.
+`charter`, `vision`, `wont`, `skill`, `cto`, `profile`, `fix`, `result` and
+`review-result`.
 
 - All code packs keep a `code` note preset for hand-written intent that the code graph cannot
   see (runtime coupling, configuration, why a module exists). Nobody has to write
@@ -66,11 +67,14 @@ the focus) by following the sprint workflow; the operating block only declares
 that the active sprint is the focus. Do not encode a transition in `operating`,
 and do not widen a gate from a presentation file.
 
-`surface.yaml` is the third layer: labels, screens and card/filter/column
-fields. A screen may pin one `preset` (or `presets`) and a `group_by`; all are
-checked against the pack. A `canvas` screen is accepted only when the pack
-declares a loop preset. It cannot add a preset, workflow, status or action, and
-it is not approved.
+`surface.yaml` is the third layer: labels, screens, card/filter/column fields
+and an optional top-level `canvas:` block (`orientation`, `layers`,
+`show_references`, `show_loops`, `default_depth`, `metrics`). A screen may pin
+one `preset` (or `presets`) and a `group_by`; all are checked against the pack.
+A `canvas` screen is accepted only when the pack declares a loop preset. The
+canvas block is validated against the pack and changes only the presentation
+digest; it cannot add a preset, workflow, status or action, and it is not
+approved.
 - `small` and `indie` are deprecated aliases for `basic` and `flow`. A store
   that still says `pack: small` keeps working and keeps its approval;
   `rail ops pack list` shows the canonical pack and marks it active.
@@ -87,7 +91,8 @@ it is not approved.
 ## Pack anatomy (`packs/<name>/pack.yaml`)
 
 Exact keys: `name`, `version`, `statuses`, `initial`, `transitions`,
-`presets`, `policy`, and optional `execution`. Unknown keys are refused.
+`presets`, `policy` and optional `execution`, `workflows`, `actions`,
+`results`, `operating`, `extends`. Unknown keys are refused.
 
 ```yaml
 name: my-team
@@ -125,6 +130,14 @@ policy: {stuck_hours: 24, measurement_min_runs: 10}
   falls back to the category (workable → queued). `flow` and `scrum` mark
   `review` as `queue: false`. The old `dispatch`, `merge` and `policy.retries`
   keys are refused with a hint to run `rail ops upgrade`.
+- Workflow quality rules name a charter gate, optionally `checks` and
+  optionally `requires` reference requirements: `{preset: <item preset>, states:
+  [...]}` or `{preset: <item preset>, category: <category>}` (exactly one of
+  states/category). A move passes only with at least one matching referenced
+  item, every readable reference of that preset in an allowed state/category,
+  and no dangling/unreadable reference. An item's effective references include
+  those of every loop it runs in; passing a gate snapshots them in
+  `status.changed` and later changes mark the snapshot stale.
 - `stuck_hours` and `measurement_min_runs` are the live policy keys. Gates, budgets and
   decision rights live in the charter, not the pack.
 - Tags are free text and never drive engine behaviour.
@@ -151,7 +164,7 @@ placement:                 # by primitive, the fallback
 presets:                   # by preset, wins over the primitive
   sprint: "{part_of}/{slug}.md"
   task: "{part_of}/{field:area}/{slug}.md"
-  result: "records/{about}/{id}.json"
+  result: "records/results/{field:workflow_name}/{about.slug}/{id}.md"
   "kind:report.filed": "records/reports/{id}.json"
 ```
 
@@ -235,10 +248,13 @@ and retargets links; descendants follow through `repath`.
 
 ## Charter gates and rights
 
-Four gates: `item_done`, `scope_done`, `merge`, `release`. Each has four
-booleans: `require_checks`, `require_acceptance`, `require_review`,
-`require_human`. Moving an item into a `done` category runs `item_done`, or
-`scope_done` for a declared scope entry.
+Four standard gates: `item_done`, `scope_done`, `merge`, `release`. Each has
+four booleans: `require_checks`, `require_acceptance`, `require_review`,
+`require_human`. A workflow may also name custom gates; onboarding seeds each
+declared gate, keeping the standard defaults and starting custom gates with all
+four booleans false. Moving an item into a `done` category runs `item_done`, or
+`scope_done` for a declared scope entry; reference requirements declared by a
+workflow's `requires` are always enforced.
 
 Three decision classes, enforced at the gateway: `cto-alone`,
 `cto-reversible` (listed in the digest), `human-only` (needs a typed phrase).
@@ -288,7 +304,7 @@ selects `po-acceptance` when it closes, and its `bugfix` workflow selects
 **4. Prompt (soft).** The BA/PO profile prompts and skills shape how the agents
 behave; they are guidance, not enforcement.
 
-A full tested v4 pack is in `references/ba-po-pack.yaml`: three workflows,
+A full tested example pack is in `references/ba-po-pack.yaml`: three workflows,
 explicit `container` on every item preset, per-workflow quality rules and six
 declarative verbs. `rail ops pack validate --name scrum-ba` reports it valid, and
 `rail types` / `rail explain story` / `rail explain accept-po` show it to an
@@ -316,7 +332,7 @@ master `context-rail/` store without merging their stores:
   inside the master checkout and for sibling repos under the master worktree's
   parent folder.
 - **One local lead.** If the master store is local, run `rail --store <master>
-  agent enable lead-1 --role portfolio-lead --anchor project` once. The lead then
+  bot enable lead-1 --role portfolio-lead --anchor project` once. The lead then
   runs master commands directly; the CLI uses that store's local credential, so
   no `--session-env` is needed.
 - **Per-store session variables.** For several agents or a remote master, pass

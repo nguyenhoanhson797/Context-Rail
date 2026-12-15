@@ -16,8 +16,8 @@ reading the engine source.
 
 Each `SKILL.md` is short and routes to `references/` only when needed:
 `context-rail/references/commands.md` for exact flags,
-`context-rail-workflows/references/ba-po-pack.yaml` for a complete tested v4
-pack (three workflows, per-workflow quality, verbs).
+`context-rail-workflows/references/ba-po-pack.yaml` for a complete tested
+example pack (three workflows, per-workflow quality, verbs).
 
 Do not confuse these with the skills a store carries. `rail init` seeds the
 engine skills and the pack skills into the store's workspace, and

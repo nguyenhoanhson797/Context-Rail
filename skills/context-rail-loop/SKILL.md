@@ -140,7 +140,9 @@ A recipe is an ordered list of fixed step kinds: `plan`, `test_plan`, `work`,
 Never create, start, advance or close a loop as a task session; ask the master
 or the human. `rail task` names the current step, the evidence it still needs
 and the exact next command. `rail read map` overlays each task's loop and step,
-`rail read loops` is the lane view, and a `canvas` screen draws the same tree.
+`rail read loops` is the lane view, and a `canvas` screen draws a layered tree
+with reference edges, gate requirements and optional loop lanes with step chips
+and assignees; its `canvas:` config is presentation only and keeps approval.
 `rail today` adds the live loop, recipe and step to each assigned task. Handoffs
 stay durable documents: live messages and sub-agents belong to your harness.
 

@@ -29,9 +29,10 @@ inside the focus. `explain` accepts a preset, a workflow or an action.
 
 `model` is the one place the operating structure is spelled out: `unit`,
 `hierarchy`, `focus`, `queue`, `progress`, `execution`, the recipes and loop
-workflows of a v3 pack, the presentation labels and screens, and the semantic,
-presentation and full digests. Read it once rather than inferring any of that
-from item names.
+workflows of a v3 pack, the presentation labels, screens and canvas config
+(`orientation`, `layers`, `show_references`, `show_loops`, `default_depth`,
+`metrics`), and the semantic, presentation and full digests. Read it once
+rather than inferring any of that from item names.
 
 ## What a card means
 
@@ -49,12 +50,16 @@ command: rail change move checkout-crash verifying --expect <etag>
 - **focus** — the container this item belongs to (the breadcrumb a worker needs).
 - **actions** — every declared verb that applies to this type, state and actor.
 - **next** — only these moves are legal; anything else is refused.
-- **gate/proof** — what the move evaluates. `checks` are the selected checks;
+- **gate/proof** - what the move evaluates. `checks` are the selected checks;
   `acceptance` needs a fresh human acceptance check; `review` needs a separated
   review; `human` needs an explicitly named human; `children` needs every child
-  done or dropped. `rail why <slug>` and `rail read show <slug>` also surface
-  the compiled `results` shape, derived path, and current result/review state
-  without reading `pack.yaml`.
+  done or dropped. A quality rule may also require referenced items of a preset
+  in allowed states or a category (`requires`); `rail why <slug>` lists the
+  gate requirements, the item's effective references (own plus those inherited
+  from its loops), each reference's origin and the snapshot staleness after a
+  referenced item changes. `rail why <slug>` and `rail read show <slug>` also
+  surface the compiled `results` shape, derived path, and current result/review
+  state without reading `pack.yaml`.
 - **command** — the first legal next move, with the etag placeholder.
 
 ## Focus, queue and progress
@@ -91,8 +96,10 @@ current step's evidence is accepted.
   in exactly one live loop. The step gate refuses candidate, result or review
   evidence outside the current step.
 - Only the master or the human runs `loop new|start|advance|done|drop`; a task
-  session never does. A `canvas` screen in `surface.yaml` draws the same tree
-  with step chips and assignees.
+  session never does. A `canvas` screen in `surface.yaml` draws the layered tree
+  with reference edges, gate requirements and step chips; its `canvas:` config
+  (`orientation`, `layers`, `show_references`, `show_loops`, `default_depth`,
+  `metrics`) is presentation only and keeps approval.
 
 ## Common verbs
 

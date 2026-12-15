@@ -262,7 +262,9 @@ rail read loops [<loop>]                 # every live loop as one lane
 - `rail read map` marks each task with `loop <name> · step n/total · assignee`
   and rolls each loop up; `rail read loops` is the loop-first read with recipe,
   current step, owner, per-task evidence and blockers. A `canvas` screen draws
-  the same tree with step chips and assignees.
+  a layered tree with reference edges, gate requirements and optional loop
+  lanes with step chips and assignees; its `canvas:` config is presentation
+  only and keeps approval.
 - `rail today` adds each assigned task's live loop, current step and state;
   `rail task` returns the current step and the evidence it still needs. Neither
   repeats identity, brief or memory.
@@ -323,7 +325,12 @@ plus JSON. Nodes are items placed with `part_of`; notes, checks and titled
 records attached to an item are counted on it. Each node carries its kind,
 status, a done/total rollup and markers: `FOCUS`, `PATH` (leads to the focus),
 `NEXT`, `BLOCKED`, `CHANGED`. The pack decides the levels and the progress
-rule; the map only reads the compiled model.
+rule; the map only reads the compiled model. A pack whose `surface.yaml`
+declares a `canvas:` block (`orientation`, `layers`, `show_references`,
+`show_loops`, `default_depth`, `metrics`) and a `canvas` screen renders a
+layered canvas with reference edges, gate requirements and loop markers; the
+canvas config is presentation only and keeps approval, while the compiler
+still validates it against the pack.
 
 | Question | Command |
 |---|---|

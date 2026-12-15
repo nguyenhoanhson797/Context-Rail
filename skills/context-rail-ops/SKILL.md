@@ -54,8 +54,8 @@ delegation:
 
 The block is part of the approved picture; the lead may run only those actions,
 only while the approval is current, and each use writes a `delegation.used`
-record. Set it as the human with `rail ops delegate <seat> --action <id>
---expect <charter-etag> --confirm "DELEGATE <seat>"` (name mode: add `--actor
+record. Set it as the human with `rail ops delegate <bot> --action <id>
+--expect <charter-etag> --confirm "DELEGATE <bot>"` (name mode: add `--actor
 human`; role mode: run on a terminal with no session, or attested with
 `--approved-by`/`--user-approval`), then approve the charter;
 `--remove` clears it.
@@ -119,10 +119,10 @@ rail ops pack use --name ui-loop --expect <rail.yaml etag> --approved-by "<human
 - `semantic_digest` covers statuses, workflows, quality, presets, fields,
   actions, `operating`, placement and policy. It is the approval and
   compatibility target.
-- `presentation_digest` covers `surface.yaml` labels, screens and fields; it is
-  only the UI/API cache key.
+- `presentation_digest` covers `surface.yaml` labels, screens, fields and canvas
+  config; it is only the UI/API cache key.
 - `full_digest` is both, for diagnostics.
-- The shipped packs are v2, so their semantic digest changed. A store on a
+- The shipped packs are v2 or v3, so their semantic digest changed. A store on a
   package built-in reports `approval_mismatch`; inspect and reapprove:
 
 ```powershell
