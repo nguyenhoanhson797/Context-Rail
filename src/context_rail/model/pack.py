@@ -19,6 +19,7 @@ import yaml
 
 from context_rail.core.defaults import DEFAULT_PACK
 from context_rail.core.util import load_yaml, sha256_hex
+from context_rail.kernel.gates import ReferenceRequirement
 from context_rail.model.cache import cached_model
 from context_rail.model.actions import Action, parse_actions
 from context_rail.model.codegraph import PACK_CODE_GRAPH_CHOICES
@@ -53,6 +54,7 @@ __all__ = [
     "Pack",
     "Preset",
     "QualityRule",
+    "ReferenceRequirement",
     "Workflow",
     "ModelError",
     "REQUIRED_PRESETS",
@@ -98,7 +100,8 @@ EXECUTION_KEYS = ("queue",)
 RENAMED_EXECUTION_KEYS = {"dispatch": "queue"}
 REMOVED_EXECUTION_KEYS = ("merge",)
 WORKFLOW_KEYS = ("initial", "transitions", "execution", "quality", "results")
-QUALITY_KEYS = ("gate", "checks")
+QUALITY_KEYS = ("gate", "checks", "requires")
+REQUIREMENT_KEYS = ("preset", "states", "category")
 LAYOUT_FILE = "layout.yaml"
 LAYOUT_KEYS = ("placement", "presets")
 PACK_VERSION = 3
@@ -133,10 +136,11 @@ DEPRECATED_PACK_ALIASES = {"small": "basic", "indie": "flow"}
 
 @dataclass(frozen=True)
 class QualityRule:
-    """The gate a workflow evaluates on entering one status, and its checks."""
+    """The gate a workflow evaluates on entering one status, its checks and requirements."""
 
     gate: str
     checks: tuple[str, ...] = ()
+    requires: tuple[ReferenceRequirement, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -169,6 +173,11 @@ class Workflow:
         if rule is None or not rule.checks:
             return None
         return rule.checks
+
+    def requires_for(self, target: str) -> tuple[ReferenceRequirement, ...]:
+        """The referenced items this workflow requires on entering ``target``."""
+        rule = self.quality.get(target)
+        return () if rule is None else rule.requires
 
 
 @dataclass(frozen=True)
@@ -343,6 +352,7 @@ def _resolve_extends(pack: Pack, store: Path, *, seen: tuple[str, ...]) -> Pack:
     _check_loop_version(merged.presets, merged.version)
     if merged.version >= 3:
         _check_active_initial(merged.presets, merged.workflows, merged.statuses)
+    _validate_quality_requires(merged.workflows, merged.statuses, merged.presets)
     return merged
 
 
@@ -562,6 +572,8 @@ def _parse_pack(text: str, requested_name: str) -> Pack:
     _check_loop_version(presets, version)
     if version >= 3:
         _check_active_initial(presets, workflows, statuses)
+    if extends is None:
+        _validate_quality_requires(workflows, statuses, presets)
     policy = _policy(data["policy"])
     actions = parse_actions(data.get("actions", {}), statuses, presets, workflows)
 
@@ -736,8 +748,74 @@ def _quality(raw: Any, statuses: dict[str, str]) -> dict[str, QualityRule]:
             isinstance(check, str) and check for check in checks
         ):
             _refuse(f"{where} checks must be a list of non-empty names")
-        result[status] = QualityRule(gate=gate, checks=tuple(checks))
+        requires = _requirements(rule.get("requires", []), f"{where}.requires")
+        result[status] = QualityRule(
+            gate=gate, checks=tuple(checks), requires=requires
+        )
     return result
+
+
+def _requirements(raw: Any, where: str) -> tuple[ReferenceRequirement, ...]:
+    if not isinstance(raw, list):
+        _refuse(f"{where} must be a list")
+    requirements: list[ReferenceRequirement] = []
+    for position, entry in enumerate(raw):
+        spot = f"{where}[{position}]"
+        body = _mapping(entry, spot)
+        unknown = sorted(set(body) - set(REQUIREMENT_KEYS))
+        if unknown:
+            _refuse(f"{spot} has unknown key(s): " + ", ".join(unknown))
+        if "preset" not in body:
+            _refuse(f"{spot} is missing preset")
+        preset = body["preset"]
+        if not isinstance(preset, str) or not preset:
+            _refuse(f"{spot} preset must be a non-empty string")
+        has_states = "states" in body
+        has_category = "category" in body
+        if has_states == has_category:
+            _refuse(f"{spot} must name exactly one of states or category")
+        if has_states:
+            states = _string_list(body["states"], f"{spot}.states")
+            if not states:
+                _refuse(f"{spot} states must not be empty")
+            if len(set(states)) != len(states):
+                _refuse(f"{spot} states repeats a status")
+            requirements.append(ReferenceRequirement(preset=preset, states=states))
+            continue
+        category = body["category"]
+        if not isinstance(category, str) or category not in CATEGORIES:
+            _refuse(
+                f"{spot} category must be one of " + ", ".join(CATEGORIES)
+            )
+        requirements.append(ReferenceRequirement(preset=preset, category=category))
+    return tuple(requirements)
+
+
+def _validate_quality_requires(
+    workflows: dict[str, Workflow],
+    statuses: dict[str, str],
+    presets: dict[str, Preset],
+) -> None:
+    for workflow in workflows.values():
+        for status, rule in workflow.quality.items():
+            for requirement in rule.requires:
+                where = f"workflow {workflow.name!r} status {status!r} requires"
+                preset = presets.get(requirement.preset)
+                if preset is None:
+                    _refuse(
+                        f"{where} unknown preset {requirement.preset!r}"
+                    )
+                if preset.primitive != "item":
+                    _refuse(
+                        f"{where} preset {requirement.preset!r} is not an item preset"
+                    )
+                for state in requirement.states:
+                    if state not in statuses:
+                        _refuse(f"{where} unknown status {state!r}")
+                if requirement.category is not None and requirement.category not in CATEGORIES:
+                    _refuse(
+                        f"{where} unknown category {requirement.category!r}"
+                    )
 
 
 def _execution(raw: Any, statuses: dict[str, str]) -> dict[str, dict[str, bool]]:

@@ -29,6 +29,7 @@ def test_relation_names_are_pinned():
         "resolves",
         "owned_by",
         "runs_in",
+        "references",
     )
 
 

@@ -18,6 +18,7 @@ TYPED_RELATIONS: dict[str, tuple[frozenset[str], frozenset[str]]] = {
     "verifies": (frozenset({"check"}), frozenset({"item"})),
     "owned_by": (frozenset({"item", "loop"}), frozenset({"actor"})),
     "runs_in": (frozenset({"item"}), frozenset({"loop"})),
+    "references": (frozenset({"item", "loop"}), frozenset({"item"})),
 }
 
 #: Relations that stay permissive until a later tightening.

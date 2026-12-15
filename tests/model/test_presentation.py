@@ -263,24 +263,6 @@ def test_a_canvas_screen_needs_a_pack_with_loops(tmp_path: Path) -> None:
     assert "loop" in caught.value.message
 
 
-def test_a_canvas_screen_needs_a_pack_with_loops(tmp_path: Path) -> None:
-    pack = _pack(tmp_path)
-    _write_surface(
-        tmp_path,
-        {
-            "version": 1,
-            "screens": [{"id": "roadmap", "kind": "canvas", "title": "Roadmap"}],
-        },
-    )
-
-    with pytest.raises(ModelError) as caught:
-        load_presentation("studio", tmp_path, pack)
-
-    assert caught.value.code == "VALIDATION_FAILED"
-    assert "canvas" in caught.value.message
-    assert "loop" in caught.value.message
-
-
 def test_a_canvas_screen_loads_on_a_loop_pack(tmp_path: Path) -> None:
     from helpers import loop_pack_document
 
@@ -379,3 +361,115 @@ def test_an_invalid_surface_is_refused(
 
 def test_label_keys_are_the_only_label_keys(tmp_path: Path) -> None:
     assert LABEL_KEYS == ("one", "many")
+
+
+def test_a_canvas_config_loads_with_layers_and_metrics(tmp_path: Path) -> None:
+    pack = _pack(tmp_path)
+    canvas = {
+        "orientation": "vertical",
+        "layers": [
+            {"id": "intent", "title": "Intent", "presets": ["goal", "scope"]},
+            {"id": "work", "title": "Work", "presets": ["shot"]},
+        ],
+        "show_references": False,
+        "show_loops": False,
+        "default_depth": 3,
+        "metrics": ["progress", "stale"],
+    }
+    _write_surface(tmp_path, {"version": 1, "canvas": canvas})
+
+    presentation = load_presentation("studio", tmp_path, pack)
+
+    assert presentation.canvas is not None
+    assert presentation.canvas.orientation == "vertical"
+    assert [layer.id for layer in presentation.canvas.layers] == ["intent", "work"]
+    assert presentation.canvas.layers[1].presets == ("shot",)
+    assert presentation.canvas.show_references is False
+    assert presentation.canvas.show_loops is False
+    assert presentation.canvas.default_depth == 3
+    assert presentation.canvas.metrics == ("progress", "stale")
+
+
+def test_a_canvas_config_change_changes_only_the_presentation_hash(
+    tmp_path: Path,
+) -> None:
+    pack = _pack(tmp_path)
+    _write_surface(
+        tmp_path,
+        {
+            "version": 1,
+            "canvas": {
+                "layers": [{"id": "work", "title": "Work", "presets": ["shot"]}]
+            },
+        },
+    )
+    before = load_presentation("studio", tmp_path, pack)
+
+    _write_surface(
+        tmp_path,
+        {
+            "version": 1,
+            "canvas": {
+                "layers": [{"id": "work", "title": "Production", "presets": ["shot"]}]
+            },
+        },
+    )
+    after = load_presentation("studio", tmp_path, pack)
+
+    assert presentation_hash(before) != presentation_hash(after)
+
+
+@pytest.mark.parametrize(
+    ("canvas", "message"),
+    [
+        ({"mood": "dark"}, "unknown"),
+        ({"orientation": "sideways"}, "orientation"),
+        ({"layers": "work"}, "layers"),
+        ({"layers": [{"id": "work", "title": "Work"}]}, "presets"),
+        ({"layers": [{"id": "work", "presets": ["shot"]}]}, "title"),
+        ({"layers": [{"id": "Bad Id", "title": "Work", "presets": ["shot"]}]}, "layer"),
+        (
+            {
+                "layers": [
+                    {"id": "a", "title": "A", "presets": ["shot"]},
+                    {"id": "a", "title": "B", "presets": ["scene"]},
+                ]
+            },
+            "repeats layer",
+        ),
+        (
+            {
+                "layers": [
+                    {"id": "a", "title": "A", "presets": ["shot"]},
+                    {"id": "b", "title": "B", "presets": ["shot"]},
+                ]
+            },
+            "more than one layer",
+        ),
+        (
+            {"layers": [{"id": "a", "title": "A", "presets": ["ghost"]}]},
+            "ghost",
+        ),
+        (
+            {"layers": [{"id": "a", "title": "A", "presets": ["note"]}]},
+            "not an item",
+        ),
+        ({"show_references": "yes"}, "true or false"),
+        ({"show_loops": 1}, "true or false"),
+        ({"default_depth": True}, "default_depth"),
+        ({"default_depth": 13}, "default_depth"),
+        ({"metrics": ["progress", "progress"]}, "repeats"),
+        ({"metrics": ["bogus"]}, "metrics"),
+    ],
+)
+def test_an_invalid_canvas_config_is_refused(
+    tmp_path: Path, canvas: dict, message: str
+) -> None:
+    pack = _pack(tmp_path)
+    _write_surface(tmp_path, {"version": 1, "canvas": canvas})
+
+    with pytest.raises(ModelError) as caught:
+        load_presentation("studio", tmp_path, pack)
+
+    assert caught.value.code == "VALIDATION_FAILED"
+    assert message in caught.value.message

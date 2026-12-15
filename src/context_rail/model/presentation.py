@@ -25,15 +25,21 @@ if TYPE_CHECKING:
     from context_rail.model.pack import Pack
 
 __all__ = [
+    "CANVAS_KEYS",
+    "CANVAS_METRICS",
+    "CANVAS_ORIENTATIONS",
     "FIELD_ROLES",
     "LABEL_KEYS",
     "PRESENTATION_FILE",
     "PRESENTATION_VERSION",
     "SCREEN_KEYS",
     "SCREEN_KINDS",
+    "CanvasConfig",
+    "CanvasLayer",
     "Label",
     "Presentation",
     "Screen",
+    "canvas_as_dict",
     "default_presentation",
     "load_presentation",
     "presentation_hash",
@@ -44,6 +50,17 @@ PRESENTATION_FILE = "surface.yaml"
 PRESENTATION_VERSION = 1
 LABEL_KEYS = ("one", "many")
 SCREEN_KEYS = ("id", "kind", "title", "preset", "presets", "group_by")
+CANVAS_KEYS = (
+    "orientation",
+    "layers",
+    "show_references",
+    "show_loops",
+    "default_depth",
+    "metrics",
+)
+CANVAS_ORIENTATIONS = ("vertical", "horizontal")
+CANVAS_METRICS = ("progress", "gates", "stale", "loops")
+CANVAS_MAX_DEPTH = 12
 FIELD_ROLES = ("card", "filters", "columns")
 SCREEN_KINDS = (
     "summary",
@@ -98,6 +115,27 @@ class Screen:
 
 
 @dataclass(frozen=True)
+class CanvasLayer:
+    """One named horizontal band of item presets on the canvas."""
+
+    id: str
+    title: str
+    presets: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class CanvasConfig:
+    """Declarative presentation choices for the project canvas."""
+
+    orientation: str = "vertical"
+    layers: tuple[CanvasLayer, ...] = ()
+    show_references: bool = True
+    show_loops: bool = True
+    default_depth: int = 2
+    metrics: tuple[str, ...] = ("progress", "gates", "stale")
+
+
+@dataclass(frozen=True)
 class Presentation:
     """A validated presentation document, ready for the UI and the digest."""
 
@@ -105,6 +143,28 @@ class Presentation:
     labels: dict[str, Label]
     screens: tuple[Screen, ...]
     fields: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    canvas: CanvasConfig | None = None
+
+
+def canvas_as_dict(canvas: CanvasConfig | None) -> dict[str, Any] | None:
+    """The canvas configuration as plain data, or None when undeclared."""
+    if canvas is None:
+        return None
+    return {
+        "orientation": canvas.orientation,
+        "layers": [
+            {
+                "id": layer.id,
+                "title": layer.title,
+                "presets": list(layer.presets),
+            }
+            for layer in canvas.layers
+        ],
+        "show_references": canvas.show_references,
+        "show_loops": canvas.show_loops,
+        "default_depth": canvas.default_depth,
+        "metrics": list(canvas.metrics),
+    }
 
 
 def surface_source(name: str, store: Path) -> Any | None:
@@ -141,7 +201,9 @@ def load_presentation(name: str, store: Path, pack: Pack) -> Presentation:
 def parse_presentation(raw: Any, pack: Pack) -> Presentation:
     """Validate one presentation mapping against its own pack."""
     data = mapping(raw, PRESENTATION_FILE)
-    no_unknown(data, ("version", "labels", "screens", "fields"), PRESENTATION_FILE)
+    no_unknown(
+        data, ("version", "labels", "screens", "fields", "canvas"), PRESENTATION_FILE
+    )
     if "version" not in data:
         refuse(f"{PRESENTATION_FILE} is missing version")
     version = data["version"]
@@ -155,6 +217,7 @@ def parse_presentation(raw: Any, pack: Pack) -> Presentation:
     labels = _labels(data.get("labels", {}), pack)
     screens = _screens(data.get("screens"), pack)
     fields = _fields(data.get("fields", {}), pack)
+    canvas = _canvas(data.get("canvas"), pack)
     defaults = default_presentation(pack)
     if screens is None:
         screens = defaults.screens
@@ -163,7 +226,11 @@ def parse_presentation(raw: Any, pack: Pack) -> Presentation:
     complete_fields = {role: () for role in FIELD_ROLES}
     complete_fields.update(fields)
     return Presentation(
-        version=version, labels=merged, screens=screens, fields=complete_fields
+        version=version,
+        labels=merged,
+        screens=screens,
+        fields=complete_fields,
+        canvas=canvas,
     )
 
 
@@ -216,6 +283,8 @@ def presentation_hash(presentation: Presentation) -> str:
             role: list(values) for role, values in presentation.fields.items()
         },
     }
+    if presentation.canvas is not None:
+        payload["canvas"] = canvas_as_dict(presentation.canvas)
     body = json.dumps(
         payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     )
@@ -308,6 +377,111 @@ def _screens(raw: Any, pack: Pack) -> tuple[Screen, ...] | None:
             )
         )
     return tuple(screens)
+
+
+def _canvas(raw: Any, pack: Pack) -> CanvasConfig | None:
+    if raw is None:
+        return None
+    where = f"{PRESENTATION_FILE} canvas"
+    data = mapping(raw, where)
+    no_unknown(data, CANVAS_KEYS, where)
+    orientation = "vertical"
+    if "orientation" in data:
+        orientation = string(data["orientation"], f"{where}.orientation")
+        if orientation not in CANVAS_ORIENTATIONS:
+            refuse(
+                f"{where}.orientation must be one of "
+                + ", ".join(CANVAS_ORIENTATIONS)
+            )
+    layers: list[CanvasLayer] = []
+    seen_ids: set[str] = set()
+    seen_presets: set[str] = set()
+    if "layers" in data:
+        raw_layers = data["layers"]
+        if not isinstance(raw_layers, list):
+            refuse(f"{where}.layers must be a list")
+        for position, entry in enumerate(raw_layers):
+            spot = f"{where}.layers[{position}]"
+            body = mapping(entry, spot)
+            no_unknown(body, ("id", "title", "presets"), spot)
+            for key in ("id", "title", "presets"):
+                if key not in body:
+                    refuse(f"{spot} is missing {key}")
+            identifier = string(body["id"], f"{spot}.id")
+            if not _NAME.fullmatch(identifier):
+                refuse(f"{spot}.id must be a safe layer name")
+            if identifier in seen_ids:
+                refuse(f"{where} repeats layer id {identifier!r}")
+            seen_ids.add(identifier)
+            title = string(body["title"], f"{spot}.title")
+            raw_presets = body["presets"]
+            if not isinstance(raw_presets, list) or not raw_presets:
+                refuse(f"{spot}.presets must be a non-empty list")
+            names: list[str] = []
+            for value in raw_presets:
+                name = string(value, f"{spot}.presets")
+                preset = pack.presets.get(name)
+                if preset is None:
+                    refuse(f"{spot}.presets names unknown preset {name!r}")
+                if preset.primitive != "item":
+                    refuse(
+                        f"{spot}.presets names {name!r}, which is not an item preset"
+                    )
+                if name in seen_presets:
+                    refuse(f"{where} names preset {name!r} in more than one layer")
+                seen_presets.add(name)
+                names.append(name)
+            layers.append(
+                CanvasLayer(id=identifier, title=title, presets=tuple(names))
+            )
+    show_references = True
+    if "show_references" in data:
+        value = data["show_references"]
+        if not isinstance(value, bool):
+            refuse(f"{where}.show_references must be true or false")
+        show_references = value
+    show_loops = True
+    if "show_loops" in data:
+        value = data["show_loops"]
+        if not isinstance(value, bool):
+            refuse(f"{where}.show_loops must be true or false")
+        show_loops = value
+    default_depth = 2
+    if "default_depth" in data:
+        value = data["default_depth"]
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, int)
+            or not 0 <= value <= CANVAS_MAX_DEPTH
+        ):
+            refuse(
+                f"{where}.default_depth must be an integer from 0 to {CANVAS_MAX_DEPTH}"
+            )
+        default_depth = value
+    metrics: tuple[str, ...] = ("progress", "gates", "stale")
+    if "metrics" in data:
+        raw_metrics = data["metrics"]
+        if not isinstance(raw_metrics, list):
+            refuse(f"{where}.metrics must be a list")
+        chosen: list[str] = []
+        for value in raw_metrics:
+            name = string(value, f"{where}.metrics")
+            if name not in CANVAS_METRICS:
+                refuse(
+                    f"{where}.metrics must be one of " + ", ".join(CANVAS_METRICS)
+                )
+            if name in chosen:
+                refuse(f"{where}.metrics repeats {name!r}")
+            chosen.append(name)
+        metrics = tuple(chosen)
+    return CanvasConfig(
+        orientation=orientation,
+        layers=tuple(layers),
+        show_references=show_references,
+        show_loops=show_loops,
+        default_depth=default_depth,
+        metrics=metrics,
+    )
 
 
 def _fields(raw: Any, pack: Pack) -> dict[str, tuple[str, ...]]:

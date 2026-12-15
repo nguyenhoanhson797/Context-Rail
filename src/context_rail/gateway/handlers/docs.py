@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from context_rail.context import loops as loop_context
+from context_rail.context.references import latest_snapshot, reference_snapshot
 from context_rail.core.util import now_iso, slugify
 from context_rail.gateway.confirmation import confirmation_phrase, validate_confirmation
 from context_rail.gateway.handlers.common import (
@@ -792,6 +793,10 @@ def move(
         }
         if engine_fields:
             data_record["fields"] = dict(engine_fields)
+        if doc.primitive in ("item", "loop"):
+            snapshot = reference_snapshot(ctx, doc.slug)
+            if snapshot or latest_snapshot(ctx, doc.slug) is not None:
+                data_record["references"] = snapshot
         result = commit(
             store,
             ctx.manifest,
@@ -1087,18 +1092,30 @@ def _require_gate(ctx: Context, doc: Doc, target: str, actor: str) -> None:
             workflow_name=workflow.name,
             assessment=False,
         )
+        reference_reasons = list(
+            gates.reference_reasons(facts.requirements, facts.references)
+        )
         if (
             facts.result is not None
             and facts.result.record
             and facts.result.current
             and facts.result.completed
+            and not reference_reasons
         ):
             return
         reasons = (
             list(facts.result.reasons)
             if facts.result is not None and facts.result.reasons
-            else ["no current completed producer result was recorded"]
+            else []
         )
+        if not (
+            facts.result is not None
+            and facts.result.record
+            and facts.result.current
+            and facts.result.completed
+        ):
+            reasons.extend(["no current completed producer result was recorded"])
+        reasons.extend(reference_reasons)
         raise WriteRefused(
             "BUSINESS_RULE_VIOLATED",
             "the completion result contract is not satisfied",
@@ -1138,6 +1155,8 @@ def _require_gate(ctx: Context, doc: Doc, target: str, actor: str) -> None:
         facts.candidate,
         result_required=facts.result_required and target_category == "done",
         result=facts.result,
+        requirements=facts.requirements,
+        references=facts.references,
     )
     if decision.allowed and not facts.missing:
         return

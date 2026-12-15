@@ -9,9 +9,12 @@ import pytest
 from context_rail.kernel.gates import (
     CheckState,
     GateDecision,
+    ReferenceRequirement,
+    ReferenceState,
     ResultState,
     ReviewState,
     evaluate_gate,
+    reference_reasons,
 )
 from context_rail.model.policy import Gate
 
@@ -186,6 +189,45 @@ def test_a_non_candidate_check_may_omit_a_candidate(policy) -> None:
         policy, "item_done", "login", [evidence], approving(), False, "c1"
     )
     assert decision.allowed is True
+
+def test_an_unreadable_reference_always_blocks() -> None:
+    reasons = reference_reasons(
+        (), (ReferenceState("ghost", readable=False, reasons=("does not exist",)),)
+    )
+
+    assert reasons == ("does not exist",)
+
+
+def test_a_requirement_needs_a_matching_preset_in_an_allowed_state() -> None:
+    requirement = ReferenceRequirement("requirement", ("approved",))
+    missing = ReferenceState("ba", preset="ba-doc", status="approved")
+    assert "no referenced" in reference_reasons((requirement,), (missing,))[0]
+
+    wrong = ReferenceState("req", preset="requirement", status="draft")
+    reasons = reference_reasons((requirement,), (wrong,))
+    assert "not one of" in reasons[0]
+
+    good = ReferenceState("req", preset="requirement", status="approved")
+    assert reference_reasons((requirement,), (good,)) == ()
+
+
+def test_every_matching_reference_must_satisfy_the_requirement() -> None:
+    requirement = ReferenceRequirement("requirement", category="done")
+    good = ReferenceState("ok", preset="requirement", status="approved", category="done")
+    bad = ReferenceState("bad", preset="requirement", status="draft", category="active")
+
+    reasons = reference_reasons((requirement,), (good, bad))
+
+    assert len(reasons) == 1 and "'bad'" in reasons[0]
+    assert reference_reasons((requirement,), (good,)) == ()
+
+
+def test_categories_satisfy_requirements_independently_of_status() -> None:
+    requirement = ReferenceRequirement("requirement", category="done")
+    reference = ReferenceState("r", preset="requirement", status="closed", category="done")
+
+    assert reference_reasons((requirement,), (reference,)) == ()
+
 
 def human_only(policy):
     return replace(policy, gates={**policy.gates, "release": Gate(False, False, False, True)})

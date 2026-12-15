@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from context_rail.context import references as reference_context
 from context_rail.gateway.handlers.common import (
     check_gate_state,
     gate_candidate,
@@ -41,6 +42,8 @@ class CompletionFacts:
     missing: tuple[str, ...]
     stale: tuple[str, ...]
     historical_exempt: bool = False
+    requirements: tuple[gates.ReferenceRequirement, ...] = ()
+    references: tuple[gates.ReferenceState, ...] = ()
 
 
 def completion_facts(
@@ -76,6 +79,10 @@ def completion_facts(
 
     workflow = ctx.pack.workflows.get(wf_name)
     required = workflow.checks_for(target) if workflow is not None else None
+    reference_requirements = (
+        workflow.requires_for(target) if workflow is not None else ()
+    )
+    reference_states = tuple(reference_context.effective_references(ctx, item))
     rows = query.check_states(ctx.index, item)
     missing: list[str] = []
     if required is None:
@@ -158,6 +165,8 @@ def completion_facts(
         missing=tuple(missing),
         stale=stale,
         historical_exempt=exempt,
+        requirements=reference_requirements,
+        references=reference_states,
     )
 
 

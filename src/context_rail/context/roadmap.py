@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from context_rail.context import operating
 from context_rail.context import loops as loop_context
+from context_rail.context import references as reference_context
 from context_rail.context.operating import ItemRow, OperatingError
 from context_rail.kernel.timestamps import canonical_iso
 from context_rail.model.primitives import FINISHED_CATEGORIES
@@ -72,6 +73,9 @@ class MapTree:
     loops: dict[str, dict[str, Any]] = field(default_factory=dict)
     done_task_loops: dict[str, tuple[str, ...]] = field(default_factory=dict)
     done_loops: dict[str, dict[str, Any]] = field(default_factory=dict)
+    references: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    staleness: dict[str, dict[str, Any]] = field(default_factory=dict)
+    requirements: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
 
     def depth(self, slug: str) -> int:
         depth = 0
@@ -123,6 +127,14 @@ class MapTree:
             "attachments": self.attachments.get(slug, 0),
             "loops": list(self.task_loops.get(slug, ())),
             "loops_done": list(self.done_task_loops.get(slug, ())),
+            "references": list(self.references.get(slug, ())),
+            "staleness": dict(
+                self.staleness.get(
+                    slug,
+                    {"state": "unrecorded", "stale": False, "changes": []},
+                )
+            ),
+            "gate_requirements": list(self.requirements.get(slug, ())),
             "updated": row.updated,
         }
 
@@ -239,6 +251,33 @@ def build_tree(
     done_task_loops = {
         slug: names for slug, names in done_task_loops.items() if slug in rows
     }
+    states_by_slug = reference_context.effective_references_map(ctx, set(rows))
+    snapshots = reference_context.latest_snapshots(ctx)
+    references_out: dict[str, list[dict[str, Any]]] = {}
+    staleness_out: dict[str, dict[str, Any]] = {}
+    requirements_out: dict[str, list[dict[str, Any]]] = {}
+    for slug, row in rows.items():
+        states = states_by_slug.get(slug, [])
+        references_out[slug] = [
+            {
+                "slug": state.slug,
+                "preset": state.preset,
+                "status": state.status,
+                "origin": state.origin,
+                "readable": state.readable,
+                "etag": state.etag,
+                **({"reasons": list(state.reasons)} if state.reasons else {}),
+            }
+            for state in states
+        ]
+        staleness_out[slug] = reference_context.staleness_for(
+            snapshots.get(slug), states
+        )
+        workflow = ctx.pack.workflows.get(row.workflow or "default")
+        if workflow is not None:
+            requirements_out[slug] = reference_context.requirements_for_item(
+                ctx, workflow, row, current=states
+            )["requirements"]
 
     return MapTree(
         rows=rows,
@@ -265,6 +304,9 @@ def build_tree(
         loops=loop_lanes,
         done_task_loops=done_task_loops,
         done_loops=done_loop_lanes,
+        references=references_out,
+        staleness=staleness_out,
+        requirements=requirements_out,
     )
 
 
@@ -368,6 +410,7 @@ def resolve_map(
         text = _clip(_join(header, blocks, []), chars)
         shown, omitted = [], 0
     payload["nodes"] = [tree.node(slug) for slug in shown]
+    payload["reference_edges"] = _reference_edges(tree)
     payload["loops"] = list(tree.loops.values())
     payload["done_loops"] = list(tree.done_loops.values())
     payload["omitted"] = omitted
@@ -409,10 +452,30 @@ def tree_payload(ctx: Context, tree: MapTree) -> dict[str, Any]:
             for slug in sorted(tree.rows, key=tree.order.__getitem__)
         ],
         "depends_on": depends_on,
+        "reference_edges": _reference_edges(tree),
         "total": len(tree.rows),
         "loops": list(tree.loops.values()),
         "done_loops": list(tree.done_loops.values()),
     }
+
+
+def _reference_edges(tree: MapTree) -> list[dict[str, Any]]:
+    """Every effective reference between visible map nodes, with its origin."""
+    edges: list[dict[str, Any]] = []
+    for slug in sorted(tree.references, key=lambda name: tree.order.get(name, 0)):
+        for entry in tree.references[slug]:
+            target = entry.get("slug")
+            if target not in tree.rows:
+                continue
+            edges.append(
+                {
+                    "src": slug,
+                    "dst": target,
+                    "via": entry.get("origin") or "self",
+                    "readable": bool(entry.get("readable", True)),
+                }
+            )
+    return edges
 
 
 # ── tree selection and rendering ─────────────────────────────────────────

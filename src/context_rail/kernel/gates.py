@@ -21,9 +21,12 @@ __all__ = [
     "FRESHNESS",
     "CheckState",
     "GateDecision",
+    "ReferenceRequirement",
+    "ReferenceState",
     "ResultState",
     "ReviewState",
     "evaluate_gate",
+    "reference_reasons",
 ]
 
 FRESHNESS = ("fresh", "stale", "unknown", "missing", "untracked")
@@ -70,11 +73,79 @@ class ReviewState:
 
 
 @dataclass(frozen=True)
+class ReferenceRequirement:
+    """One referenced item the gate requires, in declared states or category."""
+
+    preset: str
+    states: tuple[str, ...] = ()
+    category: str | None = None
+
+
+@dataclass(frozen=True)
+class ReferenceState:
+    """One referenced item as the caller resolved it, or why it could not be."""
+
+    slug: str
+    preset: str | None = None
+    status: str | None = None
+    category: str | None = None
+    readable: bool = True
+    origin: str | None = None
+    etag: str | None = None
+    reasons: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class GateDecision:
     """Whether the gate opens, and every reason it stayed shut."""
 
     allowed: bool
     reasons: tuple[str, ...]
+
+
+def reference_reasons(
+    requirements: Sequence[ReferenceRequirement],
+    references: Sequence[ReferenceState],
+) -> tuple[str, ...]:
+    """Every reason declared references do not satisfy ``requirements``.
+
+    An unreadable, ambiguous or dangling reference always blocks. References
+    to other presets are ignored for satisfaction. Each requirement needs at
+    least one matching reference and every matching reference must be in an
+    allowed state or category.
+    """
+    reasons: list[str] = []
+    for reference in references:
+        if reference.readable:
+            continue
+        if reference.reasons:
+            reasons.extend(reference.reasons)
+        else:
+            reasons.append(f"referenced item {reference.slug!r} cannot be read")
+    for requirement in requirements:
+        matching = [
+            reference
+            for reference in references
+            if reference.readable and reference.preset == requirement.preset
+        ]
+        if not matching:
+            reasons.append(
+                f"no referenced {requirement.preset!r} item satisfies the gate requirement"
+            )
+            continue
+        for reference in matching:
+            if requirement.states and reference.status not in requirement.states:
+                reasons.append(
+                    f"referenced {requirement.preset} {reference.slug!r} is "
+                    f"{reference.status!r}, not one of "
+                    + ", ".join(repr(state) for state in requirement.states)
+                )
+            if requirement.category and reference.category != requirement.category:
+                reasons.append(
+                    f"referenced {requirement.preset} {reference.slug!r} is in "
+                    f"{reference.category!r}, not {requirement.category!r}"
+                )
+    return tuple(reasons)
 
 
 def evaluate_gate(
@@ -88,6 +159,8 @@ def evaluate_gate(
     *,
     result_required: bool = False,
     result: ResultState | None = None,
+    requirements: Sequence[ReferenceRequirement] = (),
+    references: Sequence[ReferenceState] = (),
 ) -> GateDecision:
     """Decide one gate; an unknown gate, freshness, missing candidate or missing result blocks."""
     if gate not in policy.gates:
@@ -129,6 +202,7 @@ def evaluate_gate(
         )
     if rule.require_human and not human:
         reasons.append("a human verdict or approval is required")
+    reasons.extend(reference_reasons(requirements, references))
     return GateDecision(not reasons, tuple(reasons))
 
 

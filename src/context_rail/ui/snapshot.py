@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from context_rail.kernel import structure
@@ -92,7 +93,24 @@ def _workflows(pack: Pack) -> list[dict[str, Any]]:
                     for state, targets in workflow.transitions.items()
                 },
                 "quality": {
-                    state: {"gate": rule.gate, "checks": list(rule.checks)}
+                    state: {
+                        "gate": rule.gate,
+                        "checks": list(rule.checks),
+                        **(
+                            {
+                                "requires": [
+                                    {
+                                        "preset": requirement.preset,
+                                        "states": list(requirement.states),
+                                        "category": requirement.category,
+                                    }
+                                    for requirement in rule.requires
+                                ]
+                            }
+                            if rule.requires
+                            else {}
+                        ),
+                    }
                     for state, rule in workflow.quality.items()
                 },
                 "presets": sorted(
@@ -272,6 +290,39 @@ def build(context: Any) -> dict[str, Any]:
             doc.setdefault(key, value)
         docs.append(doc)
 
+    from context_rail.context import references as reference_context
+
+    item_slugs = {doc["id"] for doc in docs if doc["primitive"] == "item"}
+    states_by_item = reference_context.effective_references_map(context, item_slugs)
+    snapshots = reference_context.latest_snapshots(context)
+    for doc in docs:
+        if doc["primitive"] != "item":
+            continue
+        states = states_by_item.get(doc["id"], [])
+        doc["reference_states"] = [
+            {
+                "slug": state.slug,
+                "preset": state.preset,
+                "status": state.status,
+                "origin": state.origin,
+                "readable": state.readable,
+                "etag": state.etag,
+                **({"reasons": list(state.reasons)} if state.reasons else {}),
+            }
+            for state in states
+        ]
+        doc["staleness"] = reference_context.staleness_for(
+            snapshots.get(doc["id"]), states
+        )
+        workflow = pack.workflows.get(doc["workflow"] or "default")
+        if workflow is not None:
+            doc["gate_requirements"] = reference_context.requirements_for_item(
+                context,
+                workflow,
+                SimpleNamespace(slug=doc["id"], status=doc["status"]),
+                current=states,
+            )["requirements"]
+
     by_preset: dict[str, list[dict[str, Any]]] = {}
     for doc in docs:
         by_preset.setdefault(doc["preset"] or "", []).append(doc)
@@ -404,6 +455,8 @@ def _operating(context: Any, model: Any) -> dict[str, Any]:
     progress["omitted"] = int(progress.get("omitted") or 0) + max(
         len(children) - _QUEUE_CAP, 0
     )
+    from context_rail.model.presentation import canvas_as_dict
+
     presentation = model.presentation
     queue_policy = model.operating.queue
     focus_policy = model.operating.focus
@@ -454,6 +507,7 @@ def _operating(context: Any, model: Any) -> dict[str, Any]:
         "fields": {
             role: list(values) for role, values in presentation.fields.items()
         },
+        "canvas": canvas_as_dict(presentation.canvas),
     }
 
 

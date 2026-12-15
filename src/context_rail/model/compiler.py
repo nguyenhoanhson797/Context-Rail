@@ -29,6 +29,7 @@ from context_rail.model.operating import (
 from context_rail.model.placement import safe_placement_template
 from context_rail.model.presentation import (
     Presentation,
+    canvas_as_dict,
     default_presentation,
     load_presentation,
     presentation_hash,
@@ -229,6 +230,11 @@ class ProjectModel:
                     role: list(values)
                     for role, values in self.presentation.fields.items()
                 },
+                **(
+                    {"canvas": canvas_as_dict(self.presentation.canvas)}
+                    if self.presentation.canvas is not None
+                    else {}
+                ),
             },
             "digests": {
                 "semantic": self.semantic_digest,
@@ -296,6 +302,12 @@ def semantic_payload(pack: Pack) -> dict[str, Any]:
         requires = action.get("requires")
         if isinstance(requires, dict) and requires.get("consent") is False:
             requires.pop("consent")
+    # Empty reference requirements are the default, so packs that never
+    # declare them keep the digest they were approved under.
+    for wf_payload in payload.get("workflows", {}).values():
+        for rule in wf_payload.get("quality", {}).values():
+            if isinstance(rule, dict) and not rule.get("requires"):
+                rule.pop("requires", None)
     return payload
 
 

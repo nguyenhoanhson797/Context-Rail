@@ -16,6 +16,8 @@ from context_rail.kernel.relations import endpoint_problem, reachable
         ("owned_by", "item", "actor"),
         ("owned_by", "loop", "actor"),
         ("runs_in", "item", "loop"),
+        ("references", "item", "item"),
+        ("references", "loop", "item"),
     ],
 )
 def test_valid_typed_edges(relation: str, source: str, target: str) -> None:
@@ -37,6 +39,10 @@ def test_valid_typed_edges(relation: str, source: str, target: str) -> None:
         ("runs_in", "item", "item"),
         ("runs_in", "note", "loop"),
         ("runs_in", "loop", "actor"),
+        ("references", "note", "item"),
+        ("references", "item", "note"),
+        ("references", "item", "loop"),
+        ("references", "loop", "loop"),
     ],
 )
 def test_wrong_endpoints_are_refused(relation: str, source: str, target: str) -> None:

@@ -1014,6 +1014,8 @@ def _prepare(
         charter["default_branch"] = branch
     if solo:
         charter["mode"] = "solo"
+    if context is not None:
+        _ensure_pack_gates(charter, context)
     titles = _titles(prepared)
     if titles is not None:
         slugs = _picture_slugs(*titles)
@@ -1025,6 +1027,76 @@ def _prepare(
             )
     prepared["charter"] = charter
     return prepared
+
+
+_REFERENCE_GATE_DEFAULTS: dict[str, bool] = {
+    "require_checks": False,
+    "require_acceptance": False,
+    "require_review": False,
+    "require_human": False,
+}
+
+
+_STANDARD_GATE_DEFAULTS: dict[str, dict[str, bool]] = {
+    "item_done": {
+        "require_checks": True,
+        "require_acceptance": False,
+        "require_review": True,
+        "require_human": False,
+    },
+    "scope_done": {
+        "require_checks": True,
+        "require_acceptance": True,
+        "require_review": True,
+        "require_human": False,
+    },
+    "merge": {
+        "require_checks": True,
+        "require_acceptance": False,
+        "require_review": True,
+        "require_human": False,
+    },
+    "release": {
+        "require_checks": True,
+        "require_acceptance": True,
+        "require_review": True,
+        "require_human": True,
+    },
+}
+
+
+def _gate_default(name: str) -> dict[str, bool]:
+    """A pack-declared gate the answers omit: standard gates keep their flags,
+    custom gates enforce only the workflow's reference requirements."""
+    if name in _STANDARD_GATE_DEFAULTS:
+        return dict(_STANDARD_GATE_DEFAULTS[name])
+    return dict(_REFERENCE_GATE_DEFAULTS)
+
+
+def _ensure_pack_gates(charter: dict[str, Any], context: Any) -> None:
+    """Declare every quality gate the active pack names, never asking the human."""
+    pack = getattr(context, "pack", None)
+    if pack is None:
+        return
+    declared = sorted(
+        {
+            rule.gate
+            for workflow in pack.workflows.values()
+            for rule in workflow.quality.values()
+        }
+    )
+    gates = charter.get("gates")
+    if gates is None:
+        extras = [name for name in declared if name not in _STANDARD_GATE_DEFAULTS]
+        if not extras:
+            return
+        gates = {name: dict(values) for name, values in _STANDARD_GATE_DEFAULTS.items()}
+        charter["gates"] = gates
+    if not isinstance(gates, dict):
+        return
+    for name in declared:
+        if name not in gates:
+            gates[name] = _gate_default(name)
 
 
 def _picture_protected(

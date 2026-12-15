@@ -12,7 +12,9 @@ import json
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from context_rail.context import references as reference_context
 from context_rail.context import results as result_context_mod
+from context_rail.kernel import gates
 from context_rail.kernel.lifecycle import category_of
 from context_rail.model.roles import workflow_statuses
 from context_rail.store import query
@@ -134,6 +136,17 @@ def card(context: Any, slug: str, *, limit: int = CARD_CHARS) -> dict[str, Any]:
         "proof": proof,
         "command": _command(doc["slug"], next_states),
     }
+    if preset.primitive == "item":
+        summary = reference_context.reference_summary(context, doc["slug"])
+        payload["references"] = summary["references"]
+        payload["staleness"] = summary["staleness"]
+        payload["reference_requirements"] = [
+            entry
+            for entry in reference_context.requirements_for_item(
+                context, workflow, _item_row(context, doc["slug"])
+            )["requirements"]
+            if entry["requirements"]
+        ]
     compiled_model = _compiled(context)
     wf_results = (getattr(compiled_model, "results", {}) or {}).get(workflow.name)
     if wf_results is not None:
@@ -220,7 +233,15 @@ def explain_workflow(
             for source, targets in workflow.transitions.items()
         },
         "quality": {
-            status: {"gate": rule.gate, "checks": list(rule.checks)}
+            status: {
+                "gate": rule.gate,
+                "checks": list(rule.checks),
+                **(
+                    {"requires": _requirement_dicts(rule.requires)}
+                    if rule.requires
+                    else {}
+                ),
+            }
             for status, rule in workflow.quality.items()
         },
     }
@@ -245,7 +266,13 @@ def render_card(card: Mapping[str, Any], *, limit: int = CARD_CHARS) -> str:
         + (", acceptance" if proof.get("acceptance") else "")
         + (", review" if proof.get("review") else "")
         + (", human" if proof.get("human") else "")
-        + (f", children {proof['children']}" if proof.get("children") else ""),
+        + (f", children {proof['children']}" if proof.get("children") else "")
+        + (
+            ", references "
+            + ("ok" if proof.get("references_ok") else "not satisfied")
+            if proof.get("requires")
+            else ""
+        ),
         f"command: {card.get('command')}",
     ]
     focus = card.get("focus")
@@ -314,6 +341,19 @@ def why(context: Any, slug: str, *, limit: int = CARD_CHARS) -> dict[str, Any]:
             "current": False if facts.result is None else facts.result.current,
             "completed": False if facts.result is None else facts.result.completed,
             "reasons": [] if facts.result is None else list(facts.result.reasons),
+        }
+    summary = reference_context.reference_summary(context, view["slug"])
+    payload["references"] = summary["references"]
+    payload["staleness"] = summary["staleness"]
+    if facts.requirements:
+        reference_reasons = list(
+            gates.reference_reasons(facts.requirements, facts.references)
+        )
+        payload["reference_gate"] = {
+            "target": target_state,
+            "requirements": _requirement_dicts(facts.requirements),
+            "satisfied": not reference_reasons,
+            "reasons": reference_reasons,
         }
     return payload
 
@@ -436,7 +476,7 @@ def _proof(
         if selected is not None
         else [row["slug"] for row in rows]
     )
-    return {
+    proof: dict[str, Any] = {
         "gate": gate,
         "checks": names,
         "acceptance": bool(rule and rule.require_acceptance),
@@ -444,6 +484,38 @@ def _proof(
         "human": bool(rule and rule.require_human),
         "children": "done or dropped" if _is_container(context, doc) else None,
     }
+    requirements = workflow.requires_for(status)
+    if requirements:
+        references = reference_context.effective_references(context, doc["slug"])
+        reasons = gates.reference_reasons(requirements, references)
+        proof["requires"] = _requirement_dicts(requirements)
+        proof["references_ok"] = not reasons
+        proof["reference_reasons"] = list(reasons)
+    return proof
+
+
+def _requirement_dicts(requirements: Sequence[Any]) -> list[dict[str, Any]]:
+    return [
+        {
+            "preset": requirement.preset,
+            "states": list(requirement.states),
+            "category": requirement.category,
+        }
+        for requirement in requirements
+    ]
+
+
+def _item_row(context: Any, slug: str) -> Any:
+    from context_rail.context import operating
+
+    row = operating.item_row(context, slug)
+    if row is None:
+        row = type(
+            "ItemRow",
+            (),
+            {"slug": slug, "status": None},
+        )()
+    return row
 
 
 def _is_container(context: Any, doc: Mapping[str, Any]) -> bool:

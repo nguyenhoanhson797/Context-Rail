@@ -22,6 +22,7 @@ RELATIONS = (
     "resolves",
     "owned_by",
     "runs_in",
+    "references",
 )
 
 CATEGORIES = ("not_started", "active", "blocked", "done", "dropped")

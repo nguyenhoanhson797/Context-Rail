@@ -13,6 +13,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from context_rail.context import references as reference_context
 from context_rail.kernel.lifecycle import category_of
 from context_rail.model.operating import Recipe, RecipeStep
 from context_rail.model.primitives import FINISHED_CATEGORIES
@@ -647,9 +648,14 @@ def lane(ctx: Context, row: LoopRow) -> dict[str, Any]:
         task["slug"]: task
         for task in (step.get("tasks", []) if step is not None else [])
     }
+    loop_summary = reference_context.reference_summary(ctx, row.slug)
+    task_references = reference_context.effective_references_map(
+        ctx, {person["slug"] for person in shown}
+    )
     tasks = []
     for person in shown:
         evidence = per_task.get(person["slug"])
+        ref_states = task_references.get(person["slug"], [])
         tasks.append(
             {
                 "slug": person["slug"],
@@ -659,6 +665,16 @@ def lane(ctx: Context, row: LoopRow) -> dict[str, Any]:
                 "blocked": person["category"] == "blocked",
                 "evidence": None if evidence is None else evidence["met"],
                 "missing": [] if evidence is None else evidence["missing"],
+                "references": [
+                    {
+                        "slug": state.slug,
+                        "preset": state.preset,
+                        "status": state.status,
+                        "origin": state.origin,
+                        "readable": state.readable,
+                    }
+                    for state in ref_states
+                ],
             }
         )
     return {
@@ -679,6 +695,8 @@ def lane(ctx: Context, row: LoopRow) -> dict[str, Any]:
         "steps_total": 0 if recipe is None else len(recipe.steps),
         "blocked_tasks": sum(1 for person in shown if person["category"] == "blocked"),
         "tasks": tasks,
+        "references": loop_summary["references"],
+        "staleness": loop_summary["staleness"],
         "omitted_outside_reach": omitted,
         "next": _next_command(row, state, step, complete),
     }
@@ -1053,8 +1071,13 @@ def show(ctx: Context, slug: str, *, limit: int = 20) -> dict[str, Any]:
     tasks = []
     per_task = step["tasks"] if step is not None and step["tasks"] else []
     by_task = {task["slug"]: task for task in per_task}
+    loop_summary = reference_context.reference_summary(ctx, row.slug)
+    task_references = reference_context.effective_references_map(
+        ctx, {person["slug"] for person in shown}
+    )
     for person in shown:
         evidence = by_task.get(person["slug"])
+        ref_states = task_references.get(person["slug"], [])
         tasks.append(
             {
                 "slug": person["slug"],
@@ -1062,6 +1085,16 @@ def show(ctx: Context, slug: str, *, limit: int = 20) -> dict[str, Any]:
                 "state": _state(person["category"]),
                 "evidence": None if evidence is None else evidence["met"],
                 "missing": [] if evidence is None else evidence["missing"],
+                "references": [
+                    {
+                        "slug": state.slug,
+                        "preset": state.preset,
+                        "status": state.status,
+                        "origin": state.origin,
+                        "readable": state.readable,
+                    }
+                    for state in ref_states
+                ],
             }
         )
     return {
@@ -1079,6 +1112,8 @@ def show(ctx: Context, slug: str, *, limit: int = 20) -> dict[str, Any]:
         "complete": complete,
         "assignee": None if owner is None else owner[0],
         "tasks": tasks,
+        "references": loop_summary["references"],
+        "staleness": loop_summary["staleness"],
         "omitted_outside_reach": omitted,
         "next": _next_command(row, state, step, complete),
     }
@@ -1603,7 +1638,26 @@ def _gate_evidence(
 
     if ctx.policy is None:
         return False, [f"{task}: no charter declares gate {step.gate!r}"]
-    facts = completion_facts(ctx, task, task, assessment=False)
+    row = ctx.index.conn.execute(
+        "SELECT workflow FROM docs WHERE slug = ? AND primitive = 'item' "
+        "AND broken = 0 LIMIT 1",
+        (task,),
+    ).fetchone()
+    workflow_name = (row[0] or "default") if row is not None else "default"
+    workflow = ctx.pack.workflows.get(workflow_name)
+    target = task
+    if workflow is not None:
+        target = next(
+            (
+                status
+                for status, rule in workflow.quality.items()
+                if rule.gate == step.gate
+            ),
+            task,
+        )
+    facts = completion_facts(
+        ctx, task, target, workflow_name=workflow_name, assessment=False
+    )
     decision = gates.evaluate_gate(
         ctx.policy,
         step.gate or "",
@@ -1614,6 +1668,8 @@ def _gate_evidence(
         facts.candidate,
         result_required=facts.result_required,
         result=facts.result,
+        requirements=facts.requirements,
+        references=facts.references,
     )
     if decision.allowed and not facts.missing:
         return True, []
