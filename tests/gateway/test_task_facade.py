@@ -106,7 +106,12 @@ def test_today_lists_assigned_tasks_in_queue_order_and_open_handoffs(
     today = as_seat(store, "chief", "today", {})
     assert is_ok(today), today
     value = today["value"]
-    assert [task["slug"] for task in value["tasks"]] == [role_store.o1, role_store.o2]
+    assert [task["slug"] for task in value["tasks"]] == [
+        role_store.o1,
+        role_store.o2,
+        role_store.b1,
+        role_store.b2,
+    ]
     for task in value["tasks"]:
         assert task["state"] == "new"
         assert task["spawn"] == f"rail bot open chief --task {task['slug']} --print-env"
@@ -450,7 +455,7 @@ def test_today_is_task_scoped_and_bounded(role_store: SimpleNamespace) -> None:
     bounded = as_seat(store, "chief", "today", {"limit": 1})
     assert is_ok(bounded), bounded
     assert [task["slug"] for task in bounded["value"]["tasks"]] == [role_store.o1]
-    assert bounded["value"]["omitted"]["tasks"] == 1
+    assert bounded["value"]["omitted"]["tasks"] == 3
 
     scoped = as_seat(store, "chief", "today", {}, task=role_store.o2)
     assert is_ok(scoped), scoped

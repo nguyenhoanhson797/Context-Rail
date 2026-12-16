@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -9,6 +10,7 @@ from typing import Any
 import pytest
 import yaml
 
+from context_rail.core.locate import local_dir
 from context_rail.core.result import is_ok
 from context_rail.gateway.execution import caller_identity
 from context_rail.gateway.gateway import Context, invoke
@@ -22,9 +24,7 @@ from context_rail.store import query
 from context_rail.store.index import Index
 from context_rail.store.write import WriteRefused
 from helpers import (
-    BOT_MAP,
-    BOT_PRESETS,
-    TASK_MAP,
+    add_dead_end_status,
     as_human,
     approve_picture,
     open_test_session,
@@ -34,41 +34,6 @@ from helpers import (
     run_git,
     write_review_notes_for_test,
 )
-
-
-@pytest.fixture
-def bot_store(role_store: SimpleNamespace) -> SimpleNamespace:
-    """The role store, with the bot presets and both placement maps adopted."""
-    store = role_store.store
-    pack_path = store / "packs" / "scrum" / "pack.yaml"
-    document = yaml.safe_load(pack_path.read_text(encoding="utf-8"))
-    for name, spec in BOT_PRESETS.items():
-        document["presets"][name] = dict(spec)
-    pack_path.write_text(
-        yaml.safe_dump(document, sort_keys=False), encoding="utf-8", newline="\n"
-    )
-    manifest_path = store / "rail.yaml"
-    manifest = yaml.safe_load(manifest_path.read_text(encoding="utf-8"))
-    manifest["bot"] = dict(BOT_MAP)
-    manifest["task"] = dict(TASK_MAP)
-    manifest_path.write_text(
-        yaml.safe_dump(manifest, sort_keys=False), encoding="utf-8", newline="\n"
-    )
-    with as_human():
-        approved = approve_picture(store, actor=None)
-    assert is_ok(approved), approved
-    return role_store
-
-
-@pytest.fixture
-def fleet(bot_store: SimpleNamespace) -> SimpleNamespace:
-    """One live bot of each workspace shape, plus the store's master."""
-    store = bot_store.store
-    grant(store, "impl-a", "implementer", bot_store.o1, "external")
-    grant(store, "impl-b", "implementer", bot_store.o2, "external")
-    grant(store, "rev-a", "reviewer", bot_store.o1, "external")
-    grant(store, "chief", "sprint-lead", bot_store.orders, "none")
-    return bot_store
 
 
 def grant(
@@ -402,6 +367,200 @@ def test_a_bot_open_task_refuses_out_of_reach_and_a_second_claim(
         )
     assert is_ok(closed), closed
     assert is_ok(successor), successor
+
+
+def _store_files(store: Path) -> dict[str, bytes]:
+    return {
+        path.relative_to(store).as_posix(): path.read_bytes()
+        for path in store.rglob("*")
+        if path.is_file() and ".rail-local" not in path.relative_to(store).parts
+    }
+
+
+def _task_sessions(store: Path, task: str) -> list[dict[str, Any]]:
+    folder = local_dir(store) / "sessions"
+    if not folder.is_dir():
+        return []
+    found: list[dict[str, Any]] = []
+    for path in sorted(folder.glob("*.json")):
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        if payload.get("task") == task:
+            found.append(payload)
+    return found
+
+
+def test_today_lists_an_eligible_unclaimed_task_and_open_claims_it(
+    fleet: SimpleNamespace,
+) -> None:
+    store = fleet.store
+    listed = as_seat(store, "impl-a", "today", {})
+
+    assert is_ok(listed), listed
+    tasks = listed["value"]["tasks"]
+    assert [task["slug"] for task in tasks] == [fleet.o1]
+    entry = tasks[0]
+    assert entry["status"] == "todo"
+    assert entry["state"] == "new"
+    assert entry["stale"] is False
+    assert entry["spawn"] == f"rail bot open impl-a --task {fleet.o1} --print-env"
+    for absent in ("brief", "memory", "handoffs", "lease", "heartbeat", "expires"):
+        assert absent not in entry, absent
+
+    before = _store_files(store)
+    with as_human():
+        opened = invoke(
+            "bot open",
+            {"bot": "impl-a", "task": fleet.o1, "print_env": True},
+            store=store,
+        )
+    assert is_ok(opened), opened
+    assert _store_files(store) == before
+    assert _task_sessions(store, fleet.o1)[0]["seat"] == "impl-a"
+    assert set(opened["value"]["marker"]) == {"schema", "store", "session"}
+
+
+def test_two_bots_cannot_hold_one_task_while_one_bot_holds_two(
+    fleet: SimpleNamespace,
+) -> None:
+    store = fleet.store
+    grant(store, "impl-c", "implementer", fleet.o1, "external")
+    with as_human():
+        extra = invoke(
+            "add",
+            {
+                "preset": "story",
+                "title": "Extra",
+                "rel": [f"part_of={fleet.o1}"],
+            },
+            store=store,
+        )
+    assert is_ok(extra), extra
+    extra_slug = extra["value"]["slug"]
+
+    with as_human():
+        first = invoke(
+            "bot open",
+            {"bot": "impl-a", "task": fleet.o1, "print_env": True},
+            store=store,
+        )
+        stolen = invoke(
+            "bot open", {"bot": "impl-c", "task": fleet.o1}, store=store
+        )
+        second = invoke(
+            "bot open", {"bot": "impl-a", "task": extra_slug}, store=store
+        )
+    assert is_ok(first), first
+    assert refusal(stolen) == ("CONFLICT", "task_claimed")
+    assert stolen["error"]["details"]["seat"] == "impl-a"
+    assert is_ok(second), second
+    assert len(_task_sessions(store, fleet.o1)) == 1
+    assert len(_task_sessions(store, extra_slug)) == 1
+    payloads = [
+        json.loads(path.read_text(encoding="utf-8"))
+        for path in sorted((local_dir(store) / "sessions").glob("*.json"))
+    ]
+    assert set(payloads[0]) == {
+        "id",
+        "seat",
+        "role",
+        "anchor",
+        "profile",
+        "granted_by",
+        "created",
+        "expires",
+        "task",
+        "pointer",
+    }
+    assert not any(
+        word in key
+        for payload in payloads
+        for key in payload
+        for word in ("lease", "heartbeat", "renew")
+    )
+
+    with as_human():
+        closed = invoke(
+            "bot close", {"bot": "impl-a", "task": fleet.o1}, store=store
+        )
+        successor = invoke(
+            "bot open", {"bot": "impl-c", "task": fleet.o1}, store=store
+        )
+    assert is_ok(closed), closed
+    assert is_ok(successor), successor
+    with as_human():
+        revoked = invoke("bot revoke", {"bot": "impl-c"}, store=store)
+    assert is_ok(revoked), revoked
+    assert revoked["value"]["closed"] >= 1
+    assert _task_sessions(store, fleet.o1) == []
+    grant(store, "impl-d", "implementer", fleet.o1, "external")
+    with as_human():
+        freed = invoke("bot open", {"bot": "impl-d", "task": fleet.o1}, store=store)
+    assert is_ok(freed), freed
+    assert _task_sessions(store, fleet.o1)[0]["seat"] == "impl-d"
+
+
+def test_self_claim_refuses_a_terminal_task(fleet: SimpleNamespace) -> None:
+    store = fleet.store
+    with as_human():
+        moved = invoke(
+            "move",
+            {"slug": fleet.o1, "status": "dropped", "expect": etag(store, fleet.o1)},
+            store=store,
+        )
+    assert is_ok(moved), moved
+
+    with as_human():
+        refused = invoke("bot open", {"bot": "impl-a", "task": fleet.o1}, store=store)
+
+    assert refusal(refused) == ("INVALID_STATE", "task_terminal")
+    assert refused["error"]["details"]["category"] == "dropped"
+    assert _task_sessions(store, fleet.o1) == []
+
+
+def test_self_claim_refuses_a_task_assigned_to_another_bot(
+    fleet: SimpleNamespace,
+) -> None:
+    store = fleet.store
+    grant(store, "impl-c", "implementer", fleet.o1, "external")
+    with as_human():
+        assigned = invoke(
+            "task assign", {"item": fleet.o1, "bot": "impl-c"}, store=store
+        )
+    assert is_ok(assigned), assigned
+
+    with as_human():
+        refused = invoke("bot open", {"bot": "impl-a", "task": fleet.o1}, store=store)
+
+    assert refusal(refused) == ("PERMISSION_DENIED", "task_assigned_other")
+    assert refused["error"]["details"]["owner"] == "impl-c"
+    assert _task_sessions(store, fleet.o1) == []
+
+
+def test_self_claim_refuses_a_task_the_role_cannot_act_on(
+    fleet: SimpleNamespace,
+) -> None:
+    store = fleet.store
+    status = add_dead_end_status(store)
+    with as_human():
+        moved = invoke(
+            "move",
+            {"slug": fleet.o1, "status": status, "expect": etag(store, fleet.o1)},
+            store=store,
+        )
+    assert is_ok(moved), moved
+
+    with as_human():
+        refused = invoke("bot open", {"bot": "impl-a", "task": fleet.o1}, store=store)
+
+    assert refusal(refused) == ("PERMISSION_DENIED", "task_not_actionable")
+    assert refused["error"]["details"] == {
+        "reason": "task_not_actionable",
+        "task": fleet.o1,
+        "bot": "impl-a",
+        "role": "implementer",
+        "status": status,
+    }
+    assert _task_sessions(store, fleet.o1) == []
 
 
 def test_a_task_session_does_not_widen_the_bots_reach(fleet: SimpleNamespace) -> None:

@@ -37,6 +37,8 @@ __all__ = [
     "TARGETS",
     "adapter_rel",
     "carries_marker",
+    "delegation_asset",
+    "delegation_body",
     "descriptors",
     "display_of",
     "fenced_parts",
@@ -115,6 +117,12 @@ TARGETS: tuple[AdapterTarget, ...] = (
         role_agent_prefix=f"{CLAUDE_AGENTS_REL}/",
         hooks_kind="claude-hooks",
         delegation_kind="claude-delegation",
+        delegation_frontmatter=(
+            "---\n"
+            "name: context-rail-delegate\n"
+            "description: Delegate one Context Rail bot task package\n"
+            "---\n"
+        ),
     ),
     AdapterTarget(
         name="cursor",
@@ -124,12 +132,24 @@ TARGETS: tuple[AdapterTarget, ...] = (
             "---\ndescription: Context Rail store rules\nalwaysApply: true\n---\n"
         ),
         delegation_kind="cursor-delegation",
+        delegation_frontmatter=(
+            "---\n"
+            "description: Delegate one Context Rail bot task package\n"
+            "alwaysApply: false\n"
+            "---\n"
+        ),
     ),
     AdapterTarget(
         name="gemini",
         capabilities=("instructions", "delegation"),
         instruction_kind="gemini",
         delegation_kind="gemini-delegation",
+        delegation_frontmatter=(
+            "---\n"
+            "name: context-rail-delegate\n"
+            "description: Delegate one Context Rail bot task package\n"
+            "---\n"
+        ),
     ),
 )
 HARNESSES = tuple(target.name for target in TARGETS)
@@ -405,6 +425,64 @@ def render_hooks(kind: str) -> tuple[str, str]:
     if kind != "claude-hooks":
         raise PathEscape(f"unknown hooks kind {kind!r}")
     return render_claude_hooks()
+
+
+def _registry_command(name: str) -> str:
+    """A live read or work command on the agent or lead surface."""
+    from context_rail.gateway.tools import TOOLS
+
+    tool = next((found for found in TOOLS if found.name == name), None)
+    if tool is None or tool.surface not in ("agent", "lead"):
+        raise PathEscape(
+            f"delegation asset command {name!r} is not on an agent or lead surface"
+        )
+    return f"rail {tool.name}"
+
+
+def delegation_body(target: str) -> str:
+    """The shared launch contract body for one delegation-capable target."""
+    spec = _target(target)
+    if "delegation" not in spec.capabilities or spec.delegation_kind is None:
+        raise CapabilityUnsupported(target, "delegation")
+    packet = _registry_command("bot packet")
+    start = _registry_command("start")
+    submit = _registry_command("task submit")
+    pending = _registry_command("pending")
+    return (
+        f"# Context Rail delegation ({spec.name})\n\n"
+        "Use this entry when a user asks for a Context Rail bot task package.\n\n"
+        "1. Call `{packet} <bot> --task <task>` and confirm the packet reports "
+        "the task eligible; the packet names the bot, role, workspace root, "
+        "marker and visible surface.\n"
+        "2. Run the packet's open command to claim the one live task session. "
+        "Write the marker payload the open command returned to the packet's "
+        "marker path, then spawn the native subagent in the packet's working "
+        "directory with `{start}` as its first step.\n"
+        "3. The subagent follows the task surface, records evidence with "
+        "`{submit}`, runs `{pending}`, and stops.\n"
+        "4. Complete the packet's completion contract, including the close "
+        "command, to free the claim. A stale packet is refused by the open "
+        "command; launch nothing then.\n\n"
+        "Never print a session token, never claim a task the packet refuses, "
+        "and never write outside the packet's workspace root.\n"
+    ).format(
+        packet=packet,
+        start=start,
+        submit=submit,
+        pending=pending,
+    )
+
+
+def delegation_asset(target: str) -> tuple[str, str, str]:
+    """``(adapter_rel, body, frontmatter)`` for one delegation-capable target."""
+    spec = _target(target)
+    if "delegation" not in spec.capabilities or spec.delegation_kind is None:
+        raise CapabilityUnsupported(target, "delegation")
+    return (
+        adapter_rel(spec.delegation_kind),
+        delegation_body(target),
+        spec.delegation_frontmatter,
+    )
 
 
 def role_agent_frontmatter(role: str) -> str:

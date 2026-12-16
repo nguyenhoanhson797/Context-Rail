@@ -56,7 +56,11 @@ def test_an_unbound_bot_gets_its_first_assigned_task(role_store: SimpleNamespace
     assert is_ok(started), started
     value = started["value"]
     assert value["task"]["slug"] == role_store.o1
-    assert [entry["slug"] for entry in value["today"]["tasks"]] == [role_store.o2]
+    assert [entry["slug"] for entry in value["today"]["tasks"]] == [
+        role_store.o2,
+        role_store.b1,
+        role_store.b2,
+    ]
 
 
 def test_the_human_gets_the_overview_head(tmp_path: Path) -> None:

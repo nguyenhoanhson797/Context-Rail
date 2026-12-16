@@ -1002,6 +1002,52 @@ def role_store(tmp_path: Path, _role_store_template: SimpleNamespace) -> SimpleN
 
 
 @pytest.fixture
+def bot_store(role_store: SimpleNamespace) -> SimpleNamespace:
+    """The role store, with the bot presets and both placement maps adopted."""
+    store = role_store.store
+    pack_path = store / "packs" / "scrum" / "pack.yaml"
+    document = yaml.safe_load(pack_path.read_text(encoding="utf-8"))
+    for name, spec in BOT_PRESETS.items():
+        document["presets"][name] = dict(spec)
+    pack_path.write_text(
+        yaml.safe_dump(document, sort_keys=False), encoding="utf-8", newline="\n"
+    )
+    manifest_path = store / "rail.yaml"
+    manifest = yaml.safe_load(manifest_path.read_text(encoding="utf-8"))
+    manifest["bot"] = dict(BOT_MAP)
+    manifest["task"] = dict(TASK_MAP)
+    manifest_path.write_text(
+        yaml.safe_dump(manifest, sort_keys=False), encoding="utf-8", newline="\n"
+    )
+    with as_human():
+        approved = approve_picture(store, actor=None)
+    assert is_ok(approved), approved
+    return role_store
+
+
+def _grant_bot_fixture(
+    store: Path, bot: str, role: str, anchor: str, workspace: str | None = None
+) -> None:
+    args: dict[str, Any] = {"bot": bot, "role": role, "anchor": anchor}
+    if workspace is not None:
+        args["workspace"] = workspace
+    with as_human():
+        granted = invoke("bot grant", args, store=store)
+    assert is_ok(granted), granted
+
+
+@pytest.fixture
+def fleet(bot_store: SimpleNamespace) -> SimpleNamespace:
+    """One live bot of each workspace shape, plus the store's master."""
+    store = bot_store.store
+    _grant_bot_fixture(store, "impl-a", "implementer", bot_store.o1, "external")
+    _grant_bot_fixture(store, "impl-b", "implementer", bot_store.o2, "external")
+    _grant_bot_fixture(store, "rev-a", "reviewer", bot_store.o1, "external")
+    _grant_bot_fixture(store, "chief", "sprint-lead", bot_store.orders, "none")
+    return bot_store
+
+
+@pytest.fixture
 def unapproved_store(tmp_path: Path, answers: Path) -> Path:
     """A store whose picture exists but the human has not approved yet."""
     result = invoke(

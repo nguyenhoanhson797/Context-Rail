@@ -130,6 +130,7 @@ VISIBLE_PATHS: frozenset[str] = frozenset(VISIBLE_ALIASES) | {
     "bot open",
     "bot close",
     "bot show",
+    "bot packet",
     "bot enable",
     "bot disable",
     "loop new",

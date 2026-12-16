@@ -386,10 +386,16 @@ human's typed phrase. Nothing measures, applies or rolls back automatically.
 | Daemon | `rail serve daemon` | one warm process per store; the CLI starts it, uses it and stops it after 10 idle minutes |
 
 Every tool declares who it is for (`agent`, `lead` or `operator`), and `rail --help`
-groups the commands that way. `rail ops adapters render --hooks` (human-only, the
-first time) writes Claude Code session hooks: `rail start --format hook` at the
-start and `rail pending --format hook` at the end. A settings file rail did not
-write is never overwritten.
+groups the commands that way; `--surface` selects the MCP listing (`--audience`
+is the legacy compatibility alias). `rail ops adapters render --hooks`
+(human-only or attested, the first time) writes Claude Code session hooks:
+`rail start --format hook` at the start and `rail pending --format hook` at the
+end. A settings file rail did not write is never overwritten.
+`rail ops adapters render --delegation` (opt-in, human-only or attested on the
+first render) writes a managed harness-specific delegation asset that points
+the harness at `rail bot packet`; a later sync without `--delegation` removes
+the unedited asset through normal managed-block removal, and a hand-edited one
+still refuses. Rendering never runs a harness or passes a session token.
 
 The daemon serves the everyday reads (`overview`, `read`, `next`, `types`,
 `model`, `explain`, `why`, `gate`) and `change add|update|move|link`. A served
@@ -593,20 +599,32 @@ worker:         rail task → rail task start → work → rail task submit
 master:         rail bot grant, rail task assign, rail task brief, rail task handoff
 ```
 
-`rail today` lists assignments in queue order, the spawn command, open handoff
-pointers and stale task folders; it omits identity, the brief, skills and
-memory. `rail task` returns the current step, the evidence it needs, the
-waiting or blocked reason, the exact next command and pointers to `brief.md`
-and `memory/`. A worker in a task workspace does not need `today` or `whoami`:
-it reads its workspace files. `rail bot whoami` is a harness diagnostic, not
-the first step.
+`rail today` lists assigned tasks and eligible unclaimed tasks in the bot's
+reach in queue order, each entry's spawn command, open handoff pointers and
+stale task folders; it omits identity, the brief, skills and memory. The chief
+picks a task and runs its spawn command, `rail bot open <bot> --task <item>
+--print-env`. A lead delegates a task to a native sub-agent with the read-only,
+bounded `rail bot packet <bot> --task <item>`: it reports eligibility booleans,
+the workspace mode, root and marker path, the agent surface and visible tools,
+path-only skill, brief, memory and open-handoff pointers, and the open and
+completion commands. It includes no token, session secret, marker content or
+document body and writes nothing. `rail task` returns the current step, the
+evidence it needs, the waiting or blocked reason, the exact next command and
+pointers to `brief.md` and `memory/`. A worker in a task workspace does not
+need `today` or `whoami`: it reads its workspace files. `rail bot whoami` is a
+harness diagnostic, not the first step.
 
-One live task session is the claim. A second `rail bot open --task` for the
-same item refuses with `task_claimed` naming the holder; `rail bot close` or
-`rail bot revoke` frees it, and a successor opens afterwards. A handoff is open
-until a later handoff answers it with `--reply`; `today` and `task` list open
-pointers only. Use native messaging for live coordination and a handoff only
-when the message must survive the session or cross harnesses.
+One live task session is the claim, opened only through `rail bot open --task`.
+A task is eligible when it is in the bot's reach, not terminal, has no live
+session holder, is not owned by another bot, and the bot's role can act on its
+current status under the compiled workflow or action policy (`task_out_of_reach`,
+`task_terminal`, `task_claimed` naming the holder, `task_assigned_other` and
+`task_not_actionable` refuse otherwise). There is no lease, heartbeat or
+renewal: `rail bot close --task` or `rail bot revoke` frees it, and a successor
+opens afterwards. One bot may hold two tasks; two bots cannot hold one task. A
+handoff is open until a later handoff answers it with `--reply`; `today` and
+`task` list open pointers only. Use native messaging for live coordination and
+a handoff only when the message must survive the session or cross harnesses.
 
 A harness writes the printed marker payload
 (`{"schema": 1, "store": "<absolute store>", "session": "<token>"}`) as

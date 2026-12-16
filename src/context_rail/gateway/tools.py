@@ -194,7 +194,7 @@ TOOLS: tuple[Tool, ...] = (
     ),
     Tool(
         name="approve",
-        summary="Record an approval of the protected picture's meaning and its signer.",
+        summary="Record an approval and its signer.",
         permission="write",
         params=(
             Param("target", "str", required=True, positional=True, help="charter, a protected slug or pack:<name>"),
@@ -286,7 +286,7 @@ TOOLS: tuple[Tool, ...] = (
     ),
     Tool(
         name="check",
-        summary="Create or edit one Check document and declare what it proves.",
+        summary="Create or edit a Check.",
         permission="write",
         params=(
             Param(
@@ -307,7 +307,7 @@ TOOLS: tuple[Tool, ...] = (
     ),
     Tool(
         name="check list",
-        summary="List Checks and the Items they verify.",
+        summary="List Checks and their Items.",
         permission="read",
         params=(
             Param("status", "str", help="check status"),
@@ -423,7 +423,7 @@ TOOLS: tuple[Tool, ...] = (
     ),
     Tool(
         name="review",
-        summary="Record a reviewer's verdict on an Item.",
+        summary="Record a review verdict.",
         permission="write",
         params=(
             Param("item", "str", positional=True, help="leaf Item slug; defaults to the session's task"),
@@ -555,6 +555,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("confirm", "str", help="the typed phrase FORCE ADAPTERS adapters"),
             Param("harness", "str", repeat=True, help="adapter target name; repeat for more"),
             Param("hooks", "bool", help="also write the target's session hooks (human or attested chat approval the first time)"),
+            Param("delegation", "bool", help="also write the target's delegation assets (human or attested chat approval the first time)"),
             Param("approved_by", "str", help="the human whose chat approval this carries"),
             Param("user_approval", "str", help="the human's exact approval words from chat"),
             Param("key", "str", help="idempotency key"),
@@ -704,7 +705,7 @@ TOOLS: tuple[Tool, ...] = (
             Param(
                 "surface",
                 "str",
-                help="tools to list: agent, lead or full (default: full); unlisted tools stay callable",
+                help="tools to list: agent, lead or full (default: agent for a bot, lead otherwise); unlisted tools stay callable",
             ),
             Param(
                 "audience",
@@ -770,7 +771,7 @@ TOOLS: tuple[Tool, ...] = (
     ),
     Tool(
         name="add",
-        summary="Create one document from a preset.",
+        summary="Create a document.",
         permission="write",
         params=(
             Param("preset", "str", required=True, positional=True, help="preset name"),
@@ -799,7 +800,7 @@ TOOLS: tuple[Tool, ...] = (
     ),
     Tool(
         name="update",
-        summary="Change a document's fields, tags or body.",
+        summary="Edit a document.",
         permission="write",
         params=(
             Param("slug", "str", required=True, positional=True, help="document slug"),
@@ -829,7 +830,7 @@ TOOLS: tuple[Tool, ...] = (
     ),
     Tool(
         name="move",
-        summary="Move an item through its lifecycle.",
+        summary="Move an item.",
         permission="write",
         params=(
             Param("slug", "str", required=True, positional=True, help="item slug"),
@@ -845,9 +846,7 @@ TOOLS: tuple[Tool, ...] = (
     ),
     Tool(
         name="link",
-        summary=(
-            "Add, remove or replace a relation on a mutable document."
-        ),
+        summary="Link or unlink a relation.",
         permission="write",
         params=(
             Param("src", "str", required=True, positional=True, help="source slug"),
@@ -1103,7 +1102,7 @@ TOOLS: tuple[Tool, ...] = (
     ),
     Tool(
         name="loop new",
-        summary="Create a draft loop from a loop preset and a recipe.",
+        summary="Create a draft loop.",
         permission="write",
         params=(
             Param("preset", "str", required=True, positional=True, help="loop preset name"),
@@ -1118,7 +1117,7 @@ TOOLS: tuple[Tool, ...] = (
     ),
     Tool(
         name="loop start",
-        summary="Move a non-empty draft loop live and make its first step current.",
+        summary="Start a draft loop and enter its first step.",
         permission="write",
         params=(
             Param("loop", "str", required=True, positional=True, help="loop slug"),
@@ -1527,6 +1526,23 @@ TOOLS: tuple[Tool, ...] = (
         surface="operator",
     ),
     Tool(
+        name="bot packet",
+        summary="Print a live bot's bounded read-only task launch packet.",
+        permission="read",
+        params=(
+            Param(
+                "bot",
+                "str",
+                required=True,
+                positional=True,
+                help="live bot",
+            ),
+            Param("task", "str", required=True, help="task item"),
+        ),
+        handler="context_rail.gateway.handlers.bots:bot_packet",
+        surface="lead",
+    ),
+    Tool(
         name="bot show",
         summary="One bot's role, reach, skills, budget, workspace and queue head.",
         permission="read",
@@ -1633,7 +1649,7 @@ for _tool in TOOLS:
 del _tool, _param
 
 _TOOLS_BY_NAME = {tool.name: tool for tool in TOOLS}
-_SURFACE_LEAVES = {"init", "start", "pending", "approve", "consent", "types", "check list", "next", "today", "task", "task start", "task submit", "task review", "task block", "task note", "task brief", "task assign", "task handoff", "loop new", "loop start", "loop advance", "loop done", "loop drop", "loop add", "loop remove", "loop show", "model", "explain", "why", "do", "serve daemon", "bot list", "bot grant", "bot revoke", "bot open", "bot render", "bot close", "bot show", "bot whoami", "bot journal add", "bot journal show", "bot handoff", "bot enable", "bot disable", "alias propose", "alias accept", "alias reject"}
+_SURFACE_LEAVES = {"init", "start", "pending", "approve", "consent", "types", "check list", "next", "today", "task", "task start", "task submit", "task review", "task block", "task note", "task brief", "task assign", "task handoff", "loop new", "loop start", "loop advance", "loop done", "loop drop", "loop add", "loop remove", "loop show", "model", "explain", "why", "do", "serve daemon", "bot list", "bot grant", "bot revoke", "bot open", "bot render", "bot close", "bot show", "bot packet", "bot whoami", "bot journal add", "bot journal show", "bot handoff", "bot enable", "bot disable", "alias propose", "alias accept", "alias reject"}
 
 
 def _alias_tool(alias: str, canonical: str, *, hidden: bool) -> Tool:

@@ -43,6 +43,7 @@ __all__ = [
     "scoped_document",
     "targets_for",
     "tools_for",
+    "tools_for_target",
 ]
 
 OPS_HUMAN_ONLY = frozenset(
@@ -67,7 +68,7 @@ OPS_HUMAN_ONLY = frozenset(
 
 SESSION_COMMAND = "rail bot open <bot> --print-env"
 _BOT_COMMANDS = frozenset(
-    {"bot list", "bot open", "bot close", "bot grant", "bot revoke", "bot render"}
+    {"bot list", "bot packet", "bot open", "bot close", "bot grant", "bot revoke", "bot render"}
 )
 _WRITE_TABLE = frozenset(
     {
@@ -360,8 +361,28 @@ def tools_for(context: Context) -> frozenset[str]:
     tool plus the write tools its role holds; an anonymous caller gets only the
     read tools.
     """
+    return _tools_for(context, context.identity)
+
+
+def tools_for_target(context: Context, target: Any) -> frozenset[str]:
+    """The tools a live target bot may use, with no change to the caller."""
+    from context_rail.gateway.identity import Identity
+
+    role = context.pack.operating.roles.get(target.role)
+    if role is None:
+        return frozenset()
+    identity = Identity(
+        kind="seat",
+        name=target.seat,
+        seat=target,
+        role=role,
+        lead=role.anchor.kind == "project",
+    )
+    return _tools_for(context, identity)
+
+
+def _tools_for(context: Context, identity: Any) -> frozenset[str]:
     names = frozenset(tool.name for tool in TOOLS)
-    identity = context.identity
     if not context.role_mode or identity.kind in ("legacy", "human"):
         return names
     reads = frozenset(tool.name for tool in TOOLS if tool.permission == "read")
@@ -409,7 +430,7 @@ def tools_for(context: Context) -> frozenset[str]:
         tools |= scoped
         if identity.lead:
             tools |= {"approve"}
-            tools |= _delegated_tool_names(context)
+            tools |= _delegated_tool_names(context, identity)
         return tools
     return reads
 
@@ -433,15 +454,18 @@ def _human_operation(tool_name: str, *, seat: bool = False) -> str:
     return text
 
 
-def _delegated_tool_names(context: Context) -> frozenset[str]:
+def _delegated_tool_names(
+    context: Context, identity: Any = None
+) -> frozenset[str]:
     """The operational tools this lead may see under the current charter."""
+    who = context.identity if identity is None else identity
     if context.approval["state"] != "approved":
         return frozenset()
     policy = context.policy
     delegation = None if policy is None else policy.delegation
     if delegation is None:
         return frozenset(DELEGATED_TOOLS)
-    if context.identity.name != delegation.to:
+    if who.name != delegation.to:
         return frozenset()
     return frozenset(
         name for name, action in DELEGATED_TOOLS.items() if delegation.allows(action)

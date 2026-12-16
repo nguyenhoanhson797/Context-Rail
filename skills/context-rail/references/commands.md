@@ -100,6 +100,7 @@ rail bot open <bot> [--task ITEM] [--workspace-path PATH]
                     [--ttl-hours N] [--print-env]
 rail bot close [<bot> | --all] [--task ITEM]
 rail bot whoami
+rail bot packet <bot> --task <item>
 rail bot render <bot> [--force] [--key KEY]
 rail bot journal add <title> [--text TEXT] [--key KEY]
 rail bot journal show [<slug>] [--body-chars N] [--limit N]
@@ -145,8 +146,19 @@ compatibility spellings `rail seat list`, `rail seat grant`, `rail seat revoke`,
   the workspace-marker payload in the JSON result; export the token as
   `RAIL_SESSION` in the environment that runs the bot, never by pasting it into
   a conversation. Sessions expire after `--ttl-hours` (default 12). One live
-  task session is the claim: a second `--task` for the same item refuses with
-  `task_claimed` naming the holder.
+  session per task is the claim: a second `open --task` for the same item
+  refuses with `task_claimed` naming the holder. `open --task` is the only
+  claim path and requires the task in the bot's reach, not terminal, unclaimed,
+  not owned by another bot, and actionable for its role under the compiled
+  workflow or action policy (`task_out_of_reach`, `task_terminal`,
+  `task_assigned_other`, `task_not_actionable`); there is no lease, heartbeat
+  or renewal. `bot close --task` or `bot revoke` frees the claim. A bot may
+  hold two tasks; two bots cannot hold one task.
+- `rail bot packet <bot> --task <item>` is a read-only, bounded launch packet
+  for a lead: eligibility booleans, workspace mode/root/marker path, visible
+  agent-surface tools, path-only skill/brief/memory/open-handoff pointers, and
+  the open and completion commands. It writes nothing and carries no token,
+  session secret, marker content or document body.
 - Bot names keep the reserved-word rule: a name may not start with a command,
   alias or fixed name, and `bot` and `seat` are reserved, so a bot can never
   shadow a command.
@@ -181,10 +193,11 @@ compatibility spellings `rail seat list`, `rail seat grant`, `rail seat revoke`,
 
 ### The bot day
 
-`rail today` is the bot-scope delta for the chief/harness: assigned tasks in
-queue order, the spawn command, open handoff pointers and stale task folders.
-It lists no identity, brief, skills or memory. The chief picks a task and runs
-`rail bot open <bot> --task <item> --print-env`.
+`rail today` is the bot-scope delta for the chief/harness: assigned tasks and
+eligible unclaimed tasks in the bot's reach in queue order, each entry's spawn
+command, open handoff pointers and stale task folders. It lists no identity,
+brief, skills or memory. The chief picks a task and runs
+`rail bot open <bot> --task <item> --print-env`; that session is the claim.
 
 A worker inside a task workspace does not need `today`: the marker resolves the
 store, bot and task, and `rail task` returns the current step, the evidence that
@@ -348,6 +361,7 @@ rail ops sync [--remote NAME] [--branch NAME]
 rail ops sync install
 rail ops adapters render [--harness agents|claude|cursor|gemini]... [--dry-run]
                           [--hooks --confirm "FORCE ADAPTERS adapters"]   # human, first time
+                          [--delegation --confirm "FORCE ADAPTERS adapters"]   # opt-in, human first time
                           [--force --confirm "FORCE ADAPTERS adapters"]
 rail ops pack list
 rail ops pack show --name NAME

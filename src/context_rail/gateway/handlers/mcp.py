@@ -21,8 +21,8 @@ def serve(ctx: Context, args: dict[str, Any], actor: str) -> None:
         )
     from context_rail.gateway.tools import LISTINGS
 
-    surface = args.get("surface") or args.get("audience") or "full"
-    if surface not in LISTINGS:
+    surface = args.get("surface") or args.get("audience") or None
+    if surface is not None and surface not in LISTINGS:
         raise WriteRefused(
             "VALIDATION_FAILED",
             f"surface must be one of {', '.join(LISTINGS)}",

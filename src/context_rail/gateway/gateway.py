@@ -656,7 +656,13 @@ def effective_decision(
         if context.identity.kind == "anonymous":
             return "human-only"
     if tool.name == "adapters sync":
-        return "human-only" if params.get("force") or params.get("hooks") else "cto-alone"
+        return (
+            "human-only"
+            if params.get("force")
+            or params.get("hooks")
+            or params.get("delegation")
+            else "cto-alone"
+        )
     if tool.name == "bot render" and params.get("force") is True:
         return "human-only"
     if tool.name == "add" and context is not None:
@@ -802,19 +808,31 @@ def _authorize(
         return _authorize_approval(context, actor, actor_named)
     if tool.name == "consent":
         return _authorize_consent(context, actor, actor_named)
-    if tool.name == "adapters sync" and (params.get("force") or params.get("hooks")):
-        # Replacing a hand-edited generated file, or installing hooks that change
-        # how the person's tool behaves, is a human action even under a
-        # delegation, so it is checked before the delegation is considered. The
-        # human's chat approval attested on this call counts, with the typed
-        # force phrase still required below.
+    if tool.name == "adapters sync" and (
+        params.get("force") or params.get("hooks") or params.get("delegation")
+    ):
+        # Replacing a hand-edited generated file, installing hooks that change
+        # how the person's tool behaves, or adding delegation assets, is a
+        # human action even under a delegation, so it is checked before the
+        # delegation is considered. The human's chat approval attested on this
+        # call counts, with the typed force phrase still required below.
         attested_force = _carries_attestation(tool, params, context)
         if context is None or not (context.identity.human or attested_force):
+            if params.get("force"):
+                message = "forcing generated adapter files is a human-only action"
+            elif params.get("hooks"):
+                message = (
+                    "installing session hooks is a human-only action; later "
+                    "renders keep them current"
+                )
+            else:
+                message = (
+                    "rendering delegation assets is a human-only action on the "
+                    "first render; a later sync without --delegation removes them"
+                )
             return fail(
                 "PERMISSION_DENIED",
-                "forcing generated adapter files is a human-only action"
-                if params.get("force")
-                else "installing session hooks is a human-only action; later renders keep them current",
+                message,
                 {"tool": tool.name, "actor": actor},
             )
         reason = validate_confirmation("adapters_force", "adapters", params.get("confirm"))
@@ -1130,7 +1148,13 @@ def _confirmation(
 ) -> tuple[str, str | None]:
     """The confirmation action and target a human-only call needs."""
     if tool.name == "adapters sync":
-        return ("adapters_force", "adapters") if params.get("force") or params.get("hooks") else ("approve", None)
+        return (
+            ("adapters_force", "adapters")
+            if params.get("force")
+            or params.get("hooks")
+            or params.get("delegation")
+            else ("approve", None)
+        )
     if tool.name == "delegate":
         return "delegate", params.get("to")
     return "approve", _confirmation_target(tool, params, context)
@@ -1200,7 +1224,7 @@ def _parameters(tool: Tool, args: dict[str, Any] | None) -> dict[str, Any]:
         raise WriteRefused(
             "VALIDATION_FAILED",
             f"unknown argument(s) for {tool.name}: {', '.join(unknown)}",
-            {"arguments": unknown},
+            {"reason": "unknown_argument", "arguments": unknown},
         )
     values: dict[str, Any] = {}
     for param in tool.params:
@@ -1208,7 +1232,9 @@ def _parameters(tool: Tool, args: dict[str, Any] | None) -> dict[str, Any]:
         if raw is None:
             if param.required:
                 raise WriteRefused(
-                    "VALIDATION_FAILED", f"{tool.name} needs {param.name!r}"
+                    "VALIDATION_FAILED",
+                    f"{tool.name} needs {param.name!r}",
+                    {"reason": f"{param.name}_invalid", "param": param.name},
                 )
             values[param.name] = [] if param.repeat else param.default
             continue

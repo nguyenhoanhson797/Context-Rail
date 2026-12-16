@@ -170,6 +170,7 @@ rail bot open <bot> [--task ITEM] [--workspace-path PATH]
                     [--ttl-hours N] [--print-env]
 rail bot close [<bot> | --all] [--task ITEM]
 rail bot whoami
+rail bot packet <bot> --task <item>
 rail bot render <bot> [--force] [--key KEY]
 rail bot journal add <title> [--text TEXT] [--key KEY]
 rail bot journal show [<slug>] [--body-chars N] [--limit N]
@@ -212,13 +213,24 @@ rail task handoff [<item>] --text TEXT [--reply SLUG] [--key KEY]
   its sessions and every bot it granted. `--workspace` defaults to `none`;
   `external` and `hosted` are explicit opt-ins and must fit the role's
   `workspace` ceiling (`none`, `read` or `write`).
+- `rail bot packet <bot> --task <item>` is a read-only, bounded launch packet
+  for a lead delegating to a native sub-agent: eligibility booleans, workspace
+  mode/root/marker path, visible agent-surface tools, path-only
+  skill/brief/memory/open-handoff pointers, and the open and completion
+  commands. It writes nothing and carries no token, session secret, marker
+  content or document body.
 - `rail bot open` writes a session. `--print-env` includes its one-time token
   and the workspace-marker payload in the JSON result; export the token as
   `RAIL_SESSION` in the environment that runs the bot, never by pasting it into
   a conversation. Sessions expire after `--ttl-hours` (default 12). One live
-  session per task is the claim: a second `--task` for the same item refuses
-  with `task_claimed` naming the holder, and a successor opens after `bot
-  close` or `bot revoke`.
+  session per task is the claim and `rail bot open --task` is the only claim
+  path: the task must be in the bot's reach, not terminal, unclaimed, not
+  owned by another bot, and actionable for its role under the compiled
+  workflow or action policy (`task_out_of_reach`, `task_terminal`,
+  `task_claimed` naming the holder, `task_assigned_other`,
+  `task_not_actionable`). There is no lease, heartbeat or renewal; `bot close
+  --task` or `bot revoke` frees it. A bot may hold two tasks; two bots cannot
+  hold one task.
 - `rail bot render` refreshes a hosted bot's `tasks/<task>/AGENTS.md` files and
   `bots/<bot>/skills/<name>/SKILL.md` copies. Unedited copies refresh; an edited
   copy refuses the batch. `--force` is human-only or attested.
@@ -435,6 +447,8 @@ rail ops sync [--remote NAME] [--branch NAME] [--key KEY]
 rail ops sync install
 rail ops adapters render [--harness agents|claude|cursor|gemini]... [--dry-run]
                          [--approved-by NAME --user-approval "WORDS"]
+                         [--hooks --confirm "FORCE ADAPTERS adapters"]
+                         [--delegation --confirm "FORCE ADAPTERS adapters"]
                          [--force --confirm "FORCE ADAPTERS adapters"]
 rail ops pack list
 rail ops pack show --name NAME
@@ -457,7 +471,12 @@ untouched. `--dry-run` plans the whole batch without writing.
 `.cursor/rules/context-rail.mdc` blocks plus one `.agents/skills/<name>/SKILL.md`
 per workspace skill. The `AGENTS.md` block holds a read-first table, the write
 protocol, a "Start here" pointer and a skills index without bodies; the bodies
-come with each session's brief.
+come with each session's brief. `--hooks` installs session hooks and
+`--delegation` writes a managed harness-specific delegation asset that points
+at `rail bot packet`; both are opt-in and human-only or attested on the first
+render. A later sync without `--delegation` removes the unedited asset through
+normal managed-block removal; a hand-edited asset refuses. `--surface` chooses
+the MCP listing and `--audience` remains its compatibility alias.
 
 ## Transports
 

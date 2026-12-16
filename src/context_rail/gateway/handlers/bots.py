@@ -8,11 +8,12 @@ from __future__ import annotations
 import json
 import time
 from datetime import datetime, timezone
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import Any
 
-from context_rail.context import recipes
+from context_rail.context import claim, recipes
 from context_rail.context.reach import ReachError, resolve_reach
+from context_rail.core.locate import MARKER_NAME
 from context_rail.core.util import now_iso
 from context_rail.gateway.gateway import Context
 from context_rail.gateway.handlers import adapters as adapters_handler
@@ -29,8 +30,8 @@ from context_rail.gateway.handlers.common import (
     validate_actor_write,
 )
 from context_rail.gateway.handlers.views import show as show_document
-from context_rail.gateway.role_guard import scoped_document
-from context_rail.gateway.tools import reserved_bot_names
+from context_rail.gateway.role_guard import scoped_document, tools_for_target
+from context_rail.gateway.tools import listed_names, reserved_bot_names
 from context_rail.kernel.seats import fold
 from context_rail.model.cto import PROFILE_SCHEMA
 from context_rail.model.errors import ModelError
@@ -71,6 +72,7 @@ _DEFAULT_TTL_HOURS = 12
 _QUEUE_HEAD = 5
 _ITEM_HEAD = 20
 _BRIEF_SUMMARY = 800
+_PACKET_POINTERS = 10
 
 __all__ = [
     "bot_close",
@@ -80,6 +82,7 @@ __all__ = [
     "bot_journal_show",
     "bot_list",
     "bot_open",
+    "bot_packet",
     "bot_render",
     "bot_revoke",
     "bot_show",
@@ -914,47 +917,105 @@ def _check_opener(
         )
 
 
-def _check_task_open(ctx: Context, target: Any, task: str) -> None:
-    """Refuse a task outside the bot's reach or already held by a live session."""
-    row = _anchor_doc(ctx, task)
-    if row is None:
+def bot_packet(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
+    """One live bot's bounded launch packet for one task; reads only."""
+    if not ctx.role_mode:
+        raise WriteRefused(
+            "INVALID_STATE",
+            "this pack declares no roles; bot packets need a pack with roles",
+            {"reason": "no_roles", "command": "rail pack use <pack>"},
+        )
+    unknown = sorted(set(args) - {"bot", "task"})
+    if unknown:
+        raise WriteRefused(
+            "VALIDATION_FAILED",
+            "unknown packet argument(s): " + ", ".join(unknown),
+            {"reason": "unknown_argument", "arguments": unknown},
+        )
+    bot = _text(args.get("bot"), "bot")
+    task = _text(args.get("task"), "task")
+    live = query.live_seats(ctx.index)
+    target = live.get(bot)
+    if target is None:
         raise WriteRefused(
             "NOT_FOUND",
-            f"unknown task {task!r}",
-            {"reason": "task_unknown", "task": task},
+            f"no live bot {bot!r}",
+            {"reason": "seat_unknown", "seat": bot, "live": sorted(live)},
         )
-    role = ctx.pack.operating.roles.get(target.role)
-    if role is None:
-        raise WriteRefused(
-            "PERMISSION_DENIED",
-            f"bot {target.seat!r} holds role {target.role!r}, which the pack no longer declares",
-            {"reason": "seat_role_unknown", "seat": target.seat, "role": target.role},
-        )
-    try:
-        reach = resolve_reach(ctx.index, ctx.pack, role, target)
-    except ReachError as exc:
-        raise WriteRefused(
-            "PERMISSION_DENIED",
-            f"bot {target.seat!r} has no reach: {exc}",
-            {"reason": "reach_unresolved", "seat": target.seat},
-        ) from exc
-    if not reach.can_read(task, path=row[0], preset=row[1]):
-        raise WriteRefused(
-            "PERMISSION_DENIED",
-            f"task {task!r} is outside bot {target.seat!r}'s reach",
-            {"reason": "task_out_of_reach", "task": task, "bot": target.seat},
-        )
-    holder = next(
-        (session for _, session in iter_sessions(ctx.store) if session.task == task),
-        None,
+    _check_card_view(ctx, ctx.identity, target)
+    allowed = claim.check_claim(ctx, target, task)
+    folder = _task_folder_rel(ctx, task)
+    cwd: str | None = None
+    if target.workspace == "hosted":
+        if folder is not None:
+            cwd = str((ctx.store / folder).resolve())
+        if cwd is None:
+            cwd = _latest_external_pointer(ctx, target.seat, task)
+    elif target.workspace == "external":
+        cwd = _latest_external_pointer(ctx, target.seat, task)
+    marker = {
+        "name": MARKER_NAME,
+        "path": None if cwd is None else str(Path(cwd) / MARKER_NAME),
+    }
+    tools = sorted(tools_for_target(ctx, target) & listed_names("agent"))
+    from context_rail.gateway.handlers import tasks as tasks_handler
+
+    brief = tasks_handler._task_docs(ctx, task, "bot-brief", 1)
+    memory = tasks_handler._task_docs(ctx, task, "bot-memory", _PACKET_POINTERS)
+    handoffs = tasks_handler._task_docs(
+        ctx, task, "bot-handoff", _PACKET_POINTERS, open_only=True
     )
-    if holder is not None:
-        raise WriteRefused(
-            "CONFLICT",
-            f"task {task!r} already has a live session held by bot {holder.seat!r}; "
-            "close that session before opening the task again",
-            {"reason": "task_claimed", "task": task, "seat": holder.seat},
-        )
+    skills = skill_pins_for(ctx, allowed.role.skills)
+    return {
+        "schema": 1,
+        "bot": target.seat,
+        "role": target.role,
+        "anchor": target.anchor,
+        "task": task,
+        "eligible": {
+            "reachable": True,
+            "terminal": False,
+            "claimed": False,
+            "assigned_to": allowed.assigned_to,
+            "actionable": True,
+        },
+        "workspace": {
+            "mode": target.workspace,
+            "harness_owned": target.workspace in ("external", "hosted"),
+            "cwd": cwd,
+            "marker": marker,
+        },
+        "surface": "agent",
+        "tools": tools,
+        "skills": skills,
+        "brief": brief[0]["path"] if brief else None,
+        "memory": [doc["path"] for doc in memory],
+        "handoffs": [doc["path"] for doc in handoffs],
+        "open": f"rail bot open {target.seat} --task {task} --print-env",
+        "completion": [
+            "rail task submit",
+            "rail pending",
+            f"rail bot close {target.seat} --task {task}",
+        ],
+    }
+
+
+def _latest_external_pointer(ctx: Context, bot: str, task: str) -> str | None:
+    """The newest recorded workspace pointer for this bot and task, if any."""
+    found = [
+        (session.created, session.id, session.pointer)
+        for _, session in iter_sessions(ctx.store)
+        if session.seat == bot
+        and session.task == task
+        and isinstance(session.pointer, str)
+        and session.pointer.strip()
+    ]
+    return max(found)[2] if found else None
+
+
+def _check_task_open(ctx: Context, target: Any, task: str) -> None:
+    """Refuse a task outside the bot's reach, terminal, held or not actionable."""
+    claim.check_claim(ctx, target, task)
 
 
 def _check_pointer(target: Any, task: str | None, pointer: str | None) -> None:

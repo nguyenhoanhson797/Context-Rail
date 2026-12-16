@@ -525,16 +525,25 @@ def held_reason(ctx: Context, reason: str) -> str:
 
 
 def applicable_actions(
-    ctx: Context, model: ProjectModel, row: ItemRow, actor: str
+    ctx: Context,
+    model: ProjectModel,
+    row: ItemRow,
+    actor: str,
+    *,
+    role: Any = None,
 ) -> tuple[str, ...]:
-    """Every declared action that applies to this row's preset, state and actor."""
+    """Every declared action that applies to this row's preset, state and actor.
+
+    ``role`` evaluates the action set for that role instead of the caller's
+    own identity and profile, without changing authorization for any write.
+    """
     if not ctx.pack.actions:
         return ()
     from context_rail.core.tool_names import canonical_methods
     from context_rail.gateway.tools import TOOLS
 
     specs = {tool.name: tool for tool in TOOLS}
-    profile = getattr(ctx, "profile", None)
+    profile = None if role is not None else getattr(ctx, "profile", None)
     # An omitted method list inherits rather than suppresses: in a store with
     # roles the role decides, and a store without roles never parses an empty one.
     declared = profile.allowed_methods if profile is not None else ()
@@ -542,7 +551,18 @@ def applicable_actions(
     identity = getattr(ctx, "identity", None)
     role_actions: frozenset[str] | None = None
     role_tools_set: frozenset[str] | None = None
-    if getattr(ctx, "role_mode", False) and identity is not None and not identity.human:
+    if role is not None:
+        from context_rail.model.roles import role_tools
+
+        role_tools_set = role_tools(role)
+        allowed_actions = role.can.methods.get("actions")
+        if allowed_actions is True:
+            role_actions = frozenset(ctx.pack.actions)
+        elif isinstance(allowed_actions, (list, tuple)):
+            role_actions = frozenset(allowed_actions)
+        else:
+            role_actions = frozenset()
+    elif getattr(ctx, "role_mode", False) and identity is not None and not identity.human:
         role = getattr(identity, "role", None)
         if role is None:
             return ()

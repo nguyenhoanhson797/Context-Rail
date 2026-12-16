@@ -151,12 +151,17 @@ def sync(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
     root = adapters.project_root(store)
     forced = args["force"] is True
     dry_run = args["dry_run"] is True
+    delegation = args.get("delegation") is True
 
-    skills, profiles, sources = _sources(store, ctx)
     requested = args.get("harness") or []
     harnesses = _harnesses(requested)
+    if delegation:
+        _require_delegation(harnesses)
+    skills, profiles, sources = _sources(store, ctx)
     recorded = _recorded_digests(ctx)
-    targets = _plan(root, skills, profiles, harnesses, _roles(ctx))
+    targets = _plan(
+        root, skills, profiles, harnesses, _roles(ctx), delegation=delegation
+    )
     for target in adapters.TARGETS:
         if target.hooks_kind is None:
             continue
@@ -531,12 +536,32 @@ def _harnesses(raw: list[str]) -> tuple[str, ...]:
     return names
 
 
+def _require_delegation(harnesses: tuple[str, ...]) -> None:
+    """Validate every requested target before a delegation render writes."""
+    for name in harnesses:
+        try:
+            adapters.require_capability(name, "delegation")
+        except adapters.CapabilityUnsupported as exc:
+            raise WriteRefused(
+                "VALIDATION_FAILED",
+                str(exc),
+                {
+                    "reason": "capability_unsupported",
+                    "target": name,
+                    "capability": "delegation",
+                    "capabilities": sorted(adapters.target_capabilities(name)),
+                },
+            ) from None
+
+
 def _plan(
     root: Path,
     skills: list[_Skill],
     profiles: list[_Profile],
     harnesses: tuple[str, ...],
     roles: tuple[str, ...],
+    *,
+    delegation: bool = False,
 ) -> list[_Target]:
     """Every adapter target, rendered in a deterministic order."""
     targets: list[_Target] = []
@@ -570,6 +595,19 @@ def _plan(
                         frontmatter=adapters.role_agent_frontmatter(profile.name),
                     )
                 )
+        if (
+            delegation
+            and "delegation" in spec.capabilities
+            and spec.delegation_kind is not None
+        ):
+            targets.append(
+                _managed(
+                    root,
+                    adapters.adapter_rel(spec.delegation_kind),
+                    adapters.delegation_body(spec.name),
+                    frontmatter=spec.delegation_frontmatter,
+                )
+            )
     return targets
 
 

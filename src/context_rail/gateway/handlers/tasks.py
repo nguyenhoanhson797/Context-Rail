@@ -6,7 +6,7 @@ import json
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from context_rail.context import loops as loop_context
+from context_rail.context import claim, loops as loop_context
 from context_rail.context import operating, recipes, surface
 from context_rail.core.util import now_iso
 from context_rail.gateway.gateway import Context
@@ -76,11 +76,15 @@ def today(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
     assigned = _assigned(ctx, identity.name)
     if identity.task is not None:
         assigned = [identity.task]
+        claimable = list(assigned)
+    else:
+        unclaimed = claim.eligible_unclaimed(ctx, identity.seat, rows.values())
+        claimable = list(dict.fromkeys([*assigned, *unclaimed]))
     rank = _queue_rank(ctx)
     ordered = sorted(
         (
             slug
-            for slug in assigned
+            for slug in claimable
             if slug in rows and rows[slug].category not in FINISHED_CATEGORIES
         ),
         key=lambda slug: (0, rank[slug]) if slug in rank else (1, slug),

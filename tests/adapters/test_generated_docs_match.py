@@ -16,6 +16,7 @@ from context_rail.core.util import load_yaml
 from context_rail.gateway.gateway import invoke
 from context_rail.gateway.tools import AUDIENCES, SURFACES, TOOLS, listed_names
 from context_rail.store import adapters
+from helpers import as_human
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -37,11 +38,18 @@ _NATIVE_SUBAGENT = re.compile(r"\b(spawn_agent|delegate_task)\b")
 _BY_NAME = {tool.name: tool for tool in TOOLS}
 
 
-def _payload(store: Path, harness: list[str]) -> list[tuple[str, str]]:
+def _payload(
+    store: Path, harness: list[str], *, delegation: bool = False
+) -> list[tuple[str, str]]:
     """Every generated file's text, keyed by its adapter-relative path."""
-    result = invoke(
-        "adapters sync", {"harness": harness}, store=store, actor="cto"
-    )
+    args: dict[str, object] = {"harness": harness}
+    if delegation:
+        args["delegation"] = True
+        args["confirm"] = "FORCE ADAPTERS adapters"
+        with as_human():
+            result = invoke("adapters sync", args, store=store, actor=None)
+    else:
+        result = invoke("adapters sync", args, store=store, actor="cto")
     assert result["ok"] is True, result
     root = store.parent
     return [
@@ -50,8 +58,19 @@ def _payload(store: Path, harness: list[str]) -> list[tuple[str, str]]:
     ]
 
 
+_DELEGATION_PATHS = frozenset(
+    {
+        adapters.CLAUDE_DELEGATION_REL,
+        adapters.CURSOR_DELEGATION_REL,
+        adapters.GEMINI_DELEGATION_REL,
+    }
+)
+
+
 def _allowed_surfaces(rel: str) -> set[str]:
     """The tool surfaces a generated artifact may name for its caller."""
+    if rel in _DELEGATION_PATHS:
+        return {"agent", "lead"}
     if rel.startswith(".claude/agents/"):
         return {"agent", "lead"}
     if rel == adapters.CLAUDE_SETTINGS_REL:
@@ -81,7 +100,11 @@ def test_every_generated_command_reaches_tool_and_caller_surface(
     approved_store: Path,
 ) -> None:
     files = dict(_payload(approved_store, ["agents", "claude", "cursor", "gemini"]))
+    files.update(
+        _payload(approved_store, ["claude", "cursor", "gemini"], delegation=True)
+    )
     assert files
+    assert _DELEGATION_PATHS <= set(files)
     seen = sum(len(rail_commands(body)) for body in files.values())
     assert seen > 20, f"only {seen} commands found; the payload lost its commands"
     assert _artifact_issues(files) == []
@@ -104,6 +127,7 @@ def test_a_generated_artifact_outside_its_surface_is_reported() -> None:
 
 def test_generated_files_name_no_launcher_command(approved_store: Path) -> None:
     files = _payload(approved_store, ["agents", "claude", "cursor", "gemini"])
+    files += _payload(approved_store, ["claude", "cursor", "gemini"], delegation=True)
     for rel, body in files:
         lowered = body.lower()
         for word in _LAUNCHER_WORDS:
@@ -153,16 +177,24 @@ def test_every_tool_names_a_surface_summary_and_registered_targets(
 
 
 def test_rendering_twice_is_byte_identical(approved_store: Path, skill_store: Path) -> None:
-    for store, harness in (
-        (approved_store, ["agents", "claude", "cursor", "gemini"]),
-        (skill_store, ["agents"]),
+    for store, harness, delegated in (
+        (
+            approved_store,
+            ["agents", "claude", "cursor", "gemini"],
+            ["claude", "cursor", "gemini"],
+        ),
+        (skill_store, ["agents"], None),
     ):
         first = _payload(store, harness)
+        if delegated is not None:
+            first += _payload(store, delegated, delegation=True)
         root = store.parent
         first_bytes = {rel: (root / rel).read_bytes() for rel, _body in first}
         for rel in first_bytes:
             (root / rel).unlink()
         second = dict(_payload(store, harness))
+        if delegated is not None:
+            second.update(_payload(store, delegated, delegation=True))
         assert {rel: (root / rel).read_bytes() for rel in first_bytes} == first_bytes
         assert {rel: body for rel, body in first} == second
 

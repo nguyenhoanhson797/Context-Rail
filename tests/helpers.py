@@ -572,6 +572,30 @@ def edit_roles(store: Path, edit: Callable[[dict[str, Any]], None]) -> None:
     assert is_ok(approved), approved
 
 
+def add_dead_end_status(store: Path) -> str:
+    """Add a non-terminal scrum story status no workflow transition leaves.
+
+    The task can be moved there by the human, but no transition queue role can
+    act on it. The pack is reapproved afterwards.
+    """
+    from context_rail.core.result import is_ok
+
+    path = Path(store) / "packs" / "scrum" / "pack.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    status = "parked"
+    document["statuses"][status] = "blocked"
+    transitions = document["workflows"]["sprint"]["transitions"]
+    transitions["todo"].append(status)
+    transitions[status] = []
+    path.write_text(
+        yaml.safe_dump(document, sort_keys=False), encoding="utf-8", newline="\n"
+    )
+    with as_human():
+        approved = approve_picture(store, actor=None)
+    assert is_ok(approved), approved
+    return status
+
+
 def restrict_code_write(store: Path, patterns: list[str]) -> None:
     """Narrow the implementer role's code write reach to ``patterns``."""
 

@@ -71,6 +71,13 @@ On a refusal, run the `command` it names. `rail serve mcp` lists the agent tools
 for a bot and the lead tools for anyone else; `--surface full` lists all (the legacy `--audience` alias maps to the same value), and an
 unlisted tool stays callable. A human can install session hooks that run steps 1
 and 4 with `rail ops adapters render --hooks` (human-only or attested, once).
+A lead delegates a task to a native sub-agent with the read-only `rail bot
+packet <bot> --task <item>`: eligible booleans, workspace root and marker path,
+visible tools, path-only skill/brief/memory/handoff pointers, and the open and
+completion commands, with no token or document bodies. `rail ops adapters
+render --delegation` opts into harness-specific delegation assets (human-only
+or attested on the first render); a later sync without `--delegation` removes
+the unedited asset by normal managed-block removal.
 
 ## Context follows the code
 
@@ -156,9 +163,17 @@ worker:         rail task → rail task start → work → rail task submit
 master:         rail bot grant, rail task assign, rail task brief, rail task handoff
 ```
 
-- `rail today` is a bounded bot-scope read: assignments in queue order, the
-  spawn command, open handoff pointers and stale task folders. It omits
-  identity, the brief, skills and memory.
+- `rail today` is a bounded bot-scope read: assigned tasks and eligible
+  unclaimed tasks in the bot's reach in queue order, each entry's spawn
+  command, open handoff pointers and stale task folders. It omits identity,
+  the brief, skills and memory.
+- The read-only `rail bot packet <bot> --task <item>` is a lead's launch
+  packet for a native sub-agent: eligibility booleans, workspace mode, root
+  and `.rail-workspace.json` path, agent surface and visible tools, path-only
+  skill/brief/memory/handoff pointers, and the `rail bot open <bot> --task
+  <item> --print-env` open command plus completion commands. It never carries
+  a token, session secret, marker content or document body and writes
+  nothing.
 - `rail task [<item>]` returns the current step, the evidence it needs, the
   waiting or blocked reason, the exact next command and pointers to
   `brief.md`/`memory/`. It never repeats the brief or the bot's identity.
@@ -170,10 +185,15 @@ master:         rail bot grant, rail task assign, rail task brief, rail task han
   `rail task assign` and `rail task handoff` are the bot's working vocabulary.
   `task submit` writes the candidate and result in one commit when both are
   owed, or the result alone when an in-flight candidate exists.
-- One live task session is the claim on a task. A second open for the same task
-  refuses with `task_claimed` naming the holder; `rail bot close` or
-  `rail bot revoke` frees it, and a successor opens afterwards. Two tasks under
-  one bot run concurrently, each in its own folder and session.
+- One live task session is the claim on a task, opened only by `rail bot open
+  --task`. It is eligible when the task is in the bot's reach, not terminal,
+  has no live session holder, is not owned by another bot, and the bot's role
+  can act on its status under the compiled workflow or action policy;
+  otherwise `task_out_of_reach`, `task_terminal`, `task_claimed` naming the
+  holder, `task_assigned_other` or `task_not_actionable` refuses. There is no
+  lease, heartbeat or renewal. `rail bot close --task` or `rail bot revoke`
+  frees it, and a successor opens afterwards. A bot may hold two tasks; two
+  bots cannot hold one task.
 - A handoff is open until a later handoff answers it with `--reply`;
   `today`/`task` list open pointers only. Use native messages for live
   coordination and a handoff only when the message must survive the session or
