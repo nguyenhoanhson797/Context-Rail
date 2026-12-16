@@ -45,8 +45,9 @@ def test_human_only_actions_include_the_upgrade_and_its_delegation(
 ) -> None:
     text = _agents(approved_store)
 
-    assert "ops delegate" in text
+    assert "delegation" in text
     assert "Human-only" in text
+    assert "rail ops delegate" not in text
     coordinate = (
         Path(__file__).resolve().parents[2] / "src/context_rail/skills/rail-coordinate/SKILL.md"
     ).read_text(encoding="utf-8")

@@ -21,18 +21,28 @@ def test_the_generated_agents_block_starts_with_the_session_loop(skill_store: Pa
 
     for phrase in (
         "rail start",
+        "rail work brief",
+        "rail read show",
+        "rail why",
+        "rail next",
         "next_step",
         "rail pending",
         "rail task submit",
         "rail task review",
         "rail check run",
-        "rail change move",
         "Never parse",
         "the `command` the refusal names",
         "human signature you did not receive",
-        "rail serve mcp --surface agent",
     ):
         assert phrase in text, phrase
+    for outside in (
+        "rail change move",
+        "rail types",
+        "rail ops ",
+        "rail serve ",
+        "rail bot enable",
+    ):
+        assert outside not in text, outside
 
 
 def test_the_agents_block_stays_short(skill_store: Path) -> None:

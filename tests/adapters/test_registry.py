@@ -25,9 +25,27 @@ def test_unknown_target_or_capability_is_refused() -> None:
     with pytest.raises(PathEscape):
         adapters.target_capabilities("unknown-target")
     with pytest.raises(PathEscape):
+        adapters.descriptors(["unknown-target"])
+    with pytest.raises(PathEscape):
         adapters.require_capability("claude", "telepathy")
     with pytest.raises(adapters.CapabilityUnsupported):
         adapters.require_capability("agents", "delegation")
     with pytest.raises(adapters.CapabilityUnsupported):
         adapters.require_capability("agents", "hooks")
     assert adapters.require_capability("claude", "delegation") is None
+
+
+def test_a_tampered_registry_entry_with_an_unknown_capability_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tampered = adapters.AdapterTarget(
+        name="tampered",
+        capabilities=("instructions", "telepathy"),
+        instruction_kind="agents",
+    )
+    monkeypatch.setitem(adapters._TARGETS_BY_NAME, "tampered", tampered)
+
+    with pytest.raises(PathEscape):
+        adapters.target_capabilities("tampered")
+    with pytest.raises(PathEscape):
+        adapters.descriptors(["tampered"])

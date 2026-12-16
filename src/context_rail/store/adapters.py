@@ -163,15 +163,24 @@ class CapabilityUnsupported(PathEscape):
 
 def descriptors(names: Iterable[str]) -> tuple[AdapterTarget, ...]:
     """The registered descriptors for ``names`` in request order."""
-    return tuple(_TARGETS_BY_NAME[name] for name in names)
+    return tuple(_target(name) for name in names)
 
 
 def target_capabilities(target: str) -> frozenset[str]:
     """A registered target's fixed capability set; an unknown target is refused."""
-    spec = _TARGETS_BY_NAME.get(target)
+    return frozenset(_target(target).capabilities)
+
+
+def _target(name: str) -> AdapterTarget:
+    spec = _TARGETS_BY_NAME.get(name)
     if spec is None:
-        raise PathEscape(f"unknown adapter target {target!r}")
-    return frozenset(spec.capabilities)
+        raise PathEscape(f"unknown adapter target {name!r}")
+    unknown = set(spec.capabilities) - set(CAPABILITIES)
+    if unknown:
+        raise PathEscape(
+            f"adapter target {name!r} declares unknown capability {sorted(unknown)[0]!r}"
+        )
+    return spec
 
 
 def require_capability(target: str, capability: str) -> None:

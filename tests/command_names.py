@@ -11,7 +11,7 @@ import re
 from context_rail.core import tool_names
 from context_rail.gateway import tools as tool_table
 
-__all__ = ["rail_commands", "unknown_rail_commands"]
+__all__ = ["command_tool", "rail_commands", "unknown_rail_commands"]
 
 _COMMAND = re.compile(r"`(rail [^`]+)`")
 _PLACEHOLDER = re.compile(r"\s*<[^>]+>")
@@ -33,6 +33,29 @@ def unknown_rail_commands(text: str) -> list[str]:
         for command in rail_commands(text)
         if not _resolves(command.removeprefix("rail "))
     ]
+
+
+def command_tool(command: str) -> str | None:
+    """The canonical tool one backticked `rail ...` command reaches, when one does."""
+    raw = command.removeprefix("rail ").replace("\n", " ").strip()
+    if not _resolves(raw):
+        return None
+    tokens, _saw_flag = _strip_global_options(raw.split())
+    if not tokens or tokens[0] in ("<seat>", "<bot>", "<command>"):
+        return None
+    text = re.split(r" --", " ".join(tokens))[0].strip()
+    text = _PLACEHOLDER.sub("", text).strip().replace("approve|reject", "").strip()
+    if "|" in text:
+        return None
+    words = text.split()
+    for end in range(len(words), 0, -1):
+        prefix = " ".join(words[:end])
+        canonical = tool_names.ALIASES.get(prefix, prefix)
+        if canonical in _BY_NAME:
+            if _flags_valid(_BY_NAME[canonical], " ".join(tokens)):
+                return canonical
+            return None
+    return None
 
 
 def _strip_global_options(tokens: list[str]) -> tuple[list[str], bool]:
