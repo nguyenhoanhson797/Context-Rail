@@ -29,6 +29,7 @@ from context_rail.core.tool_names import (
 __all__ = [
     "AUDIENCES",
     "LISTINGS",
+    "SURFACES",
     "GROUP_SUMMARIES",
     "LEGACY_GROUPS",
     "LEGACY_TO_SURFACE",
@@ -61,9 +62,11 @@ class Param(NamedTuple):
     path: bool = False
 
 
-#: Who a tool is listed for, smallest first; each listing includes the ones before it.
-AUDIENCES: tuple[str, ...] = ("agent", "lead", "operator")
-#: The listings ``mcp serve`` offers: an audience's tools, or the full table.
+#: Who a tool is declared for, smallest first; each listing includes the ones before it.
+SURFACES: tuple[str, ...] = ("agent", "lead", "operator")
+#: Compatibility alias for the former name of the tool tiers.
+AUDIENCES: tuple[str, ...] = SURFACES
+#: The listings ``mcp serve`` offers: a surface's tools, or the full table.
 LISTINGS: tuple[str, ...] = ("agent", "lead", "full")
 
 
@@ -75,9 +78,9 @@ class Tool(NamedTuple):
     permission: str
     params: tuple[Param, ...]
     handler: str
-    #: The smallest listing the tool belongs to: ``agent`` tools are in every
+    #: The smallest surface the tool belongs to: ``agent`` tools are in every
     #: listing, ``lead`` adds to them and ``operator`` is the full table only.
-    audience: str
+    surface: str
     decision: str = "cto-alone"
     hidden: bool = False
     #: A long-lived daemon may serve this tool. Default-deny: a tool is flagged
@@ -95,8 +98,8 @@ def listed_names(listing: str) -> frozenset[str]:
         raise ValueError(f"unknown listing {listing!r}")
     if listing == "full":
         return frozenset(tool.name for tool in TOOLS)
-    reach = AUDIENCES[: AUDIENCES.index(listing) + 1]
-    return frozenset(tool.name for tool in TOOLS if tool.audience in reach)
+    reach = SURFACES[: SURFACES.index(listing) + 1]
+    return frozenset(tool.name for tool in TOOLS if tool.surface in reach)
 
 
 def daemon_eligible(tool: Tool, supplied: Mapping[str, Any]) -> bool:
@@ -135,14 +138,14 @@ TOOLS: tuple[Tool, ...] = (
             Param("no_approve", "bool", help="leave approval for a later run"),
             Param("no_git_drivers", "bool", help="skip installing git merge drivers"),
             Param("dry_run", "bool", help="print the stage plan without writing"),
-            Param("harness", "str", repeat=True, help="agents, claude, cursor or gemini"),
+            Param("harness", "str", repeat=True, help="adapter target name; repeat for more"),
             Param("solo", "bool", help="bind one human as the project owner; the approval gates are skipped"),
             Param("key", "str", help="idempotency key"),
             Param("approved_by", "str", help="the human whose chat approval this carries"),
             Param("user_approval", "str", help="the human's exact approval words from chat"),
         ),
         handler="context_rail.gateway.handlers.onboarding:init",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="migrate",
@@ -159,7 +162,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("user_approval", "str", help="the human's exact approval words from chat"),
         ),
         handler="context_rail.gateway.handlers.migrate:migrate",
-        audience="operator",
+        surface="operator",
         decision="human-only",
     ),
     Tool(
@@ -186,7 +189,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.upgrade:upgrade",
-        audience="operator",
+        surface="operator",
         decision="human-only",
     ),
     Tool(
@@ -207,7 +210,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.onboarding:approve",
-        audience="lead",
+        surface="lead",
         decision="cto-alone",
     ),
     Tool(
@@ -249,7 +252,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.consent:consent",
-        audience="operator",
+        surface="operator",
         decision="cto-alone",
     ),
     Tool(
@@ -278,7 +281,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("user_approval", "str", help="the human's exact approval words from chat"),
         ),
         handler="context_rail.gateway.handlers.delegation:delegate",
-        audience="operator",
+        surface="operator",
         decision="human-only",
     ),
     Tool(
@@ -300,7 +303,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.checks:check",
-        audience="lead",
+        surface="lead",
     ),
     Tool(
         name="check list",
@@ -313,7 +316,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("limit", "int", default=20, help="rows (1-100)"),
         ),
         handler="context_rail.gateway.handlers.views:check_list",
-        audience="lead",
+        surface="lead",
         daemon=True,
     ),
     Tool(
@@ -329,7 +332,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.checks:verify",
-        audience="agent",
+        surface="agent",
         step_item="target",
     ),
     Tool(
@@ -343,7 +346,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("max_chars", "int", help="character budget (100-32000); only lowers the default"),
         ),
         handler="context_rail.gateway.handlers.briefs:brief",
-        audience="agent",
+        surface="agent",
         step_item="item",
     ),
     Tool(
@@ -355,7 +358,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("format", "str", default="json", help="json, or hook for plain text"),
         ),
         handler="context_rail.gateway.handlers.start:start",
-        audience="agent",
+        surface="agent",
     ),
     Tool(
         name="pending",
@@ -365,7 +368,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("format", "str", default="json", help="json, or hook for plain text"),
         ),
         handler="context_rail.gateway.handlers.pending:pending",
-        audience="agent",
+        surface="agent",
     ),
     Tool(
         name="result",
@@ -396,7 +399,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.results:record_result",
-        audience="operator",
+        surface="operator",
         step_item="item",
     ),
     Tool(
@@ -415,7 +418,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.candidates:record_candidate",
-        audience="operator",
+        surface="operator",
         step_item="item",
     ),
     Tool(
@@ -439,7 +442,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.reviews:record_review",
-        audience="lead",
+        surface="lead",
         step_item="item",
     ),
     Tool(
@@ -453,7 +456,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.reports:report",
-        audience="agent",
+        surface="agent",
         step_item="item",
     ),
     Tool(
@@ -470,7 +473,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.executions:record",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="triage",
@@ -487,7 +490,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.reports:triage",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="do",
@@ -501,7 +504,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.actions:do",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="cto brief",
@@ -512,7 +515,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("item_limit", "int", default=20, help="entries per section (1-100)"),
         ),
         handler="context_rail.gateway.handlers.cto:brief",
-        audience="lead",
+        surface="lead",
         daemon=True,
     ),
     Tool(
@@ -525,7 +528,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("max_chars", "int", default=12000, help="summary budget (100-32000)"),
         ),
         handler="context_rail.gateway.handlers.views:digest",
-        audience="lead",
+        surface="lead",
         daemon=True,
     ),
     Tool(
@@ -539,25 +542,25 @@ TOOLS: tuple[Tool, ...] = (
             Param("limit", "int", default=20, help="rows (1-100)"),
         ),
         handler="context_rail.gateway.handlers.views:ledger",
-        audience="operator",
+        surface="operator",
         daemon=True,
     ),
     Tool(
         name="adapters sync",
-        summary="Write the managed AGENTS.md block and one .agents skill file per skill Note.",
+        summary="Write the managed instruction block and one skill file per skill Note.",
         permission="write",
         params=(
             Param("dry_run", "bool", help="report the targets without writing them"),
             Param("force", "bool", help="replace a hand-edited block (human or attested chat approval)"),
             Param("confirm", "str", help="the typed phrase FORCE ADAPTERS adapters"),
-            Param("harness", "str", repeat=True, help="agents, claude, cursor or gemini"),
-            Param("hooks", "bool", help="also write the Claude session hooks (human or attested chat approval the first time)"),
+            Param("harness", "str", repeat=True, help="adapter target name; repeat for more"),
+            Param("hooks", "bool", help="also write the target's session hooks (human or attested chat approval the first time)"),
             Param("approved_by", "str", help="the human whose chat approval this carries"),
             Param("user_approval", "str", help="the human's exact approval words from chat"),
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.adapters:sync",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="pack list",
@@ -565,7 +568,7 @@ TOOLS: tuple[Tool, ...] = (
         permission="read",
         params=(),
         handler="context_rail.gateway.handlers.packs:pack_list",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="pack show",
@@ -573,7 +576,7 @@ TOOLS: tuple[Tool, ...] = (
         permission="read",
         params=(Param("name", "str", required=True, help="pack name"),),
         handler="context_rail.gateway.handlers.packs:pack_show",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="pack validate",
@@ -581,7 +584,7 @@ TOOLS: tuple[Tool, ...] = (
         permission="read",
         params=(Param("name", "str", required=True, help="pack name"),),
         handler="context_rail.gateway.handlers.packs:pack_validate",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="pack create",
@@ -601,7 +604,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("user_approval", "str", help="the human's exact approval words from chat"),
         ),
         handler="context_rail.gateway.handlers.packs:pack_create",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="pack use",
@@ -618,7 +621,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("user_approval", "str", help="the human's exact approval words from chat"),
         ),
         handler="context_rail.gateway.handlers.packs:pack_use",
-        audience="operator",
+        surface="operator",
         decision="human-only",
     ),
     Tool(
@@ -634,7 +637,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("until", "str", help="UTC timestamp: candidates until then"),
         ),
         handler="context_rail.gateway.handlers.measure:measure_versions",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="measure fix",
@@ -647,7 +650,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("user_approval", "str", help="the human's exact approval words from chat"),
         ),
         handler="context_rail.gateway.handlers.measure:measure_fix",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="measure usage",
@@ -661,7 +664,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("limit", "int", default=20, help="rows (1-100)"),
         ),
         handler="context_rail.gateway.handlers.measure:measure_usage",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="measure calls",
@@ -673,7 +676,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("limit", "int", default=20, help="tool rows (1-100)"),
         ),
         handler="context_rail.gateway.handlers.measure:measure_calls",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="rollback",
@@ -690,7 +693,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("user_approval", "str", help="the human's exact approval words from chat"),
         ),
         handler="context_rail.gateway.handlers.versions:rollback",
-        audience="operator",
+        surface="operator",
         decision="cto-alone",
     ),
     Tool(
@@ -699,13 +702,18 @@ TOOLS: tuple[Tool, ...] = (
         permission="read",
         params=(
             Param(
+                "surface",
+                "str",
+                help="tools to list: agent, lead or full (default: full); unlisted tools stay callable",
+            ),
+            Param(
                 "audience",
                 "str",
-                help="tools to list: agent, lead or full (default: agent for a bot, lead otherwise); unlisted tools stay callable",
+                help="legacy alias for --surface",
             ),
         ),
         handler="context_rail.gateway.handlers.mcp:serve",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="ui serve",
@@ -713,7 +721,7 @@ TOOLS: tuple[Tool, ...] = (
         permission="human",
         params=(Param("port", "int", default=0, help="port to bind (default: choose one)"),),
         handler="context_rail.gateway.handlers.ui:serve",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="serve daemon",
@@ -725,7 +733,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("stop", "bool", help="stop the daemon that is running for this store"),
         ),
         handler="context_rail.gateway.handlers.daemon:serve",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="sync driver",
@@ -741,7 +749,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("user_approval", "str", help="the human's exact approval words from chat"),
         ),
         handler="context_rail.gateway.handlers.sync:sync_driver",
-        audience="operator",
+        surface="operator",
         decision="cto-alone",
     ),
     Tool(
@@ -757,7 +765,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("user_approval", "str", help="the human's exact approval words from chat"),
         ),
         handler="context_rail.gateway.handlers.sync:sync",
-        audience="operator",
+        surface="operator",
         decision="cto-alone",
     ),
     Tool(
@@ -786,7 +794,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.docs:add",
-        audience="lead",
+        surface="lead",
         daemon=True,
     ),
     Tool(
@@ -816,7 +824,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.docs:update",
-        audience="lead",
+        surface="lead",
         daemon=True,
     ),
     Tool(
@@ -832,7 +840,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.docs:move",
-        audience="lead",
+        surface="lead",
         daemon=True,
     ),
     Tool(
@@ -857,7 +865,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.docs:link",
-        audience="lead",
+        surface="lead",
         daemon=True,
     ),
     Tool(
@@ -871,7 +879,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.reshape:rename",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="relocate",
@@ -883,7 +891,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.reshape:relocate",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="find",
@@ -900,7 +908,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("limit", "int", default=50, help="page size (1-100)"),
         ),
         handler="context_rail.gateway.handlers.views:find",
-        audience="agent",
+        surface="agent",
         daemon=True,
     ),
     Tool(
@@ -913,7 +921,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("body_chars", "int", default=4000, help="body characters to return"),
         ),
         handler="context_rail.gateway.handlers.views:show",
-        audience="agent",
+        surface="agent",
         daemon=True,
     ),
     Tool(
@@ -925,7 +933,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("limit", "int", default=4000, help="character budget"),
         ),
         handler="context_rail.gateway.handlers.surface:types",
-        audience="lead",
+        surface="lead",
         daemon=True,
     ),
     Tool(
@@ -940,7 +948,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("brief", "bool", help="the queue and blockers without cards or item detail"),
         ),
         handler="context_rail.gateway.handlers.surface:next",
-        audience="agent",
+        surface="agent",
         daemon=True,
     ),
     Tool(
@@ -951,7 +959,7 @@ TOOLS: tuple[Tool, ...] = (
         permission="read",
         params=(Param("limit", "int", help="tasks to list (default 10)"),),
         handler="context_rail.gateway.handlers.tasks:today",
-        audience="lead",
+        surface="lead",
         daemon=True,
     ),
     Tool(
@@ -966,7 +974,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("limit", "int", help="memory and handoff pointers to list"),
         ),
         handler="context_rail.gateway.handlers.tasks:task",
-        audience="agent",
+        surface="agent",
         step_item="item",
         daemon=True,
     ),
@@ -979,7 +987,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.tasks:task_start",
-        audience="agent",
+        surface="agent",
         step_item="item",
     ),
     Tool(
@@ -1005,7 +1013,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.tasks:task_submit",
-        audience="agent",
+        surface="agent",
         step_item="item",
     ),
     Tool(
@@ -1025,7 +1033,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.tasks:task_review",
-        audience="agent",
+        surface="agent",
         step_item="item",
     ),
     Tool(
@@ -1038,7 +1046,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.tasks:task_block",
-        audience="agent",
+        surface="agent",
         step_item="item",
     ),
     Tool(
@@ -1052,7 +1060,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.tasks:task_note",
-        audience="agent",
+        surface="agent",
         step_item="item",
     ),
     Tool(
@@ -1066,7 +1074,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.tasks:task_brief",
-        audience="lead",
+        surface="lead",
     ),
     Tool(
         name="task assign",
@@ -1078,7 +1086,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.tasks:task_assign",
-        audience="lead",
+        surface="lead",
     ),
     Tool(
         name="task handoff",
@@ -1091,7 +1099,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.tasks:task_handoff",
-        audience="lead",
+        surface="lead",
     ),
     Tool(
         name="loop new",
@@ -1106,7 +1114,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.loops:loop_new",
-        audience="lead",
+        surface="lead",
     ),
     Tool(
         name="loop start",
@@ -1117,7 +1125,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.loops:loop_start",
-        audience="lead",
+        surface="lead",
     ),
     Tool(
         name="loop advance",
@@ -1128,7 +1136,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.loops:loop_advance",
-        audience="lead",
+        surface="lead",
     ),
     Tool(
         name="loop done",
@@ -1139,7 +1147,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.loops:loop_done",
-        audience="lead",
+        surface="lead",
     ),
     Tool(
         name="loop drop",
@@ -1150,7 +1158,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.loops:loop_drop",
-        audience="lead",
+        surface="lead",
     ),
     Tool(
         name="loop add",
@@ -1162,7 +1170,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.loops:loop_add",
-        audience="lead",
+        surface="lead",
     ),
     Tool(
         name="loop remove",
@@ -1174,7 +1182,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.loops:loop_remove",
-        audience="lead",
+        surface="lead",
     ),
     Tool(
         name="loop show",
@@ -1185,7 +1193,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("limit", "int", default=20, help="tasks to list (1-100)"),
         ),
         handler="context_rail.gateway.handlers.loops:loop_show",
-        audience="lead",
+        surface="lead",
         daemon=True,
     ),
     Tool(
@@ -1194,7 +1202,7 @@ TOOLS: tuple[Tool, ...] = (
         permission="read",
         params=(),
         handler="context_rail.gateway.handlers.surface:model",
-        audience="lead",
+        surface="lead",
         daemon=True,
     ),
     Tool(
@@ -1206,7 +1214,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("limit", "int", default=8000, help="character budget"),
         ),
         handler="context_rail.gateway.handlers.surface:explain",
-        audience="lead",
+        surface="lead",
         daemon=True,
     ),
     Tool(
@@ -1217,7 +1225,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("slug", "str", required=True, positional=True, help="item slug"),
         ),
         handler="context_rail.gateway.handlers.surface:why",
-        audience="agent",
+        surface="agent",
         daemon=True,
     ),
     Tool(
@@ -1232,7 +1240,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("max_chars", "int", default=6000, help="character budget (200-32000)"),
         ),
         handler="context_rail.gateway.handlers.surface:map",
-        audience="agent",
+        surface="agent",
         daemon=True,
     ),
     Tool(
@@ -1244,7 +1252,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("max_chars", "int", default=6000, help="character budget (200-32000)"),
         ),
         handler="context_rail.gateway.handlers.surface:loops",
-        audience="lead",
+        surface="lead",
         daemon=True,
     ),
     Tool(
@@ -1253,7 +1261,7 @@ TOOLS: tuple[Tool, ...] = (
         permission="read",
         params=(),
         handler="context_rail.gateway.handlers.views:status",
-        audience="lead",
+        surface="lead",
         daemon=True,
     ),
     Tool(
@@ -1262,7 +1270,7 @@ TOOLS: tuple[Tool, ...] = (
         permission="read",
         params=(Param("full", "bool", help="rebuild from scratch"),),
         handler="context_rail.gateway.handlers.maintenance:reindex",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="doctor",
@@ -1270,7 +1278,7 @@ TOOLS: tuple[Tool, ...] = (
         permission="read",
         params=(),
         handler="context_rail.gateway.handlers.doctor:doctor",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="doctor repair",
@@ -1278,7 +1286,7 @@ TOOLS: tuple[Tool, ...] = (
         permission="write",
         params=(Param("dry_run", "bool", help="report the fixes without applying them"),),
         handler="context_rail.gateway.handlers.doctor:doctor_repair",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="ci",
@@ -1288,7 +1296,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("warnings_as_errors", "bool", help="fail on warnings too"),
         ),
         handler="context_rail.gateway.handlers.maintenance:ci",
-        audience="operator",
+        surface="operator",
         daemon=True,
     ),
     Tool(
@@ -1305,7 +1313,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("user_approval", "str", help="the human's exact approval words from chat"),
         ),
         handler="context_rail.gateway.handlers.codegraph:setup",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="codegraph refresh",
@@ -1321,7 +1329,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("user_approval", "str", help="the human's exact approval words from chat"),
         ),
         handler="context_rail.gateway.handlers.codegraph:refresh",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="codegraph status",
@@ -1329,7 +1337,7 @@ TOOLS: tuple[Tool, ...] = (
         permission="read",
         params=(),
         handler="context_rail.gateway.handlers.codegraph:status",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="codegraph adopt",
@@ -1341,7 +1349,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("user_approval", "str", help="the human's exact approval words from chat"),
         ),
         handler="context_rail.gateway.handlers.codegraph:adopt",
-        audience="operator",
+        surface="operator",
         decision="human-only",
     ),
     Tool(
@@ -1350,7 +1358,7 @@ TOOLS: tuple[Tool, ...] = (
         permission="read",
         params=(Param("all", "bool", help="include revoked and replaced grants"),),
         handler="context_rail.gateway.handlers.bots:bot_list",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="bot grant",
@@ -1382,7 +1390,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("user_approval", "str", help="the human's exact approval words from chat"),
         ),
         handler="context_rail.gateway.handlers.bots:bot_grant",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="bot revoke",
@@ -1399,7 +1407,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.bots:bot_revoke",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="bot open",
@@ -1431,7 +1439,7 @@ TOOLS: tuple[Tool, ...] = (
             ),
         ),
         handler="context_rail.gateway.handlers.bots:bot_open",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="bot render",
@@ -1451,7 +1459,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("user_approval", "str", help="the human's exact approval words from chat"),
         ),
         handler="context_rail.gateway.handlers.bots:bot_render",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="bot close",
@@ -1465,7 +1473,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("user_approval", "str", help="the human's exact approval words from chat"),
         ),
         handler="context_rail.gateway.handlers.bots:bot_close",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="bot whoami",
@@ -1473,7 +1481,7 @@ TOOLS: tuple[Tool, ...] = (
         permission="read",
         params=(),
         handler="context_rail.gateway.handlers.bots:bot_whoami",
-        audience="lead",
+        surface="lead",
     ),
     Tool(
         name="bot journal add",
@@ -1485,7 +1493,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.bots:bot_journal_add",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="bot journal show",
@@ -1497,7 +1505,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("limit", "int", help="entries to list"),
         ),
         handler="context_rail.gateway.handlers.bots:bot_journal_show",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="bot handoff",
@@ -1516,7 +1524,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.bots:bot_handoff",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="bot show",
@@ -1531,7 +1539,7 @@ TOOLS: tuple[Tool, ...] = (
             ),
         ),
         handler="context_rail.gateway.handlers.bots:bot_show",
-        audience="lead",
+        surface="lead",
     ),
     Tool(
         name="bot enable",
@@ -1555,7 +1563,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("user_approval", "str", help="the human's exact approval words from chat"),
         ),
         handler="context_rail.gateway.handlers.agent:enable",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="bot disable",
@@ -1566,7 +1574,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("user_approval", "str", help="the human's exact approval words from chat"),
         ),
         handler="context_rail.gateway.handlers.agent:disable",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="alias propose",
@@ -1578,7 +1586,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.aliases:propose",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="alias accept",
@@ -1589,7 +1597,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.aliases:accept",
-        audience="operator",
+        surface="operator",
     ),
     Tool(
         name="alias reject",
@@ -1601,7 +1609,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.aliases:reject",
-        audience="operator",
+        surface="operator",
     ),
 )
 

@@ -68,7 +68,7 @@ Four steps, in this order, every session:
    each piece.
 
 On a refusal, run the `command` it names. `rail serve mcp` lists the agent tools
-for a bot and the lead tools for anyone else; `--audience full` lists all, and an
+for a bot and the lead tools for anyone else; `--surface full` lists all (the legacy `--audience` alias maps to the same value), and an
 unlisted tool stays callable. A human can install session hooks that run steps 1
 and 4 with `rail ops adapters render --hooks` (human-only or attested, once).
 

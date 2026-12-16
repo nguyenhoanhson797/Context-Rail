@@ -289,7 +289,7 @@ ALIAS_SUMMARIES: dict[str, str] = {
     "read loops": "Every live loop as one lane: recipe, current step, owner and its tasks.",
     "gate": "Gate the store: doctor issues, approval and done gates; never runs Checks.",
     "change repath": "Move every document to the path its placement renders now.",
-    "ops adapters render": "Render the managed AGENTS.md block and one skill file per skill Note.",
+    "ops adapters render": "Render the managed instruction blocks and one skill file per skill Note.",
     "ops delegate": "Name one lead and the operational actions the charter lets it run.",
     "ops sync install": "Install the git merge drivers for store-only clones.",
 }

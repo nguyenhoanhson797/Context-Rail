@@ -52,7 +52,7 @@ def test_a_lead_session_lists_its_can_tools(role_store: SimpleNamespace) -> None
 
     listed = {
         tool["name"]
-        for tool in mcp_list(role_store.store, session=session, audience=None)
+        for tool in mcp_list(role_store.store, session=session, surface=None)
     }
 
     assert {"add", "verify", "report"} <= listed
@@ -84,7 +84,7 @@ def test_calling_an_unlisted_tool_is_refused_by_the_guard(
     assert error["details"]["reason"] == "method_not_in_role"
 
 
-def test_the_agent_audience_lists_only_agent_tools_the_seat_may_use(
+def test_the_agent_surface_lists_only_agent_tools_the_seat_may_use(
     role_store: SimpleNamespace,
 ) -> None:
     from context_rail.gateway.tools import listed_names
@@ -94,7 +94,7 @@ def test_the_agent_audience_lists_only_agent_tools_the_seat_may_use(
 
     listed = {
         tool["name"]
-        for tool in mcp_list(role_store.store, session=session, audience="agent")
+        for tool in mcp_list(role_store.store, session=session, surface="agent")
     }
 
     assert listed
@@ -104,20 +104,51 @@ def test_the_agent_audience_lists_only_agent_tools_the_seat_may_use(
 def test_an_unlisted_read_tool_stays_callable(role_store: SimpleNamespace) -> None:
     session = validator_session(role_store)
 
-    outcome = mcp_call(role_store.store, "types", {}, session=session, audience="agent")
+    outcome = mcp_call(role_store.store, "types", {}, session=session, surface="agent")
 
     assert outcome["rpc_error"] is None
     assert outcome["is_error"] is False, outcome["structured"]
 
 
-def test_mcp_serve_refuses_an_unknown_audience(role_store: SimpleNamespace) -> None:
+def test_mcp_serve_refuses_an_unknown_surface(role_store: SimpleNamespace) -> None:
     with as_human():
         refused = invoke(
-            "mcp serve", {"audience": "everyone"}, store=role_store.store, actor=None
+            "mcp serve", {"surface": "everyone"}, store=role_store.store, actor=None
         )
 
     assert not is_ok(refused)
-    assert refused["error"]["details"]["reason"] == "unknown_audience"
+    assert refused["error"]["details"]["reason"] == "unknown_surface"
+
+
+def test_mcp_serve_resolves_legacy_audience_identically(
+    role_store: SimpleNamespace, monkeypatch
+) -> None:
+    seen: list[str | None] = []
+    import context_rail.gateway.mcp_server as mcp_server
+
+    monkeypatch.setattr(
+        mcp_server, "run_stdio", lambda *a, **kw: seen.append(kw.get("surface"))
+    )
+    with as_human():
+        for args in ({"surface": "agent"}, {"audience": "agent"}):
+            result = invoke("mcp serve", args, store=role_store.store, actor=None)
+            assert is_ok(result), result
+
+    assert seen == ["agent", "agent"]
+
+
+def test_explicit_surface_wins_over_the_default(role_store: SimpleNamespace) -> None:
+    from context_rail.gateway.tools import listed_names
+
+    session = open_test_session(role_store.store, role_store.lead)
+    default = {tool["name"] for tool in mcp_list(role_store.store, session=session, surface=None)}
+    chosen = {
+        tool["name"]
+        for tool in mcp_list(role_store.store, session=session, surface="agent")
+    }
+
+    assert chosen == default & listed_names("agent")
+    assert chosen < default
 
 
 def test_the_default_listing_is_the_agent_tools_for_a_bot(role_store: SimpleNamespace) -> None:
@@ -125,7 +156,7 @@ def test_the_default_listing_is_the_agent_tools_for_a_bot(role_store: SimpleName
 
     session = validator_session(role_store)
 
-    default = {tool["name"] for tool in mcp_list(role_store.store, session=session, audience=None)}
+    default = {tool["name"] for tool in mcp_list(role_store.store, session=session, surface=None)}
     full = {tool["name"] for tool in mcp_list(role_store.store, session=session)}
 
     assert default and default <= listed_names("agent")
@@ -138,7 +169,7 @@ def test_the_default_listing_for_anyone_else_is_the_lead_tools(tmp_path) -> None
 
     store = init_store(tmp_path)
 
-    default = {tool["name"] for tool in mcp_list(store, actor="cto", audience=None)}
+    default = {tool["name"] for tool in mcp_list(store, actor="cto", surface=None)}
     full = {tool["name"] for tool in mcp_list(store, actor="cto")}
 
     assert default == listed_names("lead")

@@ -1,12 +1,12 @@
-"""Generic managed instructions: ``AGENTS.md`` and ``.agents/skills`` via commit.
+"""Managed adapter instructions and skills via commit.
 
-One sync renders the workspace skills and profiles into a single managed block
-in the checkout's ``AGENTS.md`` and one ``SKILL.md`` per skill Note, then writes
-only the targets whose bytes change through one :func:`store.write.commit`. A
-hand edit inside an owned block or an unmarked skill file refuses the whole
-batch: the first needs a human ``--force`` with the exact phrase, the second is
-manual repair. A malformed marker pair is always manual repair. No refusal
-writes anything, and unmanaged prose is left byte-for-byte alone.
+One sync renders the workspace skills and profiles into each registered adapter
+target's managed block and one skill file per skill Note, then writes only the
+targets whose bytes change through one :func:`store.write.commit`. A hand edit
+inside an owned block or an unmarked skill file refuses the whole batch: the
+first needs a human ``--force`` with the exact phrase, the second is manual
+repair. A malformed marker pair is always manual repair. No refusal writes
+anything, and unmanaged prose is left byte-for-byte alone.
 
 The managed blocks point at the live briefs: they index each skill by name and
 description, so a skill body lives only in its ``SKILL.md`` mirror. A target the
@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from context_rail.context.work_brief import NAME_MODE_ROLES
-from context_rail.core.util import dump_frontmatter, sha256_hex
+from context_rail.core.util import sha256_hex
 from context_rail.gateway.delegation import (
     DELEGATION_USED,
     is_delegated,
@@ -49,7 +49,6 @@ if TYPE_CHECKING:
 __all__ = ["BotTarget", "SkillConflict", "render_conflicts", "render_store_targets", "sync"]
 
 RECORD_KIND = "adapters.synced"
-AGENTS = "AGENTS.md"
 
 
 @dataclass(frozen=True)
@@ -158,15 +157,23 @@ def sync(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
     harnesses = _harnesses(requested)
     recorded = _recorded_digests(ctx)
     targets = _plan(root, skills, profiles, harnesses, _roles(ctx))
-    hooks_display = adapters.CLAUDE_SETTINGS_REL
-    if args.get("hooks") is True or hooks_display in recorded:
-        targets.append(_hooks_target(root, recorded.get(hooks_display), forced=forced))
+    for target in adapters.TARGETS:
+        if target.hooks_kind is None:
+            continue
+        display = adapters.display_of(adapters.adapter_rel(target.hooks_kind))
+        if args.get("hooks") is True or display in recorded:
+            targets.append(
+                _hooks_target(
+                    root, target.hooks_kind, recorded.get(display), forced=forced
+                )
+            )
     rendered = {target.display for target in targets}
     retirements = _retirements(root, rendered, harnesses, recorded, forced=forced)
     carried = {
         display: digest
         for display, digest in recorded.items()
-        if display not in rendered and _harness_of(display) not in harnesses
+        if display not in rendered
+        and adapters.harness_for(display) not in harnesses
     }
     written: list[str] = []
     unchanged: list[str] = []
@@ -534,57 +541,35 @@ def _plan(
     """Every adapter target, rendered in a deterministic order."""
     targets: list[_Target] = []
     payload = _agents_payload(skills, profiles, roles)
-    if "agents" in harnesses:
-        for skill in skills:
-            text, digest = adapters.render_skill(skill.name, skill.text)
-            rel = adapters.adapter_rel("skill", skill.name)
-            targets.append(
-                _whole(root, rel, text, digest, adapters.resolve_adapter(root, rel))
-            )
-        targets.append(
-            _managed(
-                root,
-                adapters.AGENTS_PATH,
-                payload,
-            )
-        )
-    if "claude" in harnesses:
-        targets.append(_managed(root, adapters.adapter_rel("claude"), payload))
-        for profile in profiles:
-            if profile.name not in adapters.CLAUDE_ROLES:
-                continue
-            front = {
-                "name": f"context-rail-{profile.name}",
-                "description": f"Context Rail {profile.name} role",
-                "model": "inherit",
-            }
-            frontmatter = "---\n" + dump_frontmatter(front) + "---\n"
+    for spec in adapters.descriptors(harnesses):
+        if "skills" in spec.capabilities:
+            for skill in skills:
+                text, digest = adapters.render_skill(skill.name, skill.text)
+                rel = adapters.adapter_rel("skill", skill.name)
+                targets.append(
+                    _whole(root, rel, text, digest, adapters.resolve_adapter(root, rel))
+                )
+        if "instructions" in spec.capabilities and spec.instruction_kind is not None:
             targets.append(
                 _managed(
                     root,
-                    adapters.adapter_rel("claude-agent", profile.name),
-                    _claude_agent_body(profile.name),
-                    frontmatter=frontmatter,
+                    adapters.adapter_rel(spec.instruction_kind),
+                    payload,
+                    frontmatter=spec.instruction_frontmatter,
                 )
             )
-    if "cursor" in harnesses:
-        frontmatter = "---\ndescription: Context Rail store rules\nalwaysApply: true\n---\n"
-        targets.append(
-            _managed(
-                root,
-                adapters.adapter_rel("cursor"),
-                payload,
-                frontmatter=frontmatter,
-            )
-        )
-    if "gemini" in harnesses:
-        targets.append(
-            _managed(
-                root,
-                adapters.adapter_rel("gemini"),
-                payload,
-            )
-        )
+        if spec.role_agent_kind is not None and spec.role_agent_prefix is not None:
+            for profile in profiles:
+                if profile.name not in adapters.ROLE_AGENT_ROLES:
+                    continue
+                targets.append(
+                    _managed(
+                        root,
+                        adapters.adapter_rel(spec.role_agent_kind, profile.name),
+                        adapters.role_agent_body(profile.name),
+                        frontmatter=adapters.role_agent_frontmatter(profile.name),
+                    )
+                )
     return targets
 
 
@@ -637,13 +622,15 @@ _HOOKS_NOT_OURS = (
 )
 
 
-def _hooks_target(root: Path, recorded: str | None, *, forced: bool) -> _Target:
+def _hooks_target(
+    root: Path, kind: str, recorded: str | None, *, forced: bool
+) -> _Target:
     """The session-hooks file: replaced only while it still matches what rail last wrote."""
-    rel = adapters.adapter_rel("claude-hooks")
+    rel = adapters.adapter_rel(kind)
     path = adapters.resolve_adapter(root, rel)
     existing = _read(path)
     existing_text, conflict = _decode(existing, rel)
-    text, digest = adapters.render_claude_hooks()
+    text, digest = adapters.render_hooks(kind)
     if (
         conflict is None
         and existing_text is not None
@@ -707,9 +694,9 @@ def _agents_payload(
         "## Boundaries",
         "Human-only: `ops migrate`, `ops pack use`, `ops delegate` and every `--force`. `approve` records its signer: never claim a human signature you did not receive. The `rail-recover` and `rail-coordinate` skills hold the details.",
         "## Tools",
-        "MCP: `rail serve mcp --audience agent`. Loopback UI: `rail serve ui`.",
+        "MCP: `rail serve mcp --surface agent`. Loopback UI: `rail serve ui`.",
         f"Profiles: {_listed([f'`{p.name}`' for p in profiles])}.",
-        f"Skills (`.agents/skills/`): {_listed([_skill_line(skill) for skill in skills])}.",
+        f"Skills (`{adapters.SKILLS_REL}/`): {_listed([_skill_line(skill) for skill in skills])}.",
     ]
     return "\n".join(lines).rstrip("\n") + "\n"
 
@@ -841,15 +828,6 @@ def _skill_line(skill: _Skill) -> str:
     return f"`{skill.name}` ({text})".rstrip()
 
 
-def _claude_agent_body(role: str) -> str:
-    return (
-        f"# Context Rail {role}\n\n"
-        f"You act as the Context Rail {role}. Start with `rail start`, then "
-        f"`rail work brief <item> --role {role}` (the CTO starts with `rail overview`) "
-        "and follow its role section.\n"
-    )
-
-
 def _retirements(
     root: Path,
     rendered: set[str],
@@ -861,7 +839,7 @@ def _retirements(
     """The recorded targets of the requested harnesses this sync no longer renders."""
     retired: list[_Retirement] = []
     for display, digest in recorded.items():
-        if display in rendered or _harness_of(display) not in harnesses:
+        if display in rendered or adapters.harness_for(display) not in harnesses:
             continue
         rel = f"{adapters.ADAPTER_PREFIX}{display}"
         try:
@@ -889,8 +867,8 @@ def _retirement_verdict(
     """What happens to a target no longer rendered: ``remove``, ``keep`` or ``refuse``.
 
     A file is deleted only when the text outside its managed block is exactly what
-    rail renders there: a frontmatter block for a skill, a Claude agent or a Cursor
-    rule, and nothing otherwise. A marker line inside the block is a human's too,
+    rail renders there: a frontmatter block for a skill, a role agent or a rule
+    file, and nothing otherwise. A marker line inside the block is a human's too,
     since rail never renders one into a payload. Anything else is held: kept under
     a forced sync, refused otherwise. Inside the block, the payload must still match
     the digest the record lists; a drifted payload is deleted only by a forced sync.
@@ -907,7 +885,7 @@ def _retirement_verdict(
     payload, digest = state
     if adapters.carries_marker(payload):
         return _held(forced, _ORPHAN_NESTED)
-    frontmatter = _takes_frontmatter(display)
+    frontmatter = adapters.takes_frontmatter(display)
     if suffix or not adapters.owned_prefix(prefix, frontmatter=frontmatter):
         return _held(forced, _ORPHAN_OUTSIDE)
     if digest == recorded and adapters.payload_digest(payload) == recorded:
@@ -918,13 +896,6 @@ def _retirement_verdict(
 def _held(forced: bool, reason: str) -> tuple[str, str | None]:
     """A target that must not be deleted: kept under a forced sync, refused otherwise."""
     return ("keep", None) if forced else ("refuse", reason)
-
-
-def _takes_frontmatter(display: str) -> bool:
-    """Whether rail renders a frontmatter block ahead of this target's managed block."""
-    return display == adapters.CURSOR_REL or display.startswith(
-        (f"{adapters.SKILLS_REL}/", f"{adapters.CLAUDE_AGENTS_REL}/")
-    )
 
 
 def _recorded_digests(ctx: Context) -> dict[str, str]:
@@ -944,16 +915,3 @@ def _recorded_digests(ctx: Context) -> dict[str, str]:
         for display, digest in digests.items()
         if isinstance(display, str) and isinstance(digest, str)
     }
-
-
-def _harness_of(display: str) -> str | None:
-    """The harness whose sync renders this display path, when one does."""
-    if display == adapters.AGENTS_REL or display.startswith(f"{adapters.SKILLS_REL}/"):
-        return "agents"
-    if display == adapters.CLAUDE_REL or display.startswith(f"{adapters.CLAUDE_AGENTS_REL}/"):
-        return "claude"
-    if display == adapters.CURSOR_REL:
-        return "cursor"
-    if display == adapters.GEMINI_REL:
-        return "gemini"
-    return None

@@ -87,7 +87,7 @@ class _Parser(argparse.ArgumentParser):
         raise SystemExit(1)
 
 
-def _audience_help(tools: tuple[Tool, ...]) -> str:
+def _surface_help(tools: tuple[Tool, ...]) -> str:
     """The visible commands grouped by who they are for, smallest group first."""
     titles = {
         "agent": "Agent (every session)",
@@ -95,11 +95,11 @@ def _audience_help(tools: tuple[Tool, ...]) -> str:
         "operator": "Operator (setup and operations)",
     }
     lines = []
-    for audience, title in titles.items():
+    for surface, title in titles.items():
         names = sorted(
             f"rail {tool.name}"
             for tool in tools
-            if tool.audience == audience and not tool.hidden
+            if tool.surface == surface and not tool.hidden
         )
         if names:
             lines.append(f"{title}: " + "; ".join(names))
@@ -111,7 +111,7 @@ def _parser(tools: tuple[Tool, ...] = SURFACE_TOOLS) -> argparse.ArgumentParser:
     parser = _Parser(
         prog="rail",
         description="Context Rail: an agentic project workspace.",
-        epilog=_audience_help(tools),
+        epilog=_surface_help(tools),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument(

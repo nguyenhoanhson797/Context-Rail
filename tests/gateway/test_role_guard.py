@@ -222,7 +222,7 @@ def test_a_write_tool_missing_from_the_table_is_refused(
         permission="write",
         params=(),
         handler="test:unused",
-        audience="operator",
+        surface="operator",
     )
 
     refused = authorize_role(future, {}, context)

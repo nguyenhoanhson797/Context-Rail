@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterable
+from dataclasses import dataclass
 from pathlib import Path
 
 from context_rail.core.util import dump_frontmatter, sha256_hex
@@ -28,19 +30,35 @@ __all__ = [
     "ADAPTER_PREFIX",
     "AGENTS_PATH",
     "AdapterConflict",
+    "AdapterTarget",
+    "CAPABILITIES",
+    "CapabilityUnsupported",
     "HARNESSES",
+    "TARGETS",
     "adapter_rel",
     "carries_marker",
+    "descriptors",
+    "display_of",
     "fenced_parts",
+    "gitnexus_leftover_paths",
+    "harness_for",
+    "instruction_paths",
     "owned_prefix",
     "payload_digest",
     "project_root",
     "read_managed",
+    "ROLE_AGENT_ROLES",
     "render_agents",
     "render_claude_hooks",
+    "render_hooks",
     "render_managed",
     "render_skill",
+    "require_capability",
     "resolve_adapter",
+    "role_agent_body",
+    "role_agent_frontmatter",
+    "target_capabilities",
+    "takes_frontmatter",
 ]
 
 ADAPTER_PREFIX = "@adapter/"
@@ -52,16 +70,75 @@ GEMINI_REL = "GEMINI.md"
 CURSOR_REL = ".cursor/rules/context-rail.mdc"
 CLAUDE_AGENTS_REL = ".claude/agents"
 CLAUDE_SETTINGS_REL = ".claude/settings.json"
+CLAUDE_DELEGATION_REL = ".claude/skills/context-rail-delegate/SKILL.md"
+CURSOR_DELEGATION_REL = ".cursor/rules/context-rail-delegate.mdc"
+GEMINI_DELEGATION_REL = ".gemini/skills/context-rail-delegate/SKILL.md"
 #: Session hooks the harness runs; both only read, and neither names a model.
 HOOK_COMMANDS = (
     ("SessionStart", "rail start --format hook"),
     ("Stop", "rail pending --format hook"),
 )
-HARNESSES = ("agents", "claude", "cursor", "gemini")
-CLAUDE_ROLES = ROLES
+ROLE_AGENT_ROLES = ROLES
+CLAUDE_ROLES = ROLE_AGENT_ROLES
 START_MARK = "<!-- CONTEXT-RAIL-START -->"
 END_MARK = "<!-- CONTEXT-RAIL-END -->"
 DIGEST_LINE = "<!-- digest: sha256:{digest} -->"
+CAPABILITIES: tuple[str, ...] = ("instructions", "skills", "delegation", "hooks")
+
+
+@dataclass(frozen=True)
+class AdapterTarget:
+    """One adapter target's fixed capabilities and rendering metadata."""
+
+    name: str
+    capabilities: tuple[str, ...]
+    instruction_kind: str | None
+    instruction_frontmatter: str = ""
+    role_agent_kind: str | None = None
+    role_agent_prefix: str | None = None
+    hooks_kind: str | None = None
+    delegation_kind: str | None = None
+    delegation_frontmatter: str = ""
+
+
+TARGETS: tuple[AdapterTarget, ...] = (
+    AdapterTarget(
+        name="agents",
+        capabilities=("instructions", "skills"),
+        instruction_kind="agents",
+    ),
+    AdapterTarget(
+        name="claude",
+        capabilities=("instructions", "delegation", "hooks"),
+        instruction_kind="claude",
+        role_agent_kind="claude-agent",
+        role_agent_prefix=f"{CLAUDE_AGENTS_REL}/",
+        hooks_kind="claude-hooks",
+        delegation_kind="claude-delegation",
+    ),
+    AdapterTarget(
+        name="cursor",
+        capabilities=("instructions", "delegation"),
+        instruction_kind="cursor",
+        instruction_frontmatter=(
+            "---\ndescription: Context Rail store rules\nalwaysApply: true\n---\n"
+        ),
+        delegation_kind="cursor-delegation",
+    ),
+    AdapterTarget(
+        name="gemini",
+        capabilities=("instructions", "delegation"),
+        instruction_kind="gemini",
+        delegation_kind="gemini-delegation",
+    ),
+)
+HARNESSES = tuple(target.name for target in TARGETS)
+_TARGETS_BY_NAME = {target.name: target for target in TARGETS}
+
+for _target in TARGETS:
+    if not set(_target.capabilities) <= set(CAPABILITIES):
+        raise ValueError(f"adapter target {_target.name!r} declares an unknown capability")
+del _target
 
 _DIGEST = re.compile(r"^<!-- digest: sha256:([0-9a-f]{64}) -->$")
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
@@ -69,6 +146,112 @@ _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
 class AdapterConflict(Exception):
     """A target's ownership markers cannot be replaced without manual repair."""
+
+
+class CapabilityUnsupported(PathEscape):
+    """A known adapter target does not declare the requested capability."""
+
+    def __init__(self, target: str, capability: str) -> None:
+        self.target = target
+        self.capability = capability
+        self.declared = target_capabilities(target)
+        super().__init__(
+            f"adapter target {target!r} does not support {capability!r}; "
+            f"declared capabilities: {', '.join(self.declared)}"
+        )
+
+
+def descriptors(names: Iterable[str]) -> tuple[AdapterTarget, ...]:
+    """The registered descriptors for ``names`` in request order."""
+    return tuple(_TARGETS_BY_NAME[name] for name in names)
+
+
+def target_capabilities(target: str) -> frozenset[str]:
+    """A registered target's fixed capability set; an unknown target is refused."""
+    spec = _TARGETS_BY_NAME.get(target)
+    if spec is None:
+        raise PathEscape(f"unknown adapter target {target!r}")
+    return frozenset(spec.capabilities)
+
+
+def require_capability(target: str, capability: str) -> None:
+    """Refuse an unknown capability or one the target does not declare."""
+    if capability not in CAPABILITIES:
+        raise PathEscape(f"unknown adapter capability {capability!r}")
+    declared = target_capabilities(target)
+    if capability not in declared:
+        raise CapabilityUnsupported(target, capability)
+
+
+def harness_for(display: str) -> str | None:
+    """The registered target whose sync renders this display path, when one does."""
+    for target in TARGETS:
+        if (
+            target.instruction_kind is not None
+            and display == _display(adapter_rel(target.instruction_kind))
+        ):
+            return target.name
+        if "skills" in target.capabilities and display.startswith(f"{SKILLS_REL}/"):
+            return target.name
+        if target.role_agent_prefix and display.startswith(target.role_agent_prefix):
+            return target.name
+        if (
+            target.hooks_kind is not None
+            and display == _display(adapter_rel(target.hooks_kind))
+        ):
+            return target.name
+        if (
+            target.delegation_kind is not None
+            and display == _display(adapter_rel(target.delegation_kind))
+        ):
+            return target.name
+    return None
+
+
+def takes_frontmatter(display: str) -> bool:
+    """Whether rail renders a frontmatter block ahead of this target's managed block."""
+    for target in TARGETS:
+        if (
+            target.instruction_kind is not None
+            and target.instruction_frontmatter
+            and display == _display(adapter_rel(target.instruction_kind))
+        ):
+            return True
+        if "skills" in target.capabilities and display.startswith(f"{SKILLS_REL}/"):
+            return True
+        if target.role_agent_prefix and display.startswith(target.role_agent_prefix):
+            return True
+        if (
+            target.delegation_kind is not None
+            and target.delegation_frontmatter
+            and display == _display(adapter_rel(target.delegation_kind))
+        ):
+            return True
+    return False
+
+
+def instruction_paths() -> tuple[str, ...]:
+    """The repo-relative instruction files of every registered target."""
+    found: list[str] = []
+    for target in TARGETS:
+        if target.instruction_kind is None:
+            continue
+        path = _display(adapter_rel(target.instruction_kind))
+        if path not in found:
+            found.append(path)
+    return tuple(found)
+
+
+def gitnexus_leftover_paths() -> tuple[str, ...]:
+    """Harness-owned paths the code graph tool may leave behind."""
+    return (".gitnexus", f"{CLAUDE_AGENTS_REL.rsplit('/', 1)[0]}/skills/gitnexus")
+
+
+def display_of(rel: str) -> str:
+    return rel[len(ADAPTER_PREFIX) :] if rel.startswith(ADAPTER_PREFIX) else rel
+
+
+_display = display_of
 
 
 def project_root(store: Path) -> Path:
@@ -95,6 +278,12 @@ def adapter_rel(kind: str, name: str | None = None) -> str:
         if name not in CLAUDE_ROLES:
             raise PathEscape(f"{name!r} is not a declared Claude agent role")
         return f"{ADAPTER_PREFIX}{CLAUDE_AGENTS_REL}/{name}.md"
+    if kind == "claude-delegation":
+        return f"{ADAPTER_PREFIX}{CLAUDE_DELEGATION_REL}"
+    if kind == "cursor-delegation":
+        return f"{ADAPTER_PREFIX}{CURSOR_DELEGATION_REL}"
+    if kind == "gemini-delegation":
+        return f"{ADAPTER_PREFIX}{GEMINI_DELEGATION_REL}"
     if kind != "skill":
         raise PathEscape(f"unknown adapter kind {kind!r}")
     _check_name(name)
@@ -125,6 +314,9 @@ def resolve_adapter(project_root: Path, rel: str) -> Path:
         [GEMINI_REL],
         [".cursor", "rules", "context-rail.mdc"],
         [".claude", "settings.json"],
+        CLAUDE_DELEGATION_REL.split("/"),
+        CURSOR_DELEGATION_REL.split("/"),
+        GEMINI_DELEGATION_REL.split("/"),
     ):
         pass
     elif (
@@ -197,6 +389,33 @@ def render_claude_hooks() -> tuple[str, str]:
     }
     text = json.dumps(document, indent=2) + "\n"
     return text, payload_digest(text)
+
+
+def render_hooks(kind: str) -> tuple[str, str]:
+    """The whole hooks file for a registered hooks kind, and its digest."""
+    if kind != "claude-hooks":
+        raise PathEscape(f"unknown hooks kind {kind!r}")
+    return render_claude_hooks()
+
+
+def role_agent_frontmatter(role: str) -> str:
+    """The generated frontmatter one role agent definition carries."""
+    front = {
+        "name": f"context-rail-{role}",
+        "description": f"Context Rail {role} role",
+        "model": "inherit",
+    }
+    return "---\n" + dump_frontmatter(front) + "---\n"
+
+
+def role_agent_body(role: str) -> str:
+    """The generated body one role agent definition carries."""
+    return (
+        f"# Context Rail {role}\n\n"
+        f"You act as the Context Rail {role}. Start with `rail start`, then "
+        f"`rail work brief <item> --role {role}` (the CTO starts with `rail overview`) "
+        "and follow its role section.\n"
+    )
 
 
 def render_managed(

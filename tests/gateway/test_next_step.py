@@ -18,7 +18,7 @@ def test_every_agent_tool_that_acts_on_an_item_answers_with_a_step() -> None:
     silent = {
         tool.name
         for tool in TOOLS
-        if tool.audience == "agent" and tool.step_item is None
+        if tool.surface == "agent" and tool.step_item is None
     }
 
     assert silent == LOOKUPS

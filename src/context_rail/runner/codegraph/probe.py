@@ -399,10 +399,12 @@ def _leftovers(worktree: Path, provider: str) -> list[str]:
         if attributes.is_file() and "merge=graphify" in _text(attributes):
             found.append(".gitattributes (merge=graphify)")
         return found
-    for relative in (".gitnexus", ".claude/skills/gitnexus"):
+    from context_rail.store import adapters
+
+    for relative in adapters.gitnexus_leftover_paths():
         if (worktree / relative).exists():
             found.append(relative + "/")
-    for name in ("AGENTS.md", "CLAUDE.md"):
+    for name in adapters.instruction_paths()[:2]:
         path = worktree / name
         if path.is_file() and "gitnexus" in _text(path).lower():
             found.append(name)
@@ -419,4 +421,7 @@ def _text(path: Path) -> str:
 def _cleanup(provider: str) -> str:
     if provider == "graphify":
         return "remove graphify-out/ and the merge=graphify line, or run graphify uninstall --purge"
-    return "run gitnexus clean and remove the GitNexus section from AGENTS.md/CLAUDE.md"
+    from context_rail.store import adapters
+
+    names = "/".join(adapters.instruction_paths()[:2])
+    return f"run gitnexus clean and remove the GitNexus section from {names}"

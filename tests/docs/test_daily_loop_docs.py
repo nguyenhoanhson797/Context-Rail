@@ -27,6 +27,7 @@ def test_the_daily_loop_is_taught_where_agents_and_people_read(rel: str) -> None
 def test_surfaces_and_hooks_are_documented() -> None:
     how = (ROOT / "docs/how-it-works.md").read_text(encoding="utf-8")
 
+    assert "--surface" in how
     assert "--audience" in how
     assert "--hooks" in how
     assert "rail task submit" in (ROOT / "README.md").read_text(encoding="utf-8")

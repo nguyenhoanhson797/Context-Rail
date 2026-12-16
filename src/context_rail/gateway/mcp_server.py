@@ -57,19 +57,19 @@ def build_server(
     store: Path | None,
     actor: str | None,
     session: str | None = None,
-    audience: str | None = None,
+    surface: str | None = None,
 ) -> Server:
     """One low-level server whose tools and envelopes come from ``invoke``.
 
     The server is pinned to a session (``RAIL_SESSION`` unless given) and sends
     it with every call. A store that declares roles and has no session is read
-    only, and the actor name is never sent: role mode refuses one. ``audience``
+    only, and the actor name is never sent: role mode refuses one. ``surface``
     narrows only the listing: a call to an unlisted tool still goes through
     ``invoke`` and its permission checks. Left out, a worker bot session lists
     the ``agent`` tools, a bot holding the master role lists the ``lead``
     tools like anyone else, and ``full`` lists them all.
     """
-    chosen = None if audience is None else listed_names(audience)
+    chosen = None if surface is None else listed_names(surface)
     pinned_session = session if session is not None else _environment_session(store)
     scoped = roles_declared(store)
     pinned_actor = (
@@ -202,12 +202,12 @@ def run_stdio(
     store: Path | None,
     actor: str | None,
     session: str | None = None,
-    audience: str | None = None,
+    surface: str | None = None,
 ) -> None:
     """Serve one stdio connection until its input closes."""
     explicit = actor if actor is not None else EXPLICIT_ACTOR.get()
     server = build_server(
-        store=store, actor=explicit, session=session, audience=audience
+        store=store, actor=explicit, session=session, surface=surface
     )
 
     async def serve() -> None:

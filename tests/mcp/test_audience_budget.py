@@ -22,14 +22,20 @@ def _chars(names: frozenset[str]) -> int:
     )
 
 
+def _tokens(chars: int) -> int:
+    return (chars + 3) // 4
+
+
 def test_the_agent_listing_fits_its_budget() -> None:
     agent = listed_names("agent")
 
     assert len(agent) <= AGENT_TOOLS, sorted(agent)
     assert _chars(agent) <= AGENT_CHARS
+    assert _tokens(_chars(agent)) <= 2_500
 
 
 def test_the_lead_listing_adds_within_its_budget() -> None:
     extra = listed_names("lead") - listed_names("agent")
 
     assert _chars(extra) <= LEAD_EXTRA_CHARS
+    assert _tokens(_chars(extra)) <= 3_000

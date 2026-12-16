@@ -30,7 +30,7 @@ def test_the_generated_agents_block_starts_with_the_session_loop(skill_store: Pa
         "Never parse",
         "the `command` the refusal names",
         "human signature you did not receive",
-        "rail serve mcp --audience agent",
+        "rail serve mcp --surface agent",
     ):
         assert phrase in text, phrase
 

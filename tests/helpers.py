@@ -1611,7 +1611,7 @@ def mcp_call(
     *,
     actor: str | None = None,
     session: str | None = None,
-    audience: str = "full",
+    surface: str | None = "full",
 ) -> dict[str, Any]:
     """One in-memory MCP tool call, with a protocol error reported separately."""
     import anyio
@@ -1629,7 +1629,7 @@ def mcp_call(
 
     async def scenario() -> None:
         async with Client(
-            build_server(store=store, actor=actor, session=session, audience=audience),
+            build_server(store=store, actor=actor, session=session, surface=surface),
             raise_exceptions=True,
         ) as client:
             try:
@@ -1655,7 +1655,7 @@ def mcp_list(
     *,
     actor: str | None = None,
     session: str | None = None,
-    audience: str = "full",
+    surface: str | None = "full",
 ) -> list[dict[str, Any]]:
     """Every tool one in-memory MCP server lists."""
     import anyio
@@ -1667,7 +1667,7 @@ def mcp_list(
 
     async def scenario() -> None:
         async with Client(
-            build_server(store=store, actor=actor, session=session, audience=audience),
+            build_server(store=store, actor=actor, session=session, surface=surface),
             raise_exceptions=True,
         ) as client:
             response = await client.list_tools()

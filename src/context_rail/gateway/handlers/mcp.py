@@ -21,16 +21,20 @@ def serve(ctx: Context, args: dict[str, Any], actor: str) -> None:
         )
     from context_rail.gateway.tools import LISTINGS
 
-    audience = args.get("audience") or None
-    if audience is not None and audience not in LISTINGS:
+    surface = args.get("surface") or args.get("audience") or "full"
+    if surface not in LISTINGS:
         raise WriteRefused(
             "VALIDATION_FAILED",
-            f"audience must be one of {', '.join(LISTINGS)}",
-            {"reason": "unknown_audience", "audience": audience, "allowed": list(LISTINGS)},
+            f"surface must be one of {', '.join(LISTINGS)}",
+            {
+                "reason": "unknown_surface",
+                "surface": surface,
+                "allowed": list(LISTINGS),
+            },
         )
     from context_rail.gateway.mcp_server import run_stdio
 
     run_stdio(
-        ctx.store, EXPLICIT_ACTOR.get(), session=caller_session(), audience=audience
+        ctx.store, EXPLICIT_ACTOR.get(), session=caller_session(), surface=surface
     )
     return None

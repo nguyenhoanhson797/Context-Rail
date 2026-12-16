@@ -381,7 +381,7 @@ human's typed phrase. Nothing measures, applies or rolls back automatically.
 | Surface | Command | For |
 |---|---|---|
 | CLI | `rail` / `ctx-rail` | agents + humans |
-| MCP | `rail serve mcp [--audience agent|lead|full]` | any MCP client; a bot lists about 16 agent tools, anyone else the lead tools, and unlisted tools stay callable |
+| MCP | `rail serve mcp [--surface agent|lead|full]` (legacy `--audience` is a compatibility alias) | any MCP client; a bot lists about 16 agent tools, anyone else the lead tools, and unlisted tools stay callable |
 | Loopback UI | `rail serve ui` | humans: Flow/Plan/Records, token-gated, loopback-only |
 | Daemon | `rail serve daemon` | one warm process per store; the CLI starts it, uses it and stops it after 10 idle minutes |
 
