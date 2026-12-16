@@ -9,7 +9,13 @@ from typing import Any
 
 import pytest
 import yaml
-from helpers import init_store, write_pack
+from helpers import (
+    init_pack_store,
+    init_store,
+    loop_pack_document,
+    records_of,
+    write_pack,
+)
 
 import context_rail
 from context_rail.gateway.gateway import invoke
@@ -231,3 +237,108 @@ def test_pack_create_roles_refuses_a_version_1_pack(tmp_path: Path) -> None:
     assert refused["error"]["code"] == "VALIDATION_FAILED"
     assert "version" in refused["error"]["message"]
     assert not (store / "packs" / "mine").exists()
+
+
+def test_pack_create_roles_keeps_v3_operating_and_recipes(tmp_path: Path) -> None:
+    document = loop_pack_document("loops")
+    document["presets"]["bot-profile"] = {"primitive": "actor", "tags": []}
+    store = init_pack_store(
+        tmp_path,
+        document,
+        layout={
+            "result": "records/results/{about.slug}/{id}.md",
+            "review-result": "records/reviews/{about.slug}/{id}.md",
+        },
+    )
+
+    created = invoke(
+        "pack create",
+        {"name": "mine", "from": "loops", "roles": True},
+        store=store,
+        actor="cto",
+    )
+
+    assert created["ok"] is True, created
+    draft = yaml.safe_load(
+        (store / "packs" / "mine" / "pack.yaml").read_text(encoding="utf-8")
+    )
+    assert draft["version"] == 3
+    assert draft["operating"]["version"] == 3
+    assert draft["operating"]["recipes"] == document["operating"]["recipes"]
+    assert draft["operating"]["unit"] == document["operating"]["unit"]
+    assert {"lead", "goal-lead", "implementer", "reviewer"} <= set(
+        draft["operating"]["roles"]
+    )
+    loaded = load_pack("mine", store)
+    assert loaded.operating.version == 3
+    assert loaded.operating.recipes
+    checked = invoke("pack validate", {"name": "mine"}, store=store, actor="cto")
+    assert checked["ok"] is True and checked["value"]["valid"] is True
+
+
+def test_pack_create_roles_refuses_unknown_operating_version(
+    tmp_path: Path,
+) -> None:
+    store = init_store(tmp_path)
+    document = copy.deepcopy(_OLD_PACK)
+    document["name"] = "neutral"
+    document["version"] = 2
+    document["operating"] = {"version": 99}
+    write_pack(store, "neutral", document)
+
+    refused = invoke(
+        "pack create",
+        {"name": "mine", "from": "neutral", "roles": True},
+        store=store,
+        actor="cto",
+    )
+
+    assert refused["error"]["code"] in ("VALIDATION_FAILED", "SCHEMA_UNSUPPORTED")
+    assert "operating version" in refused["error"]["message"]
+    assert not (store / "packs" / "mine").exists()
+
+
+def test_pack_create_roles_refuses_inherited_pack_without_operating(
+    tmp_path: Path,
+) -> None:
+    store = init_store(tmp_path)
+    document = copy.deepcopy(_OLD_PACK)
+    document["name"] = "child"
+    document["version"] = 2
+    document["extends"] = "basic"
+    write_pack(store, "child", document)
+
+    refused = invoke(
+        "pack create",
+        {"name": "mine", "from": "child", "roles": True},
+        store=store,
+        actor="cto",
+    )
+
+    assert refused["error"]["code"] == "VALIDATION_FAILED"
+    assert "extends another pack" in refused["error"]["message"]
+    assert not (store / "packs" / "mine").exists()
+
+
+def test_pack_create_roles_refuses_invalid_starter_roles_before_write(
+    tmp_path: Path,
+) -> None:
+    store = init_store(tmp_path)
+    document = copy.deepcopy(_OLD_PACK)
+    document["name"] = "partial-bot"
+    document["version"] = 2
+    document["presets"]["bot-profile"] = {"primitive": "actor", "tags": []}
+    document["operating"] = {"version": 2}
+    write_pack(store, "partial-bot", document)
+
+    refused = invoke(
+        "pack create",
+        {"name": "mine", "from": "partial-bot", "roles": True},
+        store=store,
+        actor="cto",
+    )
+
+    assert not refused["ok"]
+    assert refused["error"]["code"] == "VALIDATION_FAILED"
+    assert not (store / "packs" / "mine").exists()
+    assert records_of(store, "pack.created") == []

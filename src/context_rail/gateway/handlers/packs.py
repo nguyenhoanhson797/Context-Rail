@@ -260,24 +260,50 @@ def _with_starter_roles(ops: list[Op], target: str, pack: Any) -> list[Op]:
             rewritten.append(op)
             continue
         document = yaml.safe_load(op.data.decode("utf-8-sig"))
-        if document.get("version") != 2:
+        pack_version = document.get("version")
+        if pack_version not in (2, 3):
             raise WriteRefused(
                 "VALIDATION_FAILED",
-                f"pack {pack.name!r} is version {document.get('version')}; "
-                "roles need pack version 2",
+                f"pack {pack.name!r} is version {pack_version}; "
+                "roles need pack version 2 or 3",
                 {"pack": pack.name},
             )
         operating = document.get("operating")
-        if operating is None and document.get("extends"):
+        if operating is None:
+            if document.get("extends"):
+                raise WriteRefused(
+                    "VALIDATION_FAILED",
+                    f"pack {pack.name!r} extends another pack and declares no operating "
+                    "block; declare one before adding roles",
+                    {"pack": pack.name},
+                )
+            operating = {"version": 2}
+        elif not isinstance(operating, dict):
             raise WriteRefused(
                 "VALIDATION_FAILED",
-                f"pack {pack.name!r} extends another pack and declares no operating "
-                "block; declare one before adding roles",
+                f"pack {pack.name!r} has an operating block that is not a mapping",
+                {"pack": pack.name},
+            )
+        operating_version = operating.get("version")
+        if operating_version not in (1, 2, 3):
+            raise WriteRefused(
+                "VALIDATION_FAILED",
+                f"pack {pack.name!r} has an unknown operating version "
+                f"{operating_version!r}; roles need operating version 2 or 3",
+                {"pack": pack.name},
+            )
+        if operating_version == 3 and pack_version < 3:
+            raise WriteRefused(
+                "VALIDATION_FAILED",
+                f"pack {pack.name!r} operating version 3 needs pack version 3",
                 {"pack": pack.name},
             )
         roles = starter_roles(pack)
         parse_roles(roles, pack)
-        document["operating"] = {**(operating or {}), "version": 2, "roles": roles}
+        merged = {**operating, "roles": roles}
+        if operating_version != 3:
+            merged["version"] = 2
+        document["operating"] = merged
         data = yaml.safe_dump(document, sort_keys=False, allow_unicode=True).encode("utf-8")
         rewritten.append(Op(op.path, data, op.expect))
     return rewritten
