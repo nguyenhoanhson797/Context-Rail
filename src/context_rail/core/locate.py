@@ -234,6 +234,9 @@ def _is_sha(text: str) -> bool:
 def _worktree_git_dir(store: Path) -> tuple[Path, Path] | None:
     """``(this worktree's git dir, worktree root)``, or None outside git."""
     for directory in (store, *store.parents):
+        # A stray ``.git`` at a drive root must not capture every temp store.
+        if directory == directory.parent:
+            break
         marker = directory / ".git"
         try:
             os.lstat(marker)
