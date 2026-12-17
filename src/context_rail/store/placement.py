@@ -732,11 +732,13 @@ def is_scoped_skill(path: str) -> bool:
 
 
 def is_rendered_artifact(path: str) -> bool:
-    """A rendered workspace artifact: bot AGENTS.md and skill copies."""
+    """A rendered workspace artifact: bot AGENTS.md, skill copies and task context."""
     parts = PurePosixPath(path).parts
     if len(parts) == 3 and parts[0] == "bots" and parts[2] == "AGENTS.md":
         return True
-    return len(parts) >= 3 and parts[0] == "bots" and parts[2] == "skills"
+    if len(parts) >= 3 and parts[0] == "bots" and parts[2] == "skills":
+        return True
+    return len(parts) == 3 and parts[0] == "tasks" and parts[2] == "CONTEXT.md"
 
 
 def _kind_of(node: _Node) -> str | None:

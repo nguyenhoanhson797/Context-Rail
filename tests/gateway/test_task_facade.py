@@ -128,7 +128,7 @@ def test_today_lists_assigned_tasks_in_queue_order_and_open_handoffs(
     ]
 
 
-def test_task_read_returns_pointers_and_not_brief_or_memory_content(
+def test_task_read_returns_context_and_pointers_without_memory_content(
     role_store: SimpleNamespace,
 ) -> None:
     store = role_store.store
@@ -168,8 +168,10 @@ def test_task_read_returns_pointers_and_not_brief_or_memory_content(
     assert value["command"] == f"rail task start {role_store.o1}"
     assert "step" not in value
     assert "loop" not in value
+    assert value["context"]["path"] == f"tasks/{role_store.o1}/CONTEXT.md"
+    assert "Secret brief body" in value["context"]["text"]
+    assert not (store / value["context"]["path"]).exists()
     text = json.dumps(value)
-    assert "Secret brief body" not in text
     assert "Private memory body" not in text
 
 

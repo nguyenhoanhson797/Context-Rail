@@ -87,15 +87,19 @@ def test_the_root_cto_packet_uses_the_project_root_and_start_is_overview(
     workspace = packet["value"]["workspace"]
     assert workspace["cwd"] == str(root)
     assert workspace["marker"]["path"] == str(root / ".rail-workspace.json")
+    assert packet["value"]["context"] == {"path": f"tasks/{role_store.o1}/CONTEXT.md"}
 
     token = open_test_session(store, "root")
     with caller_identity(None, None, session=token):
         started = invoke("start", {}, store=store)
         shown = invoke("bot show", {"bot": "root"}, store=store)
+        shown_task = invoke("task", {"item": role_store.o1}, store=store)
     assert is_ok(started), started
     assert started["value"]["view"] == "overview"
     assert is_ok(shown), shown
     assert shown["value"]["workspace_root"] == str(root)
+    assert is_ok(shown_task), shown_task
+    assert shown_task["value"]["context"]["path"] == f"tasks/{role_store.o1}/CONTEXT.md"
 
 
 def test_the_root_cto_grants_a_worker_with_the_right_lineage(

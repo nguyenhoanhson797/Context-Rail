@@ -23,6 +23,7 @@ from context_rail.gateway.handlers.common import (
     read_row_refusal,
     template_body,
 )
+from context_rail.gateway.handlers.workspace import task_context_view
 from context_rail.gateway.role_guard import check_assignment
 from context_rail.kernel import structure
 from context_rail.kernel.lifecycle import category_of
@@ -112,7 +113,7 @@ def today(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
 
 
 def task(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
-    """One task's delta: state, evidence, next command and workspace pointers."""
+    """One task's delta: state, evidence, next command, context and pointers."""
     slug = _task_slug(ctx, args)
     row = _task_row(ctx, slug)
     refused = read_row_refusal(ctx, slug, path=row["path"], preset=row["preset"])
@@ -141,6 +142,7 @@ def task(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
             _pointer(doc)
             for doc in _task_docs(ctx, slug, "bot-handoff", limit, open_only=True)
         ],
+        "context": task_context_view(ctx, slug),
     }
 
 

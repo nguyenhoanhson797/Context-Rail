@@ -33,6 +33,13 @@ def _start(store: Path, bot: str, *, task: str | None = None, **args: Any) -> di
 def test_a_bound_bot_gets_its_task_and_the_next_command(role_store: SimpleNamespace) -> None:
     store = role_store.store
     _grant(store, "chief", "sprint-lead", role_store.orders)
+    with as_human():
+        brief = invoke(
+            "task brief",
+            {"item": role_store.o2, "text": "Bound brief body."},
+            store=store,
+        )
+    assert is_ok(brief), brief
 
     started = _start(store, "chief", task=role_store.o2)
 
@@ -43,6 +50,31 @@ def test_a_bound_bot_gets_its_task_and_the_next_command(role_store: SimpleNamesp
     assert value["next_step"]["command"] == f"rail task start {role_store.o2}"
     assert value["next_step"]["why"]
     assert role_store.o2 in value["text"]
+    assert value["context"]["path"] == f"tasks/{role_store.o2}/CONTEXT.md"
+    assert "Bound brief body." in value["context"]["text"]
+    assert value["text"].count("## Context") == 1
+    assert "Bound brief body." in value["text"]
+    assert not (store / value["context"]["path"]).exists()
+
+
+def test_bot_start_bounds_context_to_max_chars(role_store: SimpleNamespace) -> None:
+    store = role_store.store
+    _grant(store, "chief", "sprint-lead", role_store.orders)
+    with as_human():
+        brief = invoke(
+            "task brief",
+            {"item": role_store.o2, "text": "word " * 900},
+            store=store,
+        )
+    assert is_ok(brief), brief
+
+    started = _start(store, "chief", task=role_store.o2, max_chars=500)
+
+    assert is_ok(started), started
+    value = started["value"]
+    assert len(value["text"]) <= 500
+    assert value["context"]["truncated"] is True
+    assert len(value["context"]["text"]) <= 500
 
 
 def test_an_unbound_bot_gets_its_first_assigned_task(role_store: SimpleNamespace) -> None:

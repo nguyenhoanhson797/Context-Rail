@@ -179,7 +179,7 @@ def test_packet_writes_no_store_file_marker_or_session(fleet: SimpleNamespace) -
 
     assert is_ok(result), result
     value = result["value"]
-    assert value["schema"] == 1
+    assert value["schema"] == 2
     assert "token" not in value
     assert "session" not in json.dumps(value)
     assert _store_files(store) == before
@@ -289,10 +289,11 @@ def test_packet_matches_a_hosted_open_and_lists_path_only_pointers(
         "brief",
         "memory",
         "handoffs",
+        "context",
         "open",
         "completion",
     }
-    assert packet["schema"] == 1
+    assert packet["schema"] == 2
     assert packet["bot"] == "impl-h"
     assert packet["role"] == "implementer"
     assert packet["anchor"] == fleet.o1
@@ -304,7 +305,7 @@ def test_packet_matches_a_hosted_open_and_lists_path_only_pointers(
         "assigned_to": "unassigned",
         "actionable": True,
     }
-    cwd = str((store / "tasks" / fleet.o1).resolve())
+    cwd = str((store / "bots" / "impl-h").resolve())
     assert packet["workspace"] == {
         "mode": "hosted",
         "harness_owned": True,
@@ -341,6 +342,7 @@ def test_packet_matches_a_hosted_open_and_lists_path_only_pointers(
         reply["value"]["path"],
     }
     assert old["value"]["path"] not in packet["handoffs"]
+    assert packet["context"] == {"path": f"tasks/{fleet.o1}/CONTEXT.md"}
     assert packet["open"] == f"rail bot open impl-h --task {fleet.o1} --print-env"
     assert packet["completion"] == [
         "rail task submit",
@@ -356,7 +358,8 @@ def test_packet_matches_a_hosted_open_and_lists_path_only_pointers(
     ):
         assert body not in text
     assert "token" not in text.lower()
-    assert not (Path(packet["workspace"]["cwd"]) / "AGENTS.md").exists()
+    assert not (store / "tasks" / fleet.o1 / "AGENTS.md").exists()
+    assert not (store / "tasks" / fleet.o1 / "CONTEXT.md").exists()
 
     with as_human():
         opened = invoke(
@@ -369,9 +372,12 @@ def test_packet_matches_a_hosted_open_and_lists_path_only_pointers(
     assert opened["value"]["task"] == packet["task"]
     assert opened["value"]["marker"]["store"] == str(store.resolve())
     assert opened["value"]["marker"]["schema"] == 1
+    assert "hosted" in opened["value"]["note"]
+    assert "RAIL_SESSION" in opened["value"]["note"]
     assert Path(packet["workspace"]["cwd"]).is_dir()
-    assert not (Path(packet["workspace"]["cwd"]) / "AGENTS.md").exists()
-    assert (store / "bots" / "impl-h" / "AGENTS.md").is_file()
+    assert (Path(packet["workspace"]["cwd"]) / "AGENTS.md").is_file()
+    assert (store / "tasks" / fleet.o1 / "CONTEXT.md").is_file()
+    assert not (store / "tasks" / fleet.o1 / "AGENTS.md").exists()
 
 
 def test_packet_reports_a_recorded_external_pointer_and_this_bot_assignment(

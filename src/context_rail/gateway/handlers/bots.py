@@ -36,9 +36,12 @@ from context_rail.gateway.handlers.workspace import (
     bot_folder_rel,
     effective_skill_paths,
     is_master_role,
+    managed_target,
     render_targets,
     renderable_skills,
     root_workspace,
+    task_context_payload,
+    task_context_rel,
     task_folder_rel,
 )
 from context_rail.gateway.human_gate import is_root_cto, warn_human_only
@@ -541,9 +544,13 @@ def bot_open(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
             "session": token,
         }
         value["note"] = (
-            "write the marker as .rail-workspace.json in the workspace root and "
+            "write the marker as .rail-workspace.json in the workspace root "
+            "(the bot folder for hosted, the project root for the master) and "
             "put the token in RAIL_SESSION for the process that should act as "
-            "the bot; never paste it into a conversation"
+            "the bot; when several hosted task sessions share one bot folder, "
+            "give each process its own RAIL_SESSION and use the marker only "
+            "for a task that relies on cwd; the rail reads the marker and "
+            "never writes it; never paste it into a conversation"
         )
     return value
 
@@ -600,7 +607,9 @@ def bot_render(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]
             },
         )
     role = _role_for(ctx, target)
-    tasks = [entry["task"] for entry in _task_sessions(ctx.store, seat)]
+    tasks = list(
+        dict.fromkeys(entry["task"] for entry in _task_sessions(ctx.store, seat))
+    )
     rendered = _render_hosted(ctx, target, role, tasks, force=force, key=args.get("key"))
     value = {"seat": seat, "workspace": "hosted", **rendered}
     if ctx.attestation is not None:
@@ -988,15 +997,11 @@ def bot_packet(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]
         )
     _check_card_view(ctx, ctx.identity, target)
     allowed = claim.check_claim(ctx, target, task)
-    folder = task_folder_rel(ctx, task)
     cwd: str | None = None
     if is_master_role(ctx, target.role):
         cwd = str(root_workspace(ctx.store))
     elif target.workspace == "hosted":
-        if folder is not None:
-            cwd = str((ctx.store / folder).resolve())
-        if cwd is None:
-            cwd = _latest_external_pointer(ctx, target.seat, task)
+        cwd = str((ctx.store / bot_folder_rel(ctx, target.seat)).resolve())
     elif target.workspace == "external":
         cwd = _latest_external_pointer(ctx, target.seat, task)
     marker = {
@@ -1016,7 +1021,7 @@ def bot_packet(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]
         for source in effective_skill_pins(ctx, target.role, target.profile)
     ]
     return {
-        "schema": 1,
+        "schema": 2,
         "bot": target.seat,
         "role": target.role,
         "anchor": target.anchor,
@@ -1040,6 +1045,7 @@ def bot_packet(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]
         "brief": brief[0]["path"] if brief else None,
         "memory": [doc["path"] for doc in memory],
         "handoffs": [doc["path"] for doc in handoffs],
+        "context": {"path": task_context_rel(ctx, task)},
         "open": f"rail bot open {target.seat} --task {task} --print-env",
         "completion": [
             "rail task submit",
@@ -1132,9 +1138,20 @@ def _render_hosted(
     force: bool,
     key: str | None,
 ) -> dict[str, Any]:
-    """Render one hosted bot's AGENTS.md and effective skill copies."""
+    """Render one hosted bot's workspace and the context of its open tasks."""
     skills = renderable_skills(ctx, target)
     targets = _bot_workspace_targets(ctx, target, role, skills)
+    for task in tasks:
+        rel = task_context_rel(ctx, task)
+        if rel is None:
+            raise WriteRefused(
+                "VALIDATION_FAILED",
+                "this pack does not place a task brief in a task workspace",
+                {"reason": "task_workspace_missing", "preset": "bot-brief"},
+            )
+        targets.append(
+            managed_target(rel, task_context_payload(ctx, task))
+        )
     rendered = render_targets(ctx, targets, force=force, key=key)
     rendered["tasks"] = list(tasks)
     return rendered

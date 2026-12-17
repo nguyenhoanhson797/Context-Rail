@@ -10,7 +10,7 @@ from typing import Any
 from context_rail.core.result import is_ok
 from context_rail.gateway.gateway import invoke
 from context_rail.store.location import MARKER_NAME
-from helpers import as_human, open_test_session, run_cli
+from helpers import as_human, edit_roles, open_test_session, run_cli
 
 
 def grant(
@@ -256,3 +256,29 @@ def test_a_hosted_open_writes_no_marker(
     assert set(opened["marker"]) == {"schema", "store", "session"}
     assert set(store.parent.rglob(MARKER_NAME)) == before
     assert (store / "tasks" / role_store.o1).is_dir()
+    assert (store / "tasks" / role_store.o1 / "CONTEXT.md").is_file()
+    assert not (store / "tasks" / role_store.o1 / "AGENTS.md").exists()
+
+
+def test_two_hosted_tasks_share_cwd_and_use_their_own_session(
+    role_store: SimpleNamespace,
+) -> None:
+    store = role_store.store
+    edit_roles(store, lambda roles: roles["sprint-lead"].update({"workspace": "write"}))
+    grant(store, "chief-h", "sprint-lead", role_store.orders, "hosted")
+    first = open_bot(store, "chief-h", task=role_store.o1)
+    second = open_bot(store, "chief-h", task=role_store.o2)
+    cwd = store / "bots" / "chief-h"
+    write_marker(cwd, first["marker"])
+
+    by_marker = run_cli(cwd, "task")
+    by_env = run_cli(
+        cwd, "task", env={"RAIL_SESSION": second["token"]}
+    )
+
+    assert by_marker.returncode == 0, by_marker.stderr or by_marker.stdout
+    assert json.loads(by_marker.stdout)["value"]["slug"] == role_store.o1
+    assert by_env.returncode == 0, by_env.stderr or by_env.stdout
+    assert json.loads(by_env.stdout)["value"]["slug"] == role_store.o2
+    assert first["token"] not in by_marker.stdout + by_marker.stderr
+    assert second["token"] not in by_env.stdout + by_env.stderr

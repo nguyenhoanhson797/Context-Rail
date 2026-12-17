@@ -102,11 +102,21 @@ def _bot_start(ctx: Context, max_chars: int) -> dict[str, Any]:
             "Open handoffs: "
             + ", ".join(f"{entry['slug']} \"{entry['title']}\"" for entry in today["handoffs"])
         )
+    context = None
+    if slug is not None:
+        from context_rail.gateway.handlers.workspace import task_context_view
+
+        head = "\n\n## Context\n"
+        remaining = max(max_chars - len("\n".join(lines)) - len(head), 0)
+        context = task_context_view(ctx, slug, limit=remaining)
+        if context["text"]:
+            lines.append(f"\n## Context\n{context['text']}")
     return {
         "view": "bot",
         "identity": who,
         "task": task,
         "brief": brief,
+        "context": context,
         "today": {
             "tasks": others,
             "handoffs": today["handoffs"],

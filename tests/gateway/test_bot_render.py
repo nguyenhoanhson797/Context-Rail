@@ -138,9 +138,17 @@ def test_a_hosted_grant_renders_agents_and_skill_copies(
     assert "Write the test first" in skill_body
     assert "Start with a failing test." in skill_body
 
+    context = store / "tasks" / role_store.o1 / "CONTEXT.md"
+    assert not context.exists()
     opened = open_bot(store, "impl-host", role_store.o1)
-    assert opened["rendered"]["written"] == []
+    assert opened["rendered"]["written"] == [f"tasks/{role_store.o1}/CONTEXT.md"]
     assert opened["rendered"]["tasks"] == [role_store.o1]
+    assert context.is_file()
+    assert not (store / "tasks" / role_store.o1 / "AGENTS.md").exists()
+    context_text = context.read_text(encoding="utf-8")
+    assert "Deliver login in small steps." in context_text
+    assert "impl-host" not in context_text
+    assert "skills/" not in context_text
 
     with as_human():
         refreshed = invoke("bot render", {"bot": "impl-host"}, store=store)
@@ -346,8 +354,66 @@ def test_external_and_none_bots_render_nothing(
     open_bot(store, "impl-ext", role_store.o1)
     assert (store / "tasks" / role_store.o1 / "brief.md").is_file()
     assert not (store / "tasks" / role_store.o1 / "AGENTS.md").exists()
+    assert not (store / "tasks" / role_store.o1 / "CONTEXT.md").exists()
     assert not (store / "bots" / "impl-ext" / "skills").exists()
     assert not (store / "bots" / "impl-ext" / "AGENTS.md").exists()
+
+
+def test_hosted_context_renders_refreshes_and_conflicts(
+    role_store: SimpleNamespace,
+) -> None:
+    store = role_store.store
+    grant(store, "impl-ctx", "implementer", role_store.o1, "hosted")
+    with as_human():
+        brief = invoke(
+            "task brief",
+            {"item": role_store.o1, "text": "First brief."},
+            store=store,
+        )
+    assert is_ok(brief), brief
+    open_bot(store, "impl-ctx", role_store.o1)
+    context = store / "tasks" / role_store.o1 / "CONTEXT.md"
+    rel = context.relative_to(store).as_posix()
+    assert "First brief." in context.read_text(encoding="utf-8")
+    text = context.read_text(encoding="utf-8")
+    context.write_text("# Human notes\n\n" + text, encoding="utf-8", newline="\n")
+
+    with as_human():
+        updated = invoke(
+            "task brief",
+            {"item": role_store.o1, "text": "Second brief."},
+            store=store,
+        )
+    assert is_ok(updated), updated
+    with as_human():
+        refreshed = invoke("bot render", {"bot": "impl-ctx"}, store=store)
+    assert is_ok(refreshed), refreshed
+    assert refreshed["value"]["written"] == [rel]
+    rendered = context.read_text(encoding="utf-8")
+    assert rendered.startswith("# Human notes\n")
+    assert "Second brief." in rendered
+
+    context.write_text(
+        rendered.replace("Second brief.", "Tampered brief."),
+        encoding="utf-8",
+        newline="\n",
+    )
+    with as_human():
+        refused = invoke("bot render", {"bot": "impl-ctx"}, store=store)
+    assert refusal(refused) == ("CONFLICT", None)
+    assert refused["error"]["details"]["refused"] == [rel]
+
+    token = open_test_session(store, "impl-ctx")
+    with caller_identity(None, None, session=token):
+        denied = invoke("bot render", {"bot": "impl-ctx", "force": True}, store=store)
+    assert refusal(denied)[0] == "PERMISSION_DENIED"
+
+    with as_human():
+        forced = invoke("bot render", {"bot": "impl-ctx", "force": True}, store=store)
+    assert is_ok(forced), forced
+    restored = context.read_text(encoding="utf-8")
+    assert "Tampered brief." not in restored
+    assert "Second brief." in restored
 
 
 def test_each_hosted_bot_gets_only_its_roles_skills(
