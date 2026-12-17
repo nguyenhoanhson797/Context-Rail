@@ -174,17 +174,25 @@ In role mode:
   than one role-mode store).
 - **Workspace mode is explicit.** `--workspace` defaults to `none` (identity and
   evidence only). `external` keeps the harness's own working directory and
-  places the durable task documents; `hosted` also renders
-  `tasks/<task>/AGENTS.md` and the bot's skill copies. A hosted harness points
-  the bot at the task folder; an external harness opens one session per task and
-  writes the printed `.rail-workspace.json` marker in its workspace root. The
-  recorded `--workspace-path` is evidence only.
+  places the durable task documents; `hosted` renders `bots/<bot>/AGENTS.md`,
+  copies the bot's effective skills to `bots/<bot>/skills/<name>/SKILL.md`, and
+  renders `tasks/<task>/CONTEXT.md` when a hosted task is opened or rendered.
+  The harness points a hosted bot at `bots/<bot>/`; each process working on a
+  different task in that shared bot folder needs its own `RAIL_SESSION`, and the
+  marker is one file per bot root. The root CTO/master works at the project
+  root with root `AGENTS.md` and `.agents/skills/`, never in `bots/<master>/`.
+  An external harness opens one session per task and writes the printed
+  `.rail-workspace.json` marker in its workspace root. The recorded
+  `--workspace-path` is evidence only.
 - **The bot day is a delta.** The chief/harness runs `rail today`, picks a task
   and opens it with `rail bot open <bot> --task <item> --print-env`. The worker
   reads its workspace and runs `rail task`, `rail task start`, work,
-  `rail task submit`; it does not need `today` or `whoami`. A task-bound session
-  is the claim, one live session per task; a successor opens after `bot close`.
-  Handoffs are open until answered with `--reply`.
+  `rail task submit --body-file <file>`, `rail task review --notes-file <file>`;
+  it does not need `today` or `whoami`. `rail task` and `rail start` carry
+  context inline, and `rail bot packet` schema 2 reports only the context path
+  plus the bot folder as `cwd`. A task-bound session is the claim, one live
+  session per task; a successor opens after `bot close`. Handoffs are open until
+  answered with `--reply`; use native messaging for live coordination.
 - **Reach is enforced on reads and writes.** A bot sees its anchor's subtree,
   the ancestors and shared notes its role names, and nothing outside it. `find`,
   `status`, `digest`, `ledger`, `show` and `cto brief` report
@@ -196,19 +204,25 @@ In role mode:
   reach.
 - **Human proof is not a name.** Using a pack, granting a `human: true` role and
   the first grant when no bot exists need the human on a terminal or through the
-  UI, or an agent carrying the human's exact chat words. A session caller on its
-  own can never satisfy those human-only actions. Approval is
-  different: it records the actor that signed it, and the charter's
+  UI, or an agent carrying the human's chat approval. A session caller on its
+  own can never satisfy those human-only actions, except the live root CTO seat
+  holding the derived master role: it sees the full operator surface and gets a
+  `human_only` warning in `warnings` instead of a refusal, may run unattested or
+  relay a quote or faithful summary of the chat approval, and its records keep
+  the real CTO actor with `verified: false`. The hard floors still refuse the
+  root CTO: no `human: true` role, no forged human signature and no direct edit
+  of immutable records, audit or evidence. Workers keep the existing gates.
+  Approval is different: it records the actor that signed it, and the charter's
   `approval.agents` says whether an agent may sign. The operational tools
   (`init`, `ops migrate`, `ops upgrade`, `ops rollback`, `ops adapters render`,
   `ops sync`, `ops pack use`, `ops delegate`, `bot enable` and friends) may also
-  carry the human's exact chat words as `--approved-by`/`--user-approval`; the
-  record marks that claim `verified: false`. A pack action may also need a
-  per-item consent: the human's exact words, bound to the item version they saw.
-  A charter may also delegate named operational actions to one lead; the lead
-  runs only those, only while the approval is current, and every use is
-  recorded. A non-human bot may grant only inside its `can.grant` and write
-  reach.
+  carry a quote or faithful summary of the human's chat approval as
+  `--approved-by`/`--user-approval`; the record marks that claim `verified:
+  false`. A pack action may also need a per-item consent bound to the item
+  version the human saw. A charter may also delegate named operational actions
+  to one lead; the lead runs only those, only while the approval is current, and
+  every use is recorded. A non-human bot may grant only inside its `can.grant`
+  and write reach.
 - **Anonymous is empty.** With no session, no local bot credential and no
   terminal, the caller has read tools and no documents; enable the local bot or
   open a session to work. A tokenless chat-attested caller has no reach either:
@@ -253,15 +267,17 @@ across `basic`, `flow`, `scrum`, `waterfall`, `video`, `portfolio`,
 - **Records are immutable.** Do not edit `records/`.
 - **Human-only stays human by default.** `ops migrate`, `ops pack use`,
   `ops delegate`, `init`, `pack create` and a `--force` render need a human on
-  a terminal or the UI channel, or an agent carrying the human's exact chat
-  words, plus the typed phrase where one applies. In role mode a bot session
-  on its own is never human. `ops upgrade`, `ops adapters render` and
-  `ops rollback` are also available to the live project lead while the charter
-  approval is current; a `delegation` block may narrow or pin them to one lead.
-  The lead then runs them and each use is recorded. `approve`
-  records its signer: a named lead may sign when the charter allows it
-  (`approval.agents: true`, the default), and the record names the human it was
-  made for. The operational tools also accept the human's exact chat words as
+  a terminal or the UI channel, or an agent carrying the human's chat approval,
+  plus the typed phrase where one applies. In role mode a bot session on its
+  own is never human; the live root CTO seat is the documented warning
+  exception and still cannot cross the hard floors above. `ops upgrade`,
+  `ops adapters render` and `ops rollback` are also available to the live
+  project lead while the charter approval is current; a `delegation` block may
+  narrow or pin them to one lead. The lead then runs them and each use is
+  recorded. `approve` records its signer: a named lead may sign when the
+  charter allows it (`approval.agents: true`, the default), and the record
+  names the human it was made for. The operational tools also accept a quote or
+  faithful summary of the human's chat approval as
   `--approved-by`/`--user-approval`; the record marks the claim
   `verified: false`, and `approval.agents: false` still requires a human
   signature for `approve`.

@@ -125,7 +125,7 @@ record names its signer and the human it was made for. In a name-mode store
 `--actor human` records that signature but does not prove a person typed it; a
 role-mode store proves the human through a terminal, the UI channel or a live
 bot, and refuses `--actor`. For `ops upgrade`, `ops adapters render` and
-`approve`, an agent may instead pass the human's exact chat words as
+`approve`, an agent may instead pass a quote or faithful summary of the human's chat approval as
 `--user-approval` (plus `--approved-by` for the two operational actions); the
 record names the agent that relayed them and marks the claim unverified.
 Every registered assignment leaves one workflow-shaped Markdown result record
@@ -567,18 +567,32 @@ rail --actor human ops migrate --source <old> --dir <project>
 A **bot** is one role on one anchor, bound to a session (`seat` is the old name).
 The rail never spawns it; a harness does. The bot keeps its identity in a
 profile actor and its work in a task folder, so context survives a harness
-restart or a worker change.
+restart or a worker change. The live bot holding the pack's derived master role
+is the **root CTO**: it works at the project root with the generated root
+`AGENTS.md` and `.agents/skills/`, never in `bots/<master>/`, and its authority
+comes from its master session or local credential.
 
 ```text
+AGENTS.md                             root CTO/master instructions at the project root
+bots/<bot>/AGENTS.md                  hosted only: fixed bot identity, protocol and skills index
 bots/<bot>/profile.md                 the persona and actor document
-bots/<bot>/skills/<name>/SKILL.md     rendered copies of the role's skills
+bots/<bot>/skills/<name>/SKILL.md     rendered copies of the bot's effective skills
 bots/<bot>/journal/<slug>.md          optional cross-task lessons
 bots/<bot>/inbox/<slug>.md            handoffs addressed to the bot
-tasks/<task>/AGENTS.md                hosted only: identity, brief, protocol, skills
+tasks/<task>/CONTEXT.md               hosted only: task title, brief snapshot and pointers
 tasks/<task>/brief.md                 the task brief, written by the master or human
 tasks/<task>/memory/<slug>.md         durable work memory
 tasks/<task>/handoffs/<slug>.md       master→task and task→master handoffs
 ```
+
+A hosted bot's workspace root is `bots/<bot>/`. Its `AGENTS.md` is fixed per bot
+- identity, write protocol, profile rules and a skills index relative to that
+bot folder - and never names a task slug or brief. Task context is separate:
+`tasks/<task>/CONTEXT.md` is a bounded snapshot of the task, and `rail task` or
+`rail start` also carry context inline for every bot mode without writing a
+file. New stores whose pack declares the bot presets include the `bot:` and
+`task:` placement maps; an older store adopts those maps with its next pack
+adoption.
 
 A grant chooses one of three workspace modes; `none` is the default:
 
@@ -586,10 +600,14 @@ A grant chooses one of three workspace modes; `none` is the default:
   the rest. Use it when the harness already has a bot system.
 - **external** — the harness keeps its working directory. The rail places the
   durable task documents and the bot's documents, and renders no `AGENTS.md`.
-- **hosted** — the rail renders `tasks/<task>/AGENTS.md` and the bot's skill
-  copies; the harness points the bot at the task folder. `rail bot render`
-  refreshes the copies; edited copies are reported and `--force` is human-only
-  or attested.
+- **hosted** — the rail renders `bots/<bot>/AGENTS.md`, copies the bot's
+  effective profile and role skills to `bots/<bot>/skills/<name>/SKILL.md`, and
+  renders `tasks/<task>/CONTEXT.md` when a hosted task is opened or rendered.
+  The harness points each process at the bot folder `bots/<bot>/`; when several
+  tasks share that cwd, give each process its own `RAIL_SESSION`, since the
+  marker is one file per bot root. `rail bot render` refreshes the persistent
+  bot workspace and every open task context; edited copies are reported and
+  `--force` is human-only, attested, or a warning for the root CTO.
 
 The daily reads are deltas, not a second workspace:
 
@@ -604,15 +622,20 @@ reach in queue order, each entry's spawn command, open handoff pointers and
 stale task folders; it omits identity, the brief, skills and memory. The chief
 picks a task and runs its spawn command, `rail bot open <bot> --task <item>
 --print-env`. A lead delegates a task to a native sub-agent with the read-only,
-bounded `rail bot packet <bot> --task <item>`: it reports eligibility booleans,
-the workspace mode, root and marker path, the agent surface and visible tools,
-path-only skill, brief, memory and open-handoff pointers, and the open and
-completion commands. It includes no token, session secret, marker content or
-document body and writes nothing. `rail task` returns the current step, the
-evidence it needs, the waiting or blocked reason, the exact next command and
-pointers to `brief.md` and `memory/`. A worker in a task workspace does not
-need `today` or `whoami`: it reads its workspace files. `rail bot whoami` is a
-harness diagnostic, not the first step.
+bounded `rail bot packet <bot> --task <item>` (schema 2): it reports eligibility
+booleans, the workspace mode, root and marker path, the hosted bot folder as
+`cwd`, the agent surface and visible tools, path-only skill, brief, memory,
+open-handoff and context pointers, and the open and completion commands. It
+includes no token, session secret, marker content or document body and writes
+nothing. `rail task` returns the current step, the evidence it needs, the
+waiting or blocked reason, the exact next command, context `{path, text,
+truncated}` and pointers to `brief.md` and `memory/`; `rail start` returns the
+same bounded context once. A worker in a task workspace does not need `today`
+or `whoami`: it reads its workspace files. `rail bot whoami` is a harness
+diagnostic, not the first step. The CTO prefers native delegation to track,
+plan, steer and delegate work: each bot is a sub-project at `bots/<bot>/` that
+knows the project root and store, native messaging is for live coordination,
+and a handoff is for durable requests.
 
 One live task session is the claim, opened only through `rail bot open --task`.
 A task is eligible when it is in the bot's reach, not terminal, has no live
@@ -684,9 +707,17 @@ Human-only actions - using a pack, granting a `human: true` role, and the first
 grant when no bot exists yet - need the human on a terminal or through the UI,
 or the human's chat approval carried by an agent (below). A bot session on its
 own never satisfies these, and neither does the local agent credential, which
-is a bot session, not the human. Approval is different: a project-anchored
-lead bot may sign it with its own session when the charter allows it, and the
-record names the signer and the human it was made for.
+is a bot session, not the human. The one exception is the live **root CTO**
+seat holding the derived master role: it sees the full operator surface, and a
+human-only gate becomes a `human_only` warning in the result (the CLI prints
+warnings to stderr and still exits 0) instead of a refusal. It may run without
+an attestation or relay the human's chat approval; its records keep the real
+CTO actor and never claim a human signature. The hard floor still refuses the
+root CTO: it cannot grant or hold a `human: true` role, forge a human signature,
+or edit immutable records, audit or evidence. Workers keep the existing role,
+reach and human gates. Approval is different: a project-anchored lead bot may
+sign it with its own session when the charter allows it, and the record names
+the signer and the human it was made for.
 
 The operational tools a human otherwise runs on a terminal accept a chat
 attestation, so a human does not have to run the CLI for them: `init`,
@@ -699,21 +730,21 @@ attestation, so a human does not have to run the CLI for them: `init`,
 
 ```bash
 rail ops upgrade --confirm "UPGRADE store" \
-  --approved-by "Ada" --user-approval "Yes, upgrade the store."
+  --approved-by "Ada" --user-approval "Ada approved the upgrade in chat."
 rail bot enable impl-1 --role implementer --anchor send-invoice \
-  --approved-by "Ada" --user-approval "Yes, bind the local bot."
+  --approved-by "Ada" --user-approval "Ada approved binding the local bot."
 rail approve charter --confirmer "Ada" \
-  --user-approval "Yes, approve the charter." \
+  --user-approval "Ada approved the charter." \
   --confirm "APPROVE charter"
 ```
 
-The agent must have asked in chat first; it passes the human's exact words. The
-record keeps `approved_by`, the verbatim text, the agent that relayed it and
-`verified: false`. This is evidence, not a signature: an agent that invents the
-words can still pass the gate. A charter with `approval.agents: false` still
-requires a human signature for `approve`, so chat words cannot open that floor.
-The same command without `--user-approval` keeps the older human-channel and
-delegation behaviour.
+The agent must have asked in chat first; it passes a quote or faithful summary
+of the human's approval. The record keeps `approved_by`, the relayed text, the
+agent that relayed it and `verified: false`. This is evidence, not a signature:
+an agent that invents the approval can still pass the gate. A charter with
+`approval.agents: false` still requires a human signature for `approve`, so chat
+attestation cannot open that floor. The same command without `--user-approval`
+keeps the older human-channel and delegation behaviour.
 
 A pack can also ask for a per-item consent before a specific action. The agent
 asks the human in chat; when the human answers in their own words, the lead
@@ -750,8 +781,8 @@ delegate, so they stay human-only on a bot session — but an agent carrying the
 human's chat approval may run them attested, as above. A store whose charter
 cannot load cannot delegate either: the human repairs it.
 
-Set or narrow it with `ops delegate` (human-only, or attested with the human's
-chat words), then approve the edited charter:
+Set or narrow it with `ops delegate` (human-only, attested, or a warning for the
+root CTO), then approve the edited charter:
 
 ```bash
 rail show charter                       # copy doc.etag

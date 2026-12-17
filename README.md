@@ -85,13 +85,20 @@ rebuilds it from the files.
   evidence, not a sandbox: a diff outside it is a review question the reviewer
   must see.
 - **A durable task workspace.** A bot grant chooses `none` (the default),
-  `external` or `hosted`. `hosted` renders `tasks/<task>/AGENTS.md` and skill
-  copies; `external` keeps the harness's own directory and places the task's
-  brief, memory and handoffs; `none` uses the rail only for identity and
-  evidence. The harness runs `rail today`, opens one task session per item, and
-  the worker runs `rail task`, `rail task start` and `rail task submit`. The
-  workspace marker resolves the store, bot and task from the working directory,
-  and a handoff is a durable document rather than a chat message.
+  `external` or `hosted`. The root CTO/master works at the project root with
+  root `AGENTS.md` and `.agents/skills/`, never in `bots/<master>/`. A hosted
+  bot works in `bots/<bot>/`, where `bots/<bot>/AGENTS.md` is its fixed
+  instruction and `tasks/<task>/CONTEXT.md` is the task context snapshot;
+  `rail task` and `rail start` also return task context inline, and `rail bot
+  packet` schema 2 gives its path plus the bot folder as `cwd`. `external` keeps
+  the harness's own directory and places the task's brief, memory and handoffs;
+  `none` uses the rail only for identity and evidence. The harness runs
+  `rail today`, opens one task session per item, and the worker runs `rail task`,
+  `rail task start`, `rail task submit --body-file <file>` and
+  `rail task review --notes-file <file>`. A workspace marker resolves the store,
+  bot and task from its root; when one hosted bot works several tasks in its
+  shared bot folder, each process uses its own `RAIL_SESSION`. A handoff is a
+  durable document rather than a chat message.
 - **A relay across models and tools.** State lives in Git, not chat history.
   Plan with one model, implement with another, review with a third. Each
   candidate and result can record the model and harness that produced it; the

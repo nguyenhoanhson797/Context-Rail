@@ -149,11 +149,23 @@ The grant's `--workspace` is the three-mode choice; it defaults to `none`:
 - **external** — the harness keeps its own working directory. The rail places
   the task's durable documents (brief, work memory, handoffs) and the bot's
   documents, and renders no `AGENTS.md`.
-- **hosted** — for a harness with no bot system. The rail renders
-  `tasks/<task>/AGENTS.md` (identity, brief summary, write protocol, skills
-  index) and `bots/<bot>/skills/<name>/SKILL.md`, and the harness points the
-  bot at the task folder. `rail bot render <bot>` refreshes those copies;
-  hand edits are preserved unless a human forces the rewrite.
+- **hosted** — for a harness with no bot system. The bot's workspace root is
+  `bots/<bot>/`: the rail renders `bots/<bot>/AGENTS.md` (fixed identity, write
+  protocol, profile rules and a relative skills index), copies the bot's
+  effective profile and role skills to `bots/<bot>/skills/<name>/SKILL.md`, and
+  renders `tasks/<task>/CONTEXT.md` when a hosted task is opened or rendered.
+  `rail bot render <bot>` refreshes the persistent workspace and open task
+  contexts; prose outside the managed blocks is preserved and edited payloads
+  refuse until a human forces the rewrite.
+
+The root CTO/master works at the project root with root `AGENTS.md` and
+`.agents/skills/`, never in `bots/<master>/`; its authority comes from the live
+master session or local credential. New stores of a pack declaring bot presets
+include the `bot:` and `task:` placement maps; older stores adopt them with
+their next pack adoption. The CTO prefers native delegation to track, plan,
+steer and delegate: each bot is a sub-project at `bots/<bot>/` that knows the
+project root and store, native messaging is for live coordination, and a
+handoff is for durable requests.
 
 The **daily flow** is the bot delta, not a second workspace:
 
@@ -167,22 +179,25 @@ master:         rail bot grant, rail task assign, rail task brief, rail task han
   unclaimed tasks in the bot's reach in queue order, each entry's spawn
   command, open handoff pointers and stale task folders. It omits identity,
   the brief, skills and memory.
-- The read-only `rail bot packet <bot> --task <item>` is a lead's launch
-  packet for a native sub-agent: eligibility booleans, workspace mode, root
-  and `.rail-workspace.json` path, agent surface and visible tools, path-only
-  skill/brief/memory/handoff pointers, and the `rail bot open <bot> --task
-  <item> --print-env` open command plus completion commands. It never carries
-  a token, session secret, marker content or document body and writes
-  nothing.
+- The read-only `rail bot packet <bot> --task <item>` (schema 2) is a lead's
+  launch packet for a native sub-agent: eligibility booleans, workspace mode,
+  root and `.rail-workspace.json` path, the hosted bot folder as `cwd`, agent
+  surface and visible tools, path-only skill/brief/memory/handoff/context
+  pointers, and the `rail bot open <bot> --task <item> --print-env` open
+  command plus completion commands. It never carries a token, session secret,
+  marker content or document body and writes nothing.
 - `rail task [<item>]` returns the current step, the evidence it needs, the
-  waiting or blocked reason, the exact next command and pointers to
-  `brief.md`/`memory/`. It never repeats the brief or the bot's identity.
+  waiting or blocked reason, the exact next command, `context: {path, text,
+  truncated}` (the current brief and pointers, read-only) and pointers to
+  `brief.md`/`memory/`. `rail start` returns the same bounded context once in
+  the bot view without creating a file.
 - A task-bound worker does not need `today` or `whoami`: it reads its workspace
   files and asks `rail task`. `rail bot whoami` is a diagnostic for a harness,
   not the first step.
 - `rail task start`, `rail task submit --commit <sha> --body-file <file>`,
-  `rail task review`, `rail task block`, `rail task note`, `rail task brief`,
-  `rail task assign` and `rail task handoff` are the bot's working vocabulary.
+  `rail task review --notes-file <file>`, `rail task block`, `rail task note`,
+  `rail task brief`, `rail task assign` and `rail task handoff` are the bot's
+  working vocabulary; submit and review have no `--body` or `--notes` flag.
   `task submit` writes the candidate and result in one commit when both are
   owed, or the result alone when an in-flight candidate exists.
 - One live task session is the claim on a task, opened only by `rail bot open
@@ -199,19 +214,27 @@ master:         rail bot grant, rail task assign, rail task brief, rail task han
   coordination and a handoff only when the message must survive the session or
   cross harnesses.
 
-**Harness shapes.** A hosted harness points the bot at
-`context-rail/tasks/<task>/AGENTS.md` and opens one session per task. An
-external harness keeps its own workspaces, grants `--workspace external`, opens
-one session per task and writes the printed `.rail-workspace.json` payload
-(`{"schema": 1, "store": ..., "session": ...}`) into its workspace root; the
-recorded `--workspace-path` is evidence only, never a path the engine reads. A
-none harness keeps its own bot system and uses the rail only for identity and
+**Harness shapes.** A hosted harness points each process at
+`context-rail/bots/<bot>/`, where the fixed `AGENTS.md` loads automatically and
+`tasks/<task>/CONTEXT.md` carries the task snapshot. Several tasks of the same
+hosted bot share the bot-folder cwd, so give each process its own
+`RAIL_SESSION`; the marker is one file per bot root and is only needed for a
+task that relies on cwd. A root CTO/master works at the project root with root
+`AGENTS.md` and `.agents/skills/`, not in a bot folder. An external harness
+keeps its own workspaces, grants `--workspace external`, opens one session per
+task and writes the printed `.rail-workspace.json` payload (`{"schema": 1,
+"store": ..., "session": ...}`) into its workspace root; the recorded
+`--workspace-path` is evidence only, never a path the engine reads. A none
+harness keeps its own bot system and uses the rail only for identity and
 evidence. In every mode the marker lets a `rail` call resolve cwd → store, bot
 and task without environment variables; the rail prints the payload and never
 writes it.
 
 **Native orchestration stays native.** Spawning, sub-agents, model choice,
-planning, live messaging and worktrees belong to the harness. A bot's
+planning, live messaging and worktrees belong to the harness. The CTO prefers
+its native delegation tool to track, plan, steer and delegate work; each bot is
+a sub-project at `bots/<bot>/` that knows the project root and store, live
+coordination uses native messaging, and durable requests use handoffs. A bot's
 sub-agents share its session; the records carry the bot id and the effort
 block can carry model/harness metadata. The rail models no sub-agents and no
 chat bus.
@@ -222,7 +245,7 @@ chat bus.
 - `rail bot enable` is the one setup step. It grants the bot if needed and
   writes a local credential; the CLI and MCP server use it for non-terminal
   callers. A human runs it on a terminal or in the local UI, or the agent runs
-  it with `--approved-by "<human>" --user-approval "<their exact words>"` after
+  it with `--approved-by "<human>" --user-approval "<quote or summary>"` after
   asking in chat. The credential is local to the store, so any process that can
   read the store's local directory can act as the bot; use explicit sessions
   when that is not acceptable.
@@ -237,18 +260,25 @@ chat bus.
 - Human-only actions need the human on a terminal or the UI channel, never a
   bot session on its own — unless the approved charter names the caller's lead
   bot in `delegation` and lists that exact action. Then the lead may run it,
-  and a `delegation.used` record names the delegate and the human. The
-  operational tools (`init`, `ops migrate`, `ops upgrade`, `ops rollback`,
-  `ops adapters render`, `ops sync`, `ops pack use`, `ops delegate`,
-  `bot enable`, `bot disable`, `bot grant`, `bot render`, `bot close`) also
-  accept the human's exact chat words as `--approved-by`/`--user-approval`;
-  the record marks the claim `verified: false`. The first bot grant
-  when no bot exists is human-only or attested; after that a bot grants only
-  inside its `can.grant` and write reach. The human sets the block with
-  `rail ops delegate <bot> --action <id> --expect <charter-etag> --confirm
-  "DELEGATE <bot>"` (or the agent runs it attested). `--force`, `ops pack use`,
-  `ops migrate` and `init` stay human on a bot session: they replace or create
-  the boundary itself.
+  and a `delegation.used` record names the delegate and the human. The live
+  root CTO seat holding the derived master role is the exception: it sees the
+  full operator surface, and a human-only gate becomes a `human_only` warning
+  in `warnings` (CLI prints it to stderr and exits 0) instead of a refusal. It
+  may run unattested or relay a quote or faithful summary of the human's chat
+  approval, keeping the real CTO actor and `verified: false`; it still cannot
+  grant or hold a `human: true` role, forge a human signature or edit
+  immutable records/audit/evidence. Workers keep the role, reach and human
+  gates. The operational tools (`init`, `ops migrate`, `ops upgrade`,
+  `ops rollback`, `ops adapters render`, `ops sync`, `ops pack use`,
+  `ops delegate`, `bot enable`, `bot disable`, `bot grant`, `bot render`,
+  `bot close`) also accept a quote or faithful summary of the human's chat
+  approval as `--approved-by`/`--user-approval`; the record marks the claim
+  `verified: false`. The first bot grant when no bot exists is human-only or
+  attested; after that a bot grants only inside its `can.grant` and write
+  reach. The human sets the block with `rail ops delegate <bot> --action <id>
+  --expect <charter-etag> --confirm "DELEGATE <bot>"` (or the agent runs it
+  attested). `--force`, `ops pack use`, `ops migrate` and `init` stay human on
+  a bot session: they replace or create the boundary itself.
 - A pack without roles is compat mode: the name-based `--actor` behaviour is
   unchanged and the bot commands refuse with the `ops pack use` hint.
 
@@ -438,7 +468,7 @@ Exact flags: `references/commands.md` in this skill.
 | “the charter is not approved; nothing executes yet” | `rail approve charter --confirm "APPROVE charter" --confirmer "<you>"`; add `--actor human` when the charter requires a human signature |
 | “the item has no consent for its current version” | Ask the human, then record their exact words: `rail consent <item> --on-behalf-of "<you>" --text "<their words>" --expect <etag>`; an edit needs a new answer |
 | `actor_required` on a write | Name yourself: `--actor <name>` or `RAIL_ACTOR`; an unnamed caller can only read |
-| `profile key 'model' was removed; run rail ops upgrade` | The store predates the runtime-neutral engine; run it with the human's chat approval (`--approved-by <human> --user-approval "<their exact words>"`), or a human runs `--actor human ops upgrade --confirm "UPGRADE store"` in a name-mode store / `ops upgrade --confirm "UPGRADE store"` in a terminal or the local UI in a role-mode store |
+| `profile key 'model' was removed; run rail ops upgrade` | The store predates the runtime-neutral engine; run it with the human's chat approval (`--approved-by <human> --user-approval "<quote or summary>"`), or a human runs `--actor human ops upgrade --confirm "UPGRADE store"` in a name-mode store / `ops upgrade --confirm "UPGRADE store"` in a terminal or the local UI in a role-mode store |
 | `AMBIGUOUS_FOCUS` | Two containers match the focus; pass `--into <id>` or finish one |
 | `NO_FOCUS` on `add` | The pack needs a parent; start the container or pass `--rel part_of=<container>` |
 | `approval_mismatch` after a pack upgrade | The semantic digest changed; reapprove `pack:<name>` then the charter |

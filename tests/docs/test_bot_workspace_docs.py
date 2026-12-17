@@ -121,3 +121,40 @@ def test_reserved_bot_names_are_documented() -> None:
         flat = _flat(rel)
         assert "reserved-word rule" in flat, rel
         assert "`bot` and `seat` are reserved" in flat, rel
+
+
+def test_the_docs_describe_the_cto_root_and_bot_workspaces() -> None:
+    combined = "\n".join(_flat(rel) for rel in _MAIN)
+    for phrase in (
+        "bots/<bot>/AGENTS.md",
+        "tasks/<task>/CONTEXT.md",
+        "bots/<bot>/",
+        "project root",
+        "RAIL_SESSION",
+        "schema 2",
+        "human_only",
+        "warnings",
+        "native delegation",
+        "bot:",
+        "task:",
+        "--body-file",
+        "--notes-file",
+    ):
+        assert phrase in combined, phrase
+    assert "tasks/<task>/AGENTS.md" not in combined
+    for rel in (
+        "docs/how-it-works.md",
+        "docs/agent-onboarding/references/commands.md",
+        "skills/context-rail/SKILL.md",
+    ):
+        flat = _flat(rel)
+        assert "CONTEXT.md" in flat, rel
+        assert "tasks/<task>/AGENTS.md" not in flat, rel
+    for rel in (
+        "docs/agent-onboarding/README.md",
+        "docs/how-it-works.md",
+        "skills/context-rail/SKILL.md",
+    ):
+        flat = _flat(rel)
+        assert "human_only" in flat or "human-only" in flat, rel
+        assert "verified: false" in flat, rel
