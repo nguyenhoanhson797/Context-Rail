@@ -181,6 +181,23 @@ repository.
 - Lean testing: choose the smallest sufficient check; prefer existing tests and
   checks; add a permanent test only when it guards a named failure and asserts an
   externally required property; when a new test is warranted, see it fail first.
+- Do not default to TDD. Write the test first only for a named failure or a
+  contract the change can break. A refactor, a rename, a doc edit, a config
+  change or a new screen earns no test by itself; the existing suite is the
+  check unless the change adds a branch that can fail.
+- Weight tests by logic, not by file count. A parser, resolver, gate, lifecycle,
+  rights or placement module earns a table of cases. A thin handler, formatter,
+  adapter or pass-through wrapper does not: one happy path and one refusal are
+  enough. Never write a test whose only assertion is that a call returned `ok`,
+  and never assert a value that is always true (`>= 0`, `!= None`).
+- Do not build a whole store fixture to test one function. Ask what the smallest
+  store is that reaches the branch, and reuse a cached template when a full
+  picture is genuinely needed; a test that spends seconds on setup for a
+  one-line assertion is a design defect, not coverage.
+- UI work is verified by hand. Run the app, open the changed screen and click
+  through its states: default, empty, loading, error, long content, narrow
+  width and keyboard navigation. A test over a rendered string or a snapshot
+  never replaces that; report what you actually saw before calling UI work done.
 - One commit per plan task, Conventional Commits style with the area as scope,
   e.g. `feat(store): ...`, `test: ...`, `docs: ...`.
 - Type hints on public functions; no bare `except`.
