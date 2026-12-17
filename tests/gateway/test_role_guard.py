@@ -58,6 +58,10 @@ def test_manager_updates_its_own_story(role_store: SimpleNamespace) -> None:
     )
 
     assert is_ok(updated), updated
+    shown = as_seat(
+        role_store.store, role_store.orders_seat, "show", {"slug": role_store.o1}
+    )
+    assert "revised" in shown["value"]["doc"]["tags"]
 
 
 def test_manager_cannot_update_a_sibling_sprints_story(
@@ -272,6 +276,7 @@ def test_human_terminal_passes_the_guard(role_store: SimpleNamespace) -> None:
         )
 
     assert is_ok(added), added
+    assert added["value"]["path"] == "items/story/by-the-human.md"
 
 
 def test_lead_with_project_reach_writes_anywhere(role_store: SimpleNamespace) -> None:
@@ -283,6 +288,7 @@ def test_lead_with_project_reach_writes_anywhere(role_store: SimpleNamespace) ->
     )
 
     assert is_ok(added), added
+    assert added["value"]["path"] == "items/story/lead-anywhere.md"
 
 
 def test_seat_role_removed_is_inert(role_store: SimpleNamespace) -> None:

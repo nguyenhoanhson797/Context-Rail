@@ -135,6 +135,8 @@ def test_legacy_update_that_removes_a_method_is_allowed_for_the_cto(
     )
 
     assert is_ok(updated), updated
+    shown = invoke("show", {"slug": "implementer"}, store=approved_store, actor="human")
+    assert shown["value"]["doc"]["fields"]["allowed_methods"] == methods
 
 
 def test_a_manager_cannot_add_a_profile_with_merge(approved_store: Path) -> None:

@@ -77,10 +77,14 @@ def test_digest_quality_separates_implementations_from_reviews(
 ) -> None:
     value = _digest(digest_store.store)
     quality = value["quality"]
-    assert quality["candidates"]["accepted"] >= 0
-    assert quality["reviews"]["rejected"] >= 0
+    assert quality["candidates"]["accepted"] == 0
+    assert quality["candidates"]["rejected"] == 0
+    assert quality["candidates"]["pending"] == 5
+    assert quality["reviews"]["approved"] == 0
+    assert quality["reviews"]["rejected"] == 0
     assert isinstance(quality["rejected_reviews"], list)
-    assert quality["checks"]["passed"] >= 0
+    assert quality["checks"]["passed"] == 0
+    assert quality["checks"]["failed"] == 0
 
 
 def test_digest_never_runs_a_process(
@@ -91,7 +95,9 @@ def test_digest_never_runs_a_process(
 
     monkeypatch.setattr(subprocess, "Popen", refuse)
     monkeypatch.setattr(subprocess, "run", refuse)
-    assert is_ok(invoke("digest", {}, store=digest_store.store, actor="cto"))
+    result = invoke("digest", {}, store=digest_store.store, actor="cto")
+    assert is_ok(result), result
+    assert result["value"]["summary"]
 
 
 def test_digest_bounds_its_lists(digest_store: SimpleNamespace) -> None:

@@ -79,7 +79,7 @@ def test_block_style_lists_survive() -> None:
     assert fields == {"primitive": "actor", "allowed_methods": ["find"], "skills": []}
 
 
-def test_upgrade_renames_dispatch_flag_and_drops_merge_and_retries() -> None:
+def test_upgrade_document_renames_dispatch_flag_and_drops_merge_and_retries() -> None:
     document = {
         "name": "x",
         "policy": {"stuck_hours": 24, "retries": 1},

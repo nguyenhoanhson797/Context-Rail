@@ -114,7 +114,7 @@ def test_gitnexus_accepts_the_supported_node_lines(
     assert _gitnexus(repo, monkeypatch, node=version)["ready"] is True
 
 
-def test_gitnexus_version_outside_the_range_is_refused(
+def test_probe_refuses_gitnexus_version_outside_the_range(
     make_repo: RepoFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     repo = make_repo({"a.py": "x = 1\n"})

@@ -160,8 +160,10 @@ def test_root_cto_force_render_and_close_all_warn(
         store, lead, "bot render", {"bot": "render-host", "force": True}
     )
     _human_only_warning(rendered, "bot render")
+    assert rendered["warnings"][0]["code"] == "human_only"
     closed = as_root(store, lead, "bot close", {"all": True})
     _human_only_warning(closed, "bot close")
+    assert closed["warnings"][0]["tool"] == "bot close"
 
 
 def test_a_worker_and_an_anonymous_caller_cannot_run_human_only_ops(

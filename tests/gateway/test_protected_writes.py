@@ -417,6 +417,8 @@ def test_an_unprotected_planning_write_stays_cto_alone(approved_store: Path) -> 
     )
 
     assert is_ok(result), result
+    shown = invoke("show", {"slug": "ordinary-task"}, store=approved_store, actor="cto")
+    assert shown["value"]["doc"]["fields"]["estimate"] == 3
 
 
 def test_cto_cannot_increase_a_profile_budget(approved_store: Path) -> None:
@@ -509,6 +511,8 @@ def test_cto_may_lower_a_profile_budget(approved_store: Path) -> None:
         actor="cto",
     )
     assert is_ok(result), result
+    shown = invoke("show", {"slug": "implementer"}, store=store, actor="human")
+    assert shown["value"]["doc"]["fields"]["budgets"]["seconds"] == lowered["seconds"]
 
 
 def test_a_profile_can_only_use_its_allowed_methods(approved_store: Path) -> None:

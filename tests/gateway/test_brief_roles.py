@@ -73,6 +73,7 @@ def test_the_human_reads_any_declared_role(seated: SimpleNamespace) -> None:
         )
 
     assert is_ok(result), result
+    assert result["value"]["role"] == "implementer"
 
 
 def test_a_human_must_name_the_role(seated: SimpleNamespace) -> None:

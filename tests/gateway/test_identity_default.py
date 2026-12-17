@@ -43,6 +43,7 @@ def test_unnamed_non_terminal_read_allowed(leaf_item: SimpleNamespace) -> None:
     result = invoke("show", {"slug": leaf_item.slug}, store=leaf_item.store)
 
     assert is_ok(result), result
+    assert result["value"]["doc"]["slug"] == leaf_item.slug
 
 
 def test_unnamed_non_terminal_next_names_the_missing_actor(
@@ -59,6 +60,7 @@ def test_unnamed_terminal_caller_is_human(leaf_item: SimpleNamespace) -> None:
         result = add_note(leaf_item)
 
     assert is_ok(result), result
+    assert result["value"]["slug"] == "added-without-a-name"
 
 
 def test_ui_human_channel_is_human(leaf_item: SimpleNamespace) -> None:
@@ -66,17 +68,22 @@ def test_ui_human_channel_is_human(leaf_item: SimpleNamespace) -> None:
         result = add_note(leaf_item)
 
     assert is_ok(result), result
+    assert result["value"]["slug"] == "added-without-a-name"
 
 
 def test_actor_human_flag_works_without_terminal(leaf_item: SimpleNamespace) -> None:
-    assert is_ok(add_note(leaf_item, actor="human"))
+    result = add_note(leaf_item, actor="human")
+    assert is_ok(result), result
+    assert result["value"]["slug"] == "added-without-a-name"
 
 
 def test_a_named_agent_still_writes(leaf_item: SimpleNamespace) -> None:
-    assert is_ok(add_note(leaf_item, actor="dev"))
+    result = add_note(leaf_item, actor="dev")
+    assert is_ok(result), result
+    assert result["value"]["slug"] == "added-without-a-name"
 
 
-def test_rail_run_env_is_ignored(
+def test_default_context_ignores_rail_run_env(
     leaf_item: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("RAIL_RUN", "run-1")
@@ -85,6 +92,7 @@ def test_rail_run_env_is_ignored(
         result = add_note(leaf_item)
 
     assert is_ok(result), result
+    assert result["value"]["slug"] == "added-without-a-name"
 
 
 def test_cli_unnamed_write_prints_actor_hint(leaf_item: SimpleNamespace) -> None:

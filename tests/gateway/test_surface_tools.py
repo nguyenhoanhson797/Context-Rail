@@ -32,7 +32,7 @@ def test_types_returns_the_bounded_catalog(tmp_path: Path) -> None:
     assert is_ok(result), result
     names = {entry["name"] for entry in result["value"]["items"]}
     assert {"task", "bug"} <= names
-    assert result["value"]["omitted"] >= 0
+    assert result["value"]["omitted"] == 0
 
 
 def test_next_returns_the_queue_for_the_cto_and_a_card_for_a_worker(

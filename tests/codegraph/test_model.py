@@ -69,7 +69,7 @@ def test_a_snapshot_round_trips() -> None:
     assert parse_snapshot(snapshot_mapping(snapshot)) == snapshot
 
 
-def test_an_unknown_schema_is_refused() -> None:
+def test_model_refuses_an_unknown_schema() -> None:
     data = snapshot_mapping(_snapshot([], []))
     data["schema"] = 2
 

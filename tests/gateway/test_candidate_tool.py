@@ -467,6 +467,7 @@ def test_candidate_inside_seat_reach_is_accepted(seated: SimpleNamespace) -> Non
     )
 
     assert is_ok(result), result
+    assert result["value"]["commit"] == run_git(seated.root, "rev-parse", "HEAD").stdout.strip()
 
 
 def test_candidate_enforces_the_roles_independence(seated: SimpleNamespace) -> None:
@@ -570,3 +571,4 @@ def test_a_fix_item_can_take_a_candidate_while_verifying(
     )
 
     assert is_ok(candidate), candidate
+    assert candidate["value"]["commit"] == run_git(project, "rev-parse", "HEAD").stdout.strip()

@@ -110,6 +110,10 @@ def test_link_to_a_readable_cited_spec_is_allowed(role_store: SimpleNamespace) -
     )
 
     assert is_ok(cited), cited
+    shown = as_seat(
+        role_store.store, role_store.orders_seat, "show", {"slug": role_store.o1}
+    )
+    assert shown["value"]["out"]["about"] == [role_store.rules]
 
 
 def test_link_relation_outside_can_link_is_refused(

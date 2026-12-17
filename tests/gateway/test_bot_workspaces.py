@@ -644,7 +644,13 @@ def test_the_human_writes_any_workspace_document(fleet: SimpleNamespace) -> None
         )
 
     assert is_ok(journal), journal
+    assert journal["value"]["path"] == (
+        f"bots/impl-a/journal/{journal['value']['slug']}.md"
+    )
     assert is_ok(memory), memory
+    assert memory["value"]["path"] == (
+        f"tasks/{fleet.o1}/memory/{memory['value']['slug']}.md"
+    )
 
 
 def _live_seats(store: Path) -> dict[str, Any]:

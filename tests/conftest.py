@@ -860,21 +860,39 @@ def draft_file(tmp_path: Path, picture_answers: dict[str, Any]) -> Path:
     return _write_answers(tmp_path / "draft.json", picture_answers)
 
 
-@pytest.fixture
-def approved_store(tmp_path: Path, answers: Path) -> Path:
-    """A store whose picture the human onboarded and approved."""
+def _copy_template(source: Path, target: Path) -> None:
+    """Copy a session template into a test's own folder, dropping local caches."""
+    shutil.copytree(
+        source,
+        target,
+        dirs_exist_ok=True,
+        ignore=shutil.ignore_patterns(".rail-local"),
+    )
+
+
+@pytest.fixture(scope="session")
+def _approved_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    root = tmp_path_factory.mktemp("approved-store-template")
+    answers = _write_answers(root / "answers.json", picture_answers_payload())
     result = invoke(
         "init",
-        {"dir": str(tmp_path), "answers_file": str(answers), "confirm": "APPROVE charter"},
+        {"dir": str(root), "answers_file": str(answers), "confirm": "APPROVE charter"},
         actor="human",
     )
     assert is_ok(result), result
-    store = tmp_path / "context-rail"
+    store = root / "context-rail"
     approved = approve_picture(store)
     assert is_ok(approved), approved
     shown = invoke("show", {"slug": "charter"}, store=store, actor="human")["value"]
     assert shown["approval"]["state"] == "approved"
-    return store
+    return root
+
+
+@pytest.fixture
+def approved_store(tmp_path: Path, _approved_template: Path) -> Path:
+    """A store whose picture the human onboarded and approved."""
+    _copy_template(_approved_template, tmp_path)
+    return tmp_path / "context-rail"
 
 
 @pytest.fixture
@@ -1069,14 +1087,40 @@ UNIT_COMMAND = (
 )
 
 
+@pytest.fixture(scope="session")
+def _leaf_templates(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> dict[str, Any]:
+    return {"base": tmp_path_factory.mktemp("leaf-template"), "items": {}}
+
+
 @pytest.fixture
-def leaf_item(tmp_path: Path, answers: Path) -> SimpleNamespace:
+def leaf_item(
+    tmp_path: Path,
+    picture_answers: dict[str, Any],
+    _leaf_templates: dict[str, Any],
+) -> SimpleNamespace:
     """An approved git checkout with one executable leaf task and a cmd Check.
 
     The project lives in its own child folder so a test's other temporary
     files (the fake droid, for one) never appear as changes in the checkout.
     """
-    return build_leaf_item(tmp_path / "project", answers)
+    key = json.dumps(picture_answers, sort_keys=True)
+    template = _leaf_templates["items"].get(key)
+    if template is None:
+        root = _leaf_templates["base"] / f"item-{len(_leaf_templates['items'])}"
+        root.mkdir()
+        answers = _write_answers(root / "answers.json", picture_answers)
+        template = build_leaf_item(root / "project", answers)
+        _leaf_templates["items"][key] = template
+    _copy_template(template.root.parent, tmp_path)
+    return SimpleNamespace(
+        **{
+            **vars(template),
+            "store": tmp_path / "project" / "context-rail",
+            "root": tmp_path / "project",
+        }
+    )
 
 
 @pytest.fixture
@@ -1385,24 +1429,20 @@ def unknown_usage_run(tmp_path: Path) -> SimpleNamespace:
     return SimpleNamespace(store=store, item="t0")
 
 
-@pytest.fixture
-def digest_store(tmp_path: Path, picture_answers: dict[str, Any]) -> SimpleNamespace:
-    """An approved picture with a stuck Item, an over-budget Item and a human wait.
-
-    The charter sets ``stuck_hours`` to 1 and the Item budget to 60 seconds, so a
-    three-hour-old activity Record and a 120-second implementer run both exceed it.
-    """
-    picture = picture_answers
+@pytest.fixture(scope="session")
+def _digest_template(tmp_path_factory: pytest.TempPathFactory) -> SimpleNamespace:
+    root = tmp_path_factory.mktemp("digest-store-template")
+    picture = picture_answers_payload()
     picture["charter"]["thresholds"]["stuck_hours"] = 1
     picture["charter"]["budgets"]["item"]["seconds"] = 60
-    answers = _write_answers(tmp_path / "digest-answers.json", picture)
+    answers = _write_answers(root / "digest-answers.json", picture)
     started = invoke(
         "init",
-        {"dir": str(tmp_path), "answers_file": str(answers), "confirm": "APPROVE charter"},
+        {"dir": str(root), "answers_file": str(answers), "confirm": "APPROVE charter"},
         actor="human",
     )
     assert is_ok(started), started
-    store = tmp_path / "context-rail"
+    store = root / "context-rail"
     approved = approve_picture(store)
     assert is_ok(approved), approved
 
@@ -1459,6 +1499,21 @@ def digest_store(tmp_path: Path, picture_answers: dict[str, Any]) -> SimpleNames
     )
     assert is_ok(linked), linked
     return SimpleNamespace(store=store, stuck=stuck, too_long=too_long)
+
+
+@pytest.fixture
+def digest_store(tmp_path: Path, _digest_template: SimpleNamespace) -> SimpleNamespace:
+    """An approved picture with a stuck Item, an over-budget Item and a human wait.
+
+    The charter sets ``stuck_hours`` to 1 and the Item budget to 60 seconds, so a
+    three-hour-old activity Record and a 120-second implementer run both exceed it.
+    """
+    _copy_template(_digest_template.store.parent, tmp_path)
+    return SimpleNamespace(
+        store=tmp_path / "context-rail",
+        stuck=_digest_template.stuck,
+        too_long=_digest_template.too_long,
+    )
 
 
 

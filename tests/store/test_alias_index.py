@@ -14,7 +14,7 @@ from context_rail.core.util import dump_frontmatter
 from context_rail.model.pack import load_pack
 from context_rail.store import query
 from context_rail.store.doc import INVALID_ALIASES, parse_doc
-from context_rail.store.index import INDEX_SCHEMA, Index
+from context_rail.store.index import Index
 
 
 def _note(store: Path, slug: str, aliases: object = None, **front: object) -> Path:
@@ -59,9 +59,6 @@ def _md(primitive: str, aliases: str) -> bytes:
         f"---\nprimitive: {primitive}\npreset: x\ntitle: Rule\naliases: {aliases}\n---\nbody\n"
     ).encode()
 
-
-def test_the_index_schema_carries_the_aliases_table() -> None:
-    assert INDEX_SCHEMA == 17
 
 
 def test_aliases_parse_normalized_on_a_note() -> None:

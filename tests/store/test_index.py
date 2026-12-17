@@ -17,7 +17,7 @@ import pytest
 
 from context_rail.model.pack import Pack, load_pack
 from context_rail.store.doc import record_digest
-from context_rail.store.index import INDEX_SCHEMA, Index, IndexBusy, SyncStats
+from context_rail.store.index import Index, IndexBusy, SyncStats
 from context_rail.store.location import index_path
 from context_rail.store.query import find
 from helpers import junction, touch_doc
@@ -135,7 +135,6 @@ def test_open_creates_a_wal_database_without_parsing_documents(store_factory):
     store = store_factory(docs=50)
     index = Index.open(store, load_pack("basic", store))
     try:
-        assert INDEX_SCHEMA == 17
         assert index_path(store).is_file()
         assert index.conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
         assert count(index, "SELECT count(*) FROM docs") == 0

@@ -90,11 +90,14 @@ def test_report_binds_to_a_recorded_candidate(
 
 
 def test_report_resolves_a_revision_name(leaf_item: SimpleNamespace, tmp_path: Path) -> None:
-    record_candidate(leaf_item, "VALUE = 2\n")
+    tip = record_candidate(leaf_item, "VALUE = 2\n")
 
     filed = file_report(leaf_item, report_file(tmp_path), item=leaf_item.slug, candidate="HEAD")
 
     assert is_ok(filed), filed
+    data = latest_record(leaf_item.store, "report.filed")["data"]
+    assert data["candidate"] == records_of(leaf_item.store, "candidate.recorded")[0]["id"]
+    assert data["item"] == leaf_item.slug
 
 
 def test_report_for_an_unrecorded_candidate_is_refused(

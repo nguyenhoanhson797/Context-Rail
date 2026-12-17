@@ -199,7 +199,9 @@ def test_a_review_without_models_opens_the_gate_when_the_rule_is_off(
     assert is_ok(reviewed), reviewed
     run_checks(leaf_item)
 
-    assert is_ok(move_done(leaf_item))
+    moved = move_done(leaf_item)
+    assert is_ok(moved), moved
+    assert moved["value"]["status"] == "done"
 
 
 def modelless_review(leaf_item: SimpleNamespace) -> None:

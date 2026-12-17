@@ -130,7 +130,9 @@ def test_brief_runs_no_process(brief_store: Path, monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(subprocess, "Popen", refuse)
     monkeypatch.setattr(subprocess, "run", refuse)
     monkeypatch.setattr(subprocess, "check_output", refuse)
-    assert is_ok(invoke("cto brief", {}, store=brief_store, actor="cto"))
+    result = invoke("cto brief", {}, store=brief_store, actor="cto")
+    assert is_ok(result), result
+    assert result["value"]["text"]
 
 
 def test_cli_nested_command_renders_the_brief(brief_store: Path) -> None:

@@ -91,7 +91,7 @@ def truth_files(store: Path) -> dict[Path, bytes]:
     }
 
 
-def test_index_schema_sixteen_keeps_the_base_tables_and_fts():
+def test_index_schema_seventeen_keeps_the_base_tables_and_fts():
     assert INDEX_SCHEMA == 17
 
 

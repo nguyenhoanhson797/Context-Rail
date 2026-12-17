@@ -51,6 +51,7 @@ def test_an_explicit_human_may_approve(unapproved_store: Path) -> None:
     )
 
     assert is_ok(result), result
+    assert result["value"]["approval"]
 
 
 def test_rail_actor_human_may_approve(
@@ -61,6 +62,7 @@ def test_rail_actor_human_may_approve(
     result = invoke("approve", _approve_args(unapproved_store), store=unapproved_store)
 
     assert is_ok(result), result
+    assert result["value"]["approval"]
 
 
 def test_cli_human_tool_needs_an_explicit_actor(

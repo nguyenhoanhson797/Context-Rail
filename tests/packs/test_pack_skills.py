@@ -80,7 +80,7 @@ def test_pack_skill_commands_resolve(pack: str) -> None:
         assert unknown_rail_commands(load_pack_profile(pack, role).body) == [], (pack, role)
 
 
-def test_engine_skill_commands_resolve() -> None:
+def test_engine_skills_resolve_commands() -> None:
     for name, text in load_engine_skills().items():
         assert unknown_rail_commands(text) == [], name
 

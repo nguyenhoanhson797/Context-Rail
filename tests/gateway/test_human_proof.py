@@ -86,6 +86,7 @@ def test_human_channel_with_the_phrase_succeeds(role_store: SimpleNamespace) -> 
         approved = approve_picture(role_store.store, actor=None)
 
     assert is_ok(approved), approved
+    assert approved["value"]["approval"]
 
 
 def test_granting_a_human_role_needs_the_human(role_store: SimpleNamespace) -> None:
@@ -148,6 +149,7 @@ def test_a_terminal_human_satisfies_a_human_gate(approved_store: Path) -> None:
             actor=None,
         )
         assert is_ok(moved), moved
+        assert moved["value"]["status"] == "doing"
         record_result_for_test(store, "t", actor="implementer")
         shown = invoke("show", {"slug": "t"}, store=store, actor=None)
         assert is_ok(shown), shown
@@ -158,6 +160,7 @@ def test_a_terminal_human_satisfies_a_human_gate(approved_store: Path) -> None:
             actor=None,
         )
         assert is_ok(moved), moved
+        assert moved["value"]["status"] == "done"
 
 
 def _human_done_gate(store: Path) -> dict[str, Any]:

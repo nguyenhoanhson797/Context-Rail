@@ -58,7 +58,7 @@ def _rows(index: Index) -> list[tuple[str, str, str, str | None, str | None, str
     ).fetchall()
 
 
-def test_rows_follow_write_edit_and_delete(tmp_path: Path) -> None:
+def test_anchor_rows_follow_write_edit_and_delete(tmp_path: Path) -> None:
     store = make_store(tmp_path, 5)
     rule = _doc(store, "note", "round-money", ["src/billing/charge.py:Charger.round", "docs/**"])
     with _synced(store) as index:
@@ -76,7 +76,7 @@ def test_rows_follow_write_edit_and_delete(tmp_path: Path) -> None:
         assert _rows(index) == []
 
 
-def test_a_rebuild_restores_every_row_from_the_files(tmp_path: Path) -> None:
+def test_rebuild_restores_every_anchor_row_from_the_files(tmp_path: Path) -> None:
     store = make_store(tmp_path, 5)
     _doc(store, "note", "round-money", ["src/a.py", "src/b.py"])
     _doc(store, "item", "add-tax", ["src/tax/**"])

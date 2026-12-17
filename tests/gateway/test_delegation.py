@@ -249,6 +249,7 @@ def test_the_lead_may_render_adapters_when_the_charter_delegates_it(role_store, 
     )
 
     assert is_ok(result), result
+    assert result["value"]["dry_run"] is True
 
 
 def test_a_seat_that_is_not_the_delegate_is_refused(role_store, deputy) -> None:

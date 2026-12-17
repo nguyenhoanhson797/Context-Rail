@@ -293,11 +293,13 @@ def test_role_mode_upgrade_runs_for_the_human_on_a_terminal(
         result = invoke("upgrade", {"dry_run": True}, store=role_store.store, actor=None)
 
     assert is_ok(result), result
+    assert result["value"]["dry_run"] is True
 
 
 def test_role_mode_upgrade_accepts_the_documented_human_actor_on_a_human_channel(
     role_store: SimpleNamespace,
 ) -> None:
+    write_legacy_runtime_files(role_store.store)
     with as_human():
         result = invoke(
             "upgrade",
@@ -307,6 +309,7 @@ def test_role_mode_upgrade_accepts_the_documented_human_actor_on_a_human_channel
         )
 
     assert is_ok(result), result
+    assert latest_record(role_store.store, "upgrade.completed")["actor"] == "human"
 
 
 def _schema_three(store: Path, *, scoped: bool) -> dict:

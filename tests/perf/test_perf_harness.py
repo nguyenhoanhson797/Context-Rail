@@ -119,5 +119,5 @@ def test_perf_harness_reports_the_baseline(tmp_path: Path, capsys: Any) -> None:
     print("perf-baseline", baseline)
     captured = capsys.readouterr()
     assert "cold_ms" in captured.out and baseline["docs"] == 1000
-    assert baseline["write_ms"] > 0 and baseline["startup_ms"] >= 0
+    assert baseline["write_ms"] > 0 and baseline["startup_ms"] > 0
     assert baseline["warm_status_ms"] > 0 and baseline["cold_ms"] > 0
