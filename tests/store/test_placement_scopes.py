@@ -308,7 +308,7 @@ def test_rendered_artifacts_stay_out_of_the_docs_index(tmp_path: Path) -> None:
         "---\ntitle: copy\n---\nrendered\n",
     )
     _write_doc(
-        store, f"tasks/{story['slug']}/AGENTS.md", "# Hosted instructions\n"
+        store, "bots/alice/AGENTS.md", "# Hosted instructions\n"
     )
 
     pack = load_pack("scoped", store)
@@ -332,7 +332,7 @@ def test_rendered_artifacts_stay_out_of_the_docs_index(tmp_path: Path) -> None:
 def test_rendered_artifact_paths(tmp_path: Path) -> None:
     assert is_rendered_artifact("bots/alice/skills")
     assert is_rendered_artifact("bots/alice/skills/skill-a/SKILL.md")
-    assert is_rendered_artifact("tasks/checkout/AGENTS.md")
+    assert is_rendered_artifact("bots/alice/AGENTS.md")
     assert not is_rendered_artifact("bots/alice/profile.md")
     assert not is_rendered_artifact("bots/alice/journal/lesson.md")
     assert not is_rendered_artifact("tasks/checkout/brief.md")

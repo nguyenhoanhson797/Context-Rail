@@ -67,11 +67,6 @@ def revoke(store: Path, bot: str) -> None:
     assert is_ok(result), result
 
 
-def open_task(store: Path, bot: str, task: str) -> None:
-    with as_human():
-        result = invoke("bot open", {"bot": bot, "task": task}, store=store)
-    assert is_ok(result), result
-
 
 def test_a_role_mode_bot_profile_is_valid(role_store: SimpleNamespace) -> None:
     grant(role_store.store, "impl-none", "implementer", role_store.o2)
@@ -108,8 +103,7 @@ def test_a_hosted_workspace_older_than_its_pack_is_stale(
 ) -> None:
     store = role_store.store
     grant(store, "impl-host", "implementer", role_store.o1, "hosted")
-    open_task(store, "impl-host", role_store.o1)
-    agents = store / "tasks" / role_store.o1 / "AGENTS.md"
+    agents = store / "bots" / "impl-host" / "AGENTS.md"
     assert agents.is_file()
 
     future = time.time() + 30
@@ -120,9 +114,7 @@ def test_a_hosted_workspace_older_than_its_pack_is_stale(
     assert found
     assert found[0]["severity"] == "warning"
     assert found[0]["details"]["bot"] == "impl-host"
-    assert found[0]["details"]["artifacts"] == [
-        f"tasks/{role_store.o1}/AGENTS.md"
-    ]
+    assert found[0]["details"]["artifacts"] == ["bots/impl-host/AGENTS.md"]
     assert found[0]["fix"] == "rail bot render impl-host"
 
 

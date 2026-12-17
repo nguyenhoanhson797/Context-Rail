@@ -27,8 +27,10 @@ __all__ = [
     "SkillSource",
     "acting",
     "effective_skill_pins",
+    "profile_rules",
     "render_role",
     "role_guide",
+    "role_guide_for",
     "role_tiers",
 ]
 
@@ -75,15 +77,26 @@ def role_guide(ctx: Context, role: str) -> RoleGuide:
     the pack's role declares. A profile that does not parse is named but not
     used: its rules and its pins are left out.
     """
-    found = _profile_document(ctx, role)
+    return _guide(ctx, role, _profile_name(ctx, role))
+
+
+def role_guide_for(
+    ctx: Context, role: str, profile_name: str | None
+) -> RoleGuide:
+    """Like :func:`role_guide` for an explicit profile name, never the caller's."""
+    return _guide(ctx, role, profile_name)
+
+
+def _guide(ctx: Context, role: str, profile_name: str | None) -> RoleGuide:
+    found = _profile_document(ctx, profile_name)
     profile = None if found is None else _parsed(found, ctx)
     rules = "" if found is None or profile is None else found.body.strip()
-    profile_name = _profile_name(ctx, role) if profile is not None else None
+    pin_profile = profile_name if profile is not None else None
     skills = [
         _pinned_skill(ctx, source.declared, source.name)
         if source.declared is not None
         else _role_skill(ctx, source.slug or source.name)
-        for source in effective_skill_pins(ctx, role, profile_name)
+        for source in effective_skill_pins(ctx, role, pin_profile)
     ]
     return RoleGuide(
         role=role,
@@ -93,6 +106,32 @@ def role_guide(ctx: Context, role: str) -> RoleGuide:
         skills=tuple(skills),
         profile=profile,
     )
+
+
+def profile_rules(
+    guide: RoleGuide, limit: int, *, max_lines: int | None = None
+) -> str:
+    """The guide's profile rules clipped to ``limit`` with a read pointer fallback."""
+    text = _rules_block(guide)
+    pointer = _clip_pointer(guide)
+    if max_lines is not None:
+        lines = text.splitlines()
+        if len(lines) > max_lines:
+            keep = max_lines - 1 if pointer is not None else max_lines
+            head = "\n".join(lines[: max(keep, 0)])
+            if pointer is not None:
+                text = f"{head}\n… {pointer}" if head else f"… {pointer}"
+    if len(text) > limit:
+        if pointer is not None:
+            tail = f"… {pointer}"
+            stay = limit - len(tail)
+            if stay >= 1:
+                text = text[:stay].rstrip() + tail
+            else:
+                text = tail[:limit]
+        else:
+            text = _clip(text, limit)
+    return text
 
 
 def effective_skill_pins(
@@ -206,8 +245,7 @@ def _profile_name(ctx: Context, role: str) -> str | None:
     return seat.profile
 
 
-def _profile_document(ctx: Context, role: str) -> Doc | None:
-    name = _profile_name(ctx, role)
+def _profile_document(ctx: Context, name: str | None) -> Doc | None:
     if name is None:
         return None
     try:

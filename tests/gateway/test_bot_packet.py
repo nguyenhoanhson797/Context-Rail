@@ -370,7 +370,8 @@ def test_packet_matches_a_hosted_open_and_lists_path_only_pointers(
     assert opened["value"]["marker"]["store"] == str(store.resolve())
     assert opened["value"]["marker"]["schema"] == 1
     assert Path(packet["workspace"]["cwd"]).is_dir()
-    assert (Path(packet["workspace"]["cwd"]) / "AGENTS.md").is_file()
+    assert not (Path(packet["workspace"]["cwd"]) / "AGENTS.md").exists()
+    assert (store / "bots" / "impl-h" / "AGENTS.md").is_file()
 
 
 def test_packet_reports_a_recorded_external_pointer_and_this_bot_assignment(

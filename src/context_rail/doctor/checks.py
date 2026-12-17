@@ -1780,22 +1780,17 @@ def _bot_workspace_issues(
 
 
 def _rendered_artifacts(store: Path, bot: str) -> list[str]:
-    """Every rendered artifact under the bot folder or an open task's folder."""
+    """Every rendered artifact under the bot's workspace folder."""
     found: list[str] = []
-    skills = Path(store) / "bots" / bot / "skills"
+    folder = Path(store) / "bots" / bot
+    agents = folder / "AGENTS.md"
+    if agents.is_file():
+        found.append(agents.relative_to(store).as_posix())
+    skills = folder / "skills"
     if skills.is_dir():
         for path in skills.rglob("*"):
             if path.is_file():
                 found.append(path.relative_to(store).as_posix())
-    moment = time.time()
-    for _, session in iter_sessions(store):
-        if session.seat != bot or session.task is None:
-            continue
-        if session.expires is not None and moment >= session.expires:
-            continue
-        rel = f"tasks/{session.task}/AGENTS.md"
-        if (Path(store) / rel).is_file():
-            found.append(rel)
     return sorted(set(found))
 
 

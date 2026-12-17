@@ -9,6 +9,7 @@ import json
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from context_rail.context import claim, recipes
@@ -23,7 +24,6 @@ from context_rail.gateway.handlers.common import (
     compose_doc,
     prepare_document_fields,
     profile_document,
-    read_doc,
     read_refusal,
     read_row_refusal,
     skill_pin_for_effective,
@@ -32,9 +32,12 @@ from context_rail.gateway.handlers.common import (
 )
 from context_rail.gateway.handlers.views import show as show_document
 from context_rail.gateway.handlers.workspace import (
+    bot_agents_payload,
     bot_folder_rel,
+    effective_skill_paths,
     is_master_role,
     render_targets,
+    renderable_skills,
     root_workspace,
     task_folder_rel,
 )
@@ -43,7 +46,6 @@ from context_rail.gateway.role_guard import scoped_document, tools_for_target
 from context_rail.gateway.tools import listed_names, reserved_bot_names
 from context_rail.kernel.seats import fold
 from context_rail.model.cto import PROFILE_SCHEMA
-from context_rail.model.errors import ModelError
 from context_rail.model.roles import (
     check_profile_narrows,
     grant_modes,
@@ -53,7 +55,6 @@ from context_rail.model.roles import (
     Role,
 )
 from context_rail.model.seats import GRANT_KINDS, HUMAN, SEAT_GRANTED, SEAT_KINDS, SEAT_REVOKED
-from context_rail.store import adapters as adapter_files
 from context_rail.store import query
 from context_rail.store.location import local_dir
 from context_rail.store.lock import store_lock
@@ -75,12 +76,10 @@ from context_rail.store.sessions import (
 from context_rail.store.write import ABSENT, Op, WriteRefused, commit, replay
 
 _PROJECT = "project"
-_SKILL_PRESET = "skill"
 _MAX_TTL_HOURS = 168
 _DEFAULT_TTL_HOURS = 12
 _QUEUE_HEAD = 5
 _ITEM_HEAD = 20
-_BRIEF_SUMMARY = 800
 _PACKET_POINTERS = 10
 
 __all__ = [
@@ -210,13 +209,7 @@ def bot_grant(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
                 reason,
                 {"reason": "profile_widens_role", "profile": profile_name},
             )
-    missing = _missing_skills(ctx, role)
-    if missing:
-        raise WriteRefused(
-            "VALIDATION_FAILED",
-            "role skill note(s) missing: " + ", ".join(missing),
-            {"reason": "role_skill_missing", "skills": missing},
-        )
+    effective_skill_paths(ctx, role_name, profile_name)
     record = {
         "kind": SEAT_GRANTED,
         "about": [] if anchor == _PROJECT else [anchor],
@@ -261,11 +254,32 @@ def bot_grant(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
                 {"reason": "granter_not_live", "seat": identity.name},
             )
         _check_master_order(ctx, identity, live)
-        actor_rel, op = _seed_profile(ctx, seat, role, mode)
+        actor_rel, op = _seed_profile(ctx, seat, role, mode, profile_name)
+        ops = [] if op is None else [op]
+        if mode == "hosted" and not is_master_role(ctx, role_name):
+            view = SimpleNamespace(
+                seat=seat,
+                role=role_name,
+                anchor=anchor,
+                profile=profile_name,
+            )
+            skills = renderable_skills(ctx, view)
+            targets = _bot_workspace_targets(ctx, view, role, skills)
+            render_ops, _unchanged, refused, reasons = (
+                adapters_handler.prepare_store_ops(ctx, targets, force=False)
+            )
+            if refused:
+                raise WriteRefused(
+                    "CONFLICT",
+                    "rendered bot files changed outside rail; repair them by hand "
+                    "or let a human force the rewrite",
+                    {"refused": refused, "reasons": reasons},
+                )
+            ops.extend(render_ops)
         commit(
             ctx.store,
             ctx.manifest,
-            [] if op is None else [op],
+            ops,
             record,
             actor=identity.name,
             key=args.get("key"),
@@ -288,15 +302,19 @@ def bot_grant(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
 
 
 def _seed_profile(
-    ctx: Context, seat: str, role: Role, mode: str
+    ctx: Context,
+    seat: str,
+    role: Role,
+    mode: str,
+    profile_name: str | None = None,
 ) -> tuple[str | None, Op | None]:
     """The bot's profile actor document, seeded from the preset's template.
 
     The master role works at the project root and has no bot folder or profile
     actor. Every other bot's profile is placed in every grant mode: its
-    ``skills`` list carries the role's declared skill notes only when the grant
-    has a workspace; a ``none`` grant is identity only. An existing profile is
-    the bot's identity and is never overwritten by a later grant.
+    ``skills`` list is the bot's effective skills when the grant has a
+    workspace; a ``none`` grant is identity only. An existing profile is the
+    bot's identity and is never overwritten by a later grant.
     """
     if is_master_role(ctx, role.name):
         return None, None
@@ -307,7 +325,9 @@ def _seed_profile(
             "this pack declares no bot-profile preset",
             {"reason": "bot_presets_missing", "preset": "bot-profile"},
         )
-    fields = prepare_document_fields(preset, _profile_fields(ctx, role, mode, seat))
+    fields = prepare_document_fields(
+        preset, _profile_fields(ctx, role, mode, seat, profile_name)
+    )
     fields.setdefault("version", 1)
     body = template_body(ctx.store, ctx.pack, preset, seat)
     validate_actor_write(ctx, "bot-profile", fields, body)
@@ -345,34 +365,22 @@ def _seed_profile(
 
 
 def _profile_fields(
-    ctx: Context, role: Role, mode: str, seat: str
+    ctx: Context,
+    role: Role,
+    mode: str,
+    seat: str,
+    profile_name: str | None = None,
 ) -> dict[str, Any]:
     return {
         "bot": seat,
         "schema": PROFILE_SCHEMA,
         "version": 1,
         "budget": {"max_chars": role.sees.chars, "max_docs": role.sees.docs},
-        "skills": _profile_skills(ctx, role) if mode != "none" else [],
+        "skills": effective_skill_paths(ctx, role.name, profile_name)
+        if mode != "none"
+        else [],
         "budgets": dict.fromkeys(("attempts", "seconds", "tokens", "credits")),
     }
-
-
-def _profile_skills(ctx: Context, role: Role) -> list[str]:
-    paths: list[str] = []
-    for slug in role.skills:
-        row = ctx.index.conn.execute(
-            "SELECT path FROM docs WHERE slug = ? AND preset = 'skill' "
-            "AND broken = 0 ORDER BY path LIMIT 1",
-            (slug,),
-        ).fetchone()
-        if row is None:
-            raise WriteRefused(
-                "VALIDATION_FAILED",
-                f"the role names a missing skill note {slug!r}",
-                {"reason": "role_skill_missing", "skill": slug},
-            )
-        paths.append(row[0])
-    return paths
 
 
 def bot_revoke(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
@@ -541,7 +549,7 @@ def bot_open(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
 
 
 def bot_render(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
-    """(Re)render a hosted bot's skill copies and every open task workspace."""
+    """(Re)render a hosted bot's AGENTS.md, skill copies and open task workspaces."""
     if not ctx.role_mode:
         raise WriteRefused(
             "INVALID_STATE",
@@ -1124,10 +1132,29 @@ def _render_hosted(
     force: bool,
     key: str | None,
 ) -> dict[str, Any]:
-    """Render one hosted bot's skill copies and task ``AGENTS.md`` files."""
-    skills = _renderable_skills(ctx, role)
+    """Render one hosted bot's AGENTS.md and effective skill copies."""
+    skills = renderable_skills(ctx, target)
+    targets = _bot_workspace_targets(ctx, target, role, skills)
+    rendered = render_targets(ctx, targets, force=force, key=key)
+    rendered["tasks"] = list(tasks)
+    return rendered
+
+
+def _bot_workspace_targets(
+    ctx: Context,
+    target: Any,
+    role: Role,
+    skills: list[tuple[str, str, str, str]],
+) -> list[adapters_handler.BotTarget]:
+    """The managed AGENTS.md and skill copy targets of one hosted bot."""
     bot_folder = bot_folder_rel(ctx, target.seat)
+    payload = bot_agents_payload(ctx, target, role, skills)
     targets = [
+        adapters_handler.BotTarget(
+            rel=f"{bot_folder}/AGENTS.md", payload=payload, digest=""
+        )
+    ]
+    targets.extend(
         adapters_handler.BotTarget(
             rel=f"{bot_folder}/skills/{name}/SKILL.md",
             payload=text,
@@ -1135,140 +1162,8 @@ def _render_hosted(
             managed=False,
         )
         for name, text, digest, _description in skills
-    ]
-    for task in tasks:
-        folder = task_folder_rel(ctx, task)
-        if folder is None:
-            raise WriteRefused(
-                "VALIDATION_FAILED",
-                "this pack does not place a task brief in a task workspace",
-                {"reason": "task_workspace_missing", "preset": "bot-brief"},
-            )
-        payload = _agents_payload(ctx, target, role, task, skills)
-        targets.append(
-            adapters_handler.BotTarget(rel=f"{folder}/AGENTS.md", payload=payload, digest="")
-        )
-    rendered = render_targets(ctx, targets, force=force, key=key)
-    rendered["tasks"] = list(tasks)
-    return rendered
-
-
-def _renderable_skills(ctx: Context, role: Role) -> list[tuple[str, str, str, str]]:
-    """The role's skills as ``(name, rendered text, digest, description)``."""
-    found: list[tuple[str, str, str, str]] = []
-    for slug in role.skills:
-        row = ctx.index.conn.execute(
-            "SELECT path FROM docs WHERE slug = ? AND preset = 'skill' "
-            "AND broken = 0 ORDER BY path LIMIT 1",
-            (slug,),
-        ).fetchone()
-        if row is None:
-            raise WriteRefused(
-                "VALIDATION_FAILED",
-                f"the role names a missing skill note {slug!r}",
-                {"reason": "role_skill_missing", "skill": slug},
-            )
-        try:
-            data, doc = read_doc(ctx.store, row[0])
-        except LookupError:
-            raise WriteRefused(
-                "NOT_FOUND",
-                f"the skill note {slug!r} vanished from the store",
-                {"reason": "role_skill_missing", "skill": slug},
-            ) from None
-        name = doc.fields.get("name")
-        if not isinstance(name, str) or not name.strip():
-            raise WriteRefused(
-                "VALIDATION_FAILED",
-                f"skill {slug!r} declares no name",
-                {"reason": "skill_name_missing", "skill": slug},
-            )
-        try:
-            text, digest = adapter_files.render_skill(name, data.decode("utf-8"))
-        except (UnicodeDecodeError, ModelError) as error:
-            message = error.message if isinstance(error, ModelError) else "it is not UTF-8"
-            raise WriteRefused(
-                "VALIDATION_FAILED",
-                f"skill {slug!r} cannot be rendered: {message}",
-                {"reason": "skill_render_invalid", "skill": slug},
-            ) from None
-        description = doc.fields.get("description")
-        found.append(
-            (name, text, digest, description if isinstance(description, str) else "")
-        )
-    return found
-
-
-def _agents_payload(
-    ctx: Context,
-    target: Any,
-    role: Role,
-    task: str,
-    skills: list[tuple[str, str, str, str]],
-) -> str:
-    """The hosted task's managed instruction payload."""
-    title = _task_title(ctx, task)
-    brief = _brief_summary(ctx, task)
-    lines = [
-        "# Context Rail hosted workspace",
-        "",
-        f"You are acting as: `{target.seat}` (`{role.name}` on `{target.anchor}`) on `{task}`.",
-        "",
-        f"`{task}` — {title}",
-        "",
-        "## Task brief",
-        brief
-        or "No brief yet; the master or the human writes it with `rail task brief`.",
-        "",
-        "## Write protocol",
-        "- `rail task` prints this task's state, evidence and exact next command.",
-        "- Start with `rail task start`; block with `rail task block --reason <text>`.",
-        "- Submit with `rail task submit --commit <sha> --body <file>`.",
-        "- Review with `rail task review --commit <sha> --verdict approve|reject --notes <file>`.",
-        "- Keep notes with `rail task note <title> --text <text>`; hand off with `rail task handoff`.",
-        "- Never parse `pack.yaml`, `rail.yaml` or the charter, and write no file outside this task folder.",
-        "",
-        "## Skills",
-    ]
-    if skills:
-        lines.extend(
-            f"- `{name}`: {description or 'no description'} — "
-            f"`{bot_folder_rel(ctx, target.seat)}/skills/{name}/SKILL.md`"
-            for name, _text, _digest, description in skills
-        )
-    else:
-        lines.append("- none")
-    return "\n".join(lines) + "\n"
-
-
-def _task_title(ctx: Context, task: str) -> str:
-    row = ctx.index.conn.execute(
-        "SELECT title FROM docs WHERE slug = ? ORDER BY path LIMIT 1", (task,)
-    ).fetchone()
-    return (row[0] if row is not None and row[0] else None) or task
-
-
-def _brief_summary(ctx: Context, task: str) -> str | None:
-    """The task brief's body, collapsed and bounded for the managed block."""
-    folder = task_folder_rel(ctx, task)
-    if folder is None:
-        return None
-    try:
-        _data, doc = read_doc(ctx.store, f"{folder}/brief.md")
-    except LookupError:
-        return None
-    body = doc.body.strip()
-    if not body:
-        return None
-    lines = [
-        line
-        for line in body.splitlines()
-        if line.strip() not in (adapter_files.START_MARK, adapter_files.END_MARK)
-    ]
-    text = " ".join(" ".join(lines).split())
-    if len(text) > _BRIEF_SUMMARY:
-        text = text[: _BRIEF_SUMMARY - 1].rstrip() + "…"
-    return text
+    )
+    return targets
 
 
 def _grant_mode(value: Any, role: Role) -> str:
@@ -1420,17 +1315,6 @@ def _inside_write_reach(ctx: Context, anchor: str) -> bool:
     if row is None:
         return False
     return reach.can_write(anchor, path=row[0], preset=row[1])
-
-
-def _missing_skills(ctx: Context, role: Role) -> list[str]:
-    missing: list[str] = []
-    for skill in role.skills:
-        row = ctx.index.conn.execute(
-            "SELECT preset FROM docs WHERE slug = ?", (skill,)
-        ).fetchone()
-        if row is None or row[0] != _SKILL_PRESET:
-            missing.append(skill)
-    return missing
 
 
 def _anchor_doc(ctx: Context, anchor: str) -> tuple[str, str] | None:

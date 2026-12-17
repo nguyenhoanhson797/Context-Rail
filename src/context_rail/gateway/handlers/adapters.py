@@ -46,7 +46,14 @@ from context_rail.store.write import ABSENT, Op, WriteRefused, commit, replay
 if TYPE_CHECKING:
     from context_rail.gateway.gateway import Context
 
-__all__ = ["BotTarget", "SkillConflict", "render_conflicts", "render_store_targets", "sync"]
+__all__ = [
+    "BotTarget",
+    "SkillConflict",
+    "prepare_store_ops",
+    "render_conflicts",
+    "render_store_targets",
+    "sync",
+]
 
 RECORD_KIND = "adapters.synced"
 
@@ -418,19 +425,16 @@ def _reconcile(target: _Target, *, forced: bool) -> tuple[str, str, str | None]:
     return "write", current, None
 
 
-def render_store_targets(
+def prepare_store_ops(
     ctx: Context,
     targets: Sequence[BotTarget],
     *,
-    actor: str,
     force: bool,
-    key: str | None,
-) -> dict[str, Any]:
-    """Reconcile rendered bot files inside the store and write them in one commit.
+) -> tuple[list[Op], list[str], list[str], dict[str, str]]:
+    """Reconcile rendered bot files into Ops without committing.
 
-    An unedited artifact is refreshed when its rendered text changes; an edited
-    one refuses the whole batch unless a human forced it. Managed artifacts keep
-    prose outside their block; whole files are rewritten as rendered.
+    Returns ``(ops, unchanged, refused, reasons)``. Callers that commit beside
+    another store change append the Ops to the same commit.
     """
     store = ctx.store.resolve()
     ops: list[Op] = []
@@ -468,6 +472,26 @@ def render_store_targets(
                 ABSENT if existing is None else etag(existing),
             )
         )
+    return ops, unchanged, refused, reasons
+
+
+def render_store_targets(
+    ctx: Context,
+    targets: Sequence[BotTarget],
+    *,
+    actor: str,
+    force: bool,
+    key: str | None,
+) -> dict[str, Any]:
+    """Reconcile rendered bot files inside the store and write them in one commit.
+
+    An unedited artifact is refreshed when its rendered text changes; an edited
+    one refuses the whole batch unless a human forced it. Managed artifacts keep
+    prose outside their block; whole files are rewritten as rendered.
+    """
+    ops, unchanged, refused, reasons = prepare_store_ops(
+        ctx, targets, force=force
+    )
     if refused:
         raise WriteRefused(
             "CONFLICT",

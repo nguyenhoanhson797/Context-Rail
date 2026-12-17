@@ -11,15 +11,22 @@ import yaml
 from context_rail.core.result import is_ok
 from context_rail.gateway.execution import caller_identity
 from context_rail.gateway.gateway import invoke
-from helpers import as_human, approve_picture, open_test_session, refusal
+from helpers import as_human, approve_picture, edit_roles, open_test_session, refusal
 
 
 def grant(
-    store: Path, bot: str, role: str, anchor: str, workspace: str | None = None
+    store: Path,
+    bot: str,
+    role: str,
+    anchor: str,
+    workspace: str | None = None,
+    profile: str | None = None,
 ) -> dict[str, Any]:
     args: dict[str, Any] = {"bot": bot, "role": role, "anchor": anchor}
     if workspace is not None:
         args["workspace"] = workspace
+    if profile is not None:
+        args["profile"] = profile
     with as_human():
         result = invoke("bot grant", args, store=store)
     assert is_ok(result), result
@@ -88,7 +95,7 @@ def update_skill(store: Path, slug: str, body: str) -> None:
     assert is_ok(updated), updated
 
 
-def test_a_hosted_task_open_renders_agents_and_skill_copies(
+def test_a_hosted_grant_renders_agents_and_skill_copies(
     role_store: SimpleNamespace,
 ) -> None:
     store = role_store.store
@@ -103,29 +110,37 @@ def test_a_hosted_task_open_renders_agents_and_skill_copies(
         )
     assert is_ok(brief), brief
 
-    opened = open_bot(store, "impl-host", role_store.o1)
-
-    agents = store / "tasks" / role_store.o1 / "AGENTS.md"
+    agents = store / "bots" / "impl-host" / "AGENTS.md"
     skill = store / "bots" / "impl-host" / "skills" / "lean" / "SKILL.md"
     assert agents.is_file()
     assert skill.is_file()
+    assert not (store / "tasks" / role_store.o1 / "AGENTS.md").exists()
     text = agents.read_text(encoding="utf-8")
-    assert (
-        f"You are acting as: `impl-host` (`implementer` on `{role_store.o1}`) "
-        f"on `{role_store.o1}`."
-    ) in text
-    assert "Deliver login in small steps." in text
-    assert "rail task submit" in text
-    assert "`lean`: Write the test first" in text
-    assert "bots/impl-host/skills/lean/SKILL.md" in text
+    assert "`impl-host`" in text
+    assert "`implementer`" in text
+    assert role_store.o1 in text
+    assert "rail start" in text
+    assert "rail task" in text
+    assert "rail task submit --body-file" in text
+    assert "rail task review --notes-file" in text
+    assert "rail pending" in text
+    assert "store Item" in text and "draft" in text
+    assert "`skills/lean/SKILL.md`" in text
+    assert "bots/impl-host/skills" not in text
+    assert "Deliver login in small steps." not in text
+    assert f"tasks/{role_store.o1}" not in text
+    assert "CONTEXT.md" not in text
+    payload = text[text.index("# Context Rail") :]
+    assert len(payload.splitlines()) <= 40
+    assert len(payload) <= 2500
     skill_body = skill.read_text(encoding="utf-8")
     assert "name: lean" in skill_body
     assert "Write the test first" in skill_body
     assert "Start with a failing test." in skill_body
-    assert set(opened["rendered"]["written"]) == {
-        f"tasks/{role_store.o1}/AGENTS.md",
-        "bots/impl-host/skills/lean/SKILL.md",
-    }
+
+    opened = open_bot(store, "impl-host", role_store.o1)
+    assert opened["rendered"]["written"] == []
+    assert opened["rendered"]["tasks"] == [role_store.o1]
 
     with as_human():
         refreshed = invoke("bot render", {"bot": "impl-host"}, store=store)
@@ -144,6 +159,130 @@ def test_a_hosted_task_open_renders_agents_and_skill_copies(
         source_refresh = invoke("bot render", {"bot": "impl-host"}, store=store)
     assert is_ok(source_refresh), source_refresh
     assert "then make it pass" in skill.read_text(encoding="utf-8")
+
+    add_skill(store, "review", "Review the diff", "Read the diff.\n")
+    set_role_skills(store, {"implementer": ["lean", "review"]})
+    with as_human():
+        role_refresh = invoke("bot render", {"bot": "impl-host"}, store=store)
+    assert is_ok(role_refresh), role_refresh
+    assert "`skills/review/SKILL.md`" in agents.read_text(encoding="utf-8")
+    assert (
+        store / "bots" / "impl-host" / "skills" / "review" / "SKILL.md"
+    ).is_file()
+
+
+def test_a_profile_pinned_skill_is_rendered_indexed_and_copied(
+    role_store: SimpleNamespace,
+) -> None:
+    store = role_store.store
+    add_skill(store, "lean", "Write the test first", "Start with a failing test.\n")
+
+    def allow_profile(roles: dict[str, Any]) -> None:
+        can = roles["implementer"]["can"]
+        can["verify"] = list(roles["lead"]["can"]["verify"])
+        can["actions"] = list(roles["lead"]["can"]["actions"])
+
+    edit_roles(store, allow_profile)
+    set_role_skills(store, {"implementer": ["lean"]})
+    grant(
+        store,
+        "impl-pin",
+        "implementer",
+        role_store.o1,
+        "hosted",
+        profile="implementer",
+    )
+    grant(store, "impl-plain", "implementer", role_store.o2, "hosted")
+
+    agents = store / "bots" / "impl-pin" / "AGENTS.md"
+    pinned = store / "bots" / "impl-pin" / "skills" / "lean-testing" / "SKILL.md"
+    lean = store / "bots" / "impl-pin" / "skills" / "lean" / "SKILL.md"
+    assert agents.is_file()
+    assert pinned.is_file()
+    assert lean.is_file()
+    text = agents.read_text(encoding="utf-8")
+    assert "`skills/lean-testing/SKILL.md`" in text
+    assert "`skills/lean/SKILL.md`" in text
+    assert not (store / "bots" / "impl-plain" / "skills" / "lean-testing").exists()
+    payload = text[text.index("# Context Rail") :]
+    assert len(payload.splitlines()) <= 40
+    assert len(payload) <= 2500
+
+    with as_human():
+        shown = invoke("show", {"slug": "impl-pin"}, store=store)
+    assert is_ok(shown), shown
+    assert shown["value"]["doc"]["fields"]["skills"] == [
+        "workspace/profiles/implementer/skills/lean-testing.md",
+        "workspace/skills/lean.md",
+    ]
+    with as_human():
+        packet = invoke(
+            "bot packet", {"bot": "impl-pin", "task": role_store.o1}, store=store
+        )
+    assert is_ok(packet), packet
+    assert [pin["identity"] for pin in packet["value"]["skills"]] == [
+        "workspace/profiles/implementer/skills/lean-testing.md",
+        "workspace/skills/lean.md",
+    ]
+
+
+def test_a_missing_profile_skill_refuses_a_hosted_grant(
+    role_store: SimpleNamespace,
+) -> None:
+    store = role_store.store
+
+    def allow_profile(roles: dict[str, Any]) -> None:
+        can = roles["implementer"]["can"]
+        can["verify"] = list(roles["lead"]["can"]["verify"])
+        can["actions"] = list(roles["lead"]["can"]["actions"])
+
+    edit_roles(store, allow_profile)
+    (store / "workspace" / "profiles" / "implementer" / "skills" / "lean-testing.md").unlink()
+
+    with as_human():
+        refused = invoke(
+            "bot grant",
+            {
+                "bot": "impl-missing",
+                "role": "implementer",
+                "anchor": role_store.o1,
+                "workspace": "hosted",
+                "profile": "implementer",
+            },
+            store=store,
+        )
+    assert refusal(refused) == ("VALIDATION_FAILED", "profile_skill_missing")
+    assert not (store / "bots" / "impl-missing").exists()
+
+
+def test_editing_the_managed_agents_payload_conflicts_without_force(
+    role_store: SimpleNamespace,
+) -> None:
+    store = role_store.store
+    add_skill(store, "lean", "Write the test first", "Test body.\n")
+    set_role_skills(store, {"implementer": ["lean"]})
+    grant(store, "impl-host", "implementer", role_store.o1, "hosted")
+    agents = store / "bots" / "impl-host" / "AGENTS.md"
+    rel = agents.relative_to(store).as_posix()
+    edited = agents.read_text(encoding="utf-8").replace(
+        "rail start", "rail start --edited"
+    )
+    agents.write_text(edited, encoding="utf-8", newline="\n")
+
+    with as_human():
+        refused = invoke("bot render", {"bot": "impl-host"}, store=store)
+    assert refusal(refused) == ("CONFLICT", None)
+    assert refused["error"]["details"]["refused"] == [rel]
+
+    token = open_test_session(store, "impl-host")
+    with caller_identity(None, None, session=token):
+        denied = invoke("bot render", {"bot": "impl-host", "force": True}, store=store)
+    assert refusal(denied)[0] == "PERMISSION_DENIED"
+
+    with as_human():
+        forced = invoke("bot render", {"bot": "impl-host", "force": True}, store=store)
+    assert is_ok(forced), forced
+    assert "rail start --edited" not in agents.read_text(encoding="utf-8")
 
 
 def test_an_edited_copy_is_reported_and_force_is_human_only(
@@ -189,6 +328,10 @@ def test_external_and_none_bots_render_nothing(
     store = role_store.store
     grant(store, "impl-ext", "implementer", role_store.o1, "external")
     grant(store, "impl-none", "implementer", role_store.o2)
+    assert not (store / "bots" / "impl-ext" / "AGENTS.md").exists()
+    assert not (store / "bots" / "impl-ext" / "skills").exists()
+    assert not (store / "bots" / "impl-none" / "AGENTS.md").exists()
+    assert not (store / "bots" / "impl-none" / "skills").exists()
     with as_human():
         external = invoke("bot render", {"bot": "impl-ext"}, store=store)
         none = invoke("bot render", {"bot": "impl-none"}, store=store)
@@ -204,6 +347,7 @@ def test_external_and_none_bots_render_nothing(
     assert (store / "tasks" / role_store.o1 / "brief.md").is_file()
     assert not (store / "tasks" / role_store.o1 / "AGENTS.md").exists()
     assert not (store / "bots" / "impl-ext" / "skills").exists()
+    assert not (store / "bots" / "impl-ext" / "AGENTS.md").exists()
 
 
 def test_each_hosted_bot_gets_only_its_roles_skills(
