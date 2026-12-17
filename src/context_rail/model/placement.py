@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import Any
 
 from context_rail.model.errors import ModelError
 from context_rail.model.primitives import PRIMITIVES, WINDOWS_RESERVED_NAMES
@@ -17,6 +18,9 @@ from context_rail.model.primitives import PRIMITIVES, WINDOWS_RESERVED_NAMES
 __all__ = [
     "MAX_PATH_LEN",
     "MAX_SEGMENT_LEN",
+    "SCOPED_KEYS",
+    "SCOPED_ROOTS",
+    "SCOPED_TOKENS",
     "Token",
     "check_placement_root",
     "context_tokens",
@@ -31,6 +35,7 @@ __all__ = [
     "safe_placement_template",
     "safe_relative_path",
     "safe_segment",
+    "scoped_map",
     "tokens_used",
 ]
 
@@ -45,6 +50,16 @@ _PRESET_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 _FIELD_NAME = re.compile(r"^[A-Za-z0-9_.-]+$")
 _DRIVE = re.compile(r"^[A-Za-z]:")
 _BAD_SEGMENT = frozenset('<>:"|?*')
+
+SCOPED_ROOTS = {
+    "bot": "bots/{bot}/",
+    "task": "tasks/{about.slug}/",
+}
+SCOPED_TOKENS = {
+    "bot": frozenset({"bot", "slug"}),
+    "task": frozenset({"about", "slug"}),
+}
+SCOPED_KEYS = ("bot", "task")
 
 
 @dataclass(frozen=True)
@@ -323,6 +338,50 @@ def _ancestor_token(inside: str, prefix: str, where: str) -> Token:
     if field and field not in _RELATION_FIELDS:
         _refuse(f"{where} has a malformed ancestor token {{{inside}}}")
     return Token(prefix[:-1], inside, name=name, field=field or None)
+
+
+def scoped_map(value: Any, key: str) -> dict[str, str]:
+    """Validate one scoped placement map (``bot:`` or ``task:``)."""
+    if value is None:
+        return {}
+    where = key
+    mapping = _mapping(value, key)
+    root = SCOPED_ROOTS[key]
+    allowed = SCOPED_TOKENS[key]
+    seen: dict[str, str] = {}
+    for preset, template in mapping.items():
+        entry = f"{where}.{preset}"
+        if not isinstance(preset, str) or not _PRESET_NAME.fullmatch(preset):
+            _refuse(f"{entry} is not a safe preset name")
+        if not isinstance(template, str) or not template.startswith(root):
+            _refuse(f"{entry} must place under {root}")
+        if len(template) <= len(root):
+            _refuse(f"{entry} must name a file under {root}")
+        used = tokens_used(template, entry)
+        unknown = sorted({token.kind for token in used} - allowed)
+        if unknown:
+            _refuse(
+                f"{entry} may only use "
+                + "/".join("{" + name + "}" for name in sorted(allowed))
+                + " tokens"
+            )
+        if template in seen:
+            _refuse(
+                f"{entry} and {where}.{seen[template]} "
+                f"both place a preset at {template!r}"
+            )
+        seen[template] = preset
+        safe_placement_template(template, entry)
+    return dict(mapping)
+
+
+def _mapping(value: Any, what: str) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        _refuse(f"{what} must be a mapping")
+    for key in value:
+        if not isinstance(key, str) or not key:
+            _refuse(f"{what} keys must be non-empty strings")
+    return value
 
 
 def _refuse(message: str) -> None:

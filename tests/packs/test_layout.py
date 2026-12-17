@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import shutil
 from importlib import resources
 from pathlib import Path
@@ -16,6 +17,17 @@ from context_rail.model.pack import pack_layout
 from helpers import init_store
 
 PACKS = ("adaptive-contract", "basic", "flow", "portfolio", "project-canvas", "scrum", "video", "waterfall")
+SCOPED_FREE_PACKS = tuple(name for name in PACKS if name != "project-canvas")
+BOT_MAP = {
+    "bot-profile": "bots/{bot}/profile.md",
+    "bot-memory": "bots/{bot}/journal/{slug}.md",
+    "bot-handoff": "bots/{bot}/inbox/{slug}.md",
+}
+TASK_MAP = {
+    "bot-brief": "tasks/{about.slug}/brief.md",
+    "bot-memory": "tasks/{about.slug}/memory/{slug}.md",
+    "bot-handoff": "tasks/{about.slug}/handoffs/{slug}.md",
+}
 
 
 def _pack_document(name: str) -> dict:
@@ -224,3 +236,108 @@ def test_migrate_uses_the_pack_layout(
     assert result["ok"] is True, result
     assert load_manifest(store).placement["item"] == "work/{preset}/{slug}.md"
     assert (store / "work" / "task" / "login.md").is_file()
+
+
+def test_init_seeds_the_project_canvas_bot_and_task_maps(tmp_path: Path) -> None:
+    store = tmp_path / "context-rail"
+
+    result = invoke(
+        "init",
+        {"dir": str(tmp_path), "pack": "project-canvas", "scaffold": True},
+        actor="human",
+    )
+
+    assert result["ok"] is True, result
+    data = yaml.safe_load((store / "rail.yaml").read_text(encoding="utf-8"))
+    assert data["bot"] == BOT_MAP
+    assert data["task"] == TASK_MAP
+    manifest = load_manifest(store)
+    assert manifest.bot_placement == BOT_MAP
+    assert manifest.task_placement == TASK_MAP
+
+
+def test_pack_create_with_roles_keeps_the_scoped_maps(tmp_path: Path) -> None:
+    store = init_store(tmp_path)
+
+    result = invoke(
+        "pack create",
+        {"name": "canvas", "from": "project-canvas", "roles": True},
+        store=store,
+        actor="cto",
+    )
+
+    assert result["ok"] is True, result
+    layout = yaml.safe_load(
+        (store / "packs" / "canvas" / "layout.yaml").read_text(encoding="utf-8")
+    )
+    assert layout["bot"] == BOT_MAP
+    assert layout["task"] == TASK_MAP
+
+
+def test_a_bot_map_with_an_undeclared_preset_refuses_init_before_writes(
+    tmp_path: Path,
+) -> None:
+    store = tmp_path / "context-rail"
+    _write_local_pack(
+        store, "bad", layout={"bot": {"bogus": "bots/{bot}/{slug}.md"}}
+    )
+
+    result = invoke(
+        "init", {"dir": str(tmp_path), "pack": "bad", "scaffold": True}, actor="human"
+    )
+
+    assert result["ok"] is False
+    assert result["error"]["code"] == "VALIDATION_FAILED"
+    assert "bogus" in result["error"]["message"]
+    assert not (store / "rail.yaml").exists()
+
+
+def test_pack_validate_reports_an_invalid_scoped_map(tmp_path: Path) -> None:
+    store = init_store(tmp_path)
+    _write_local_pack(
+        store, "bad", layout={"task": {"bogus": "tasks/{about.slug}/{slug}.md"}}
+    )
+
+    result = invoke("pack validate", {"name": "bad"}, store=store, actor="human")
+
+    assert result["ok"] is True
+    assert result["value"]["valid"] is False
+    assert any(
+        problem["path"] == "layout.yaml" and "bogus" in problem["message"]
+        for problem in result["value"]["problems"]
+    )
+
+
+def test_a_pack_without_bot_presets_refuses_a_bot_map(tmp_path: Path) -> None:
+    store = tmp_path / "context-rail"
+    _write_local_pack(
+        store,
+        "custom",
+        layout={"bot": {"bot-profile": "bots/{bot}/profile.md"}},
+    )
+
+    with pytest.raises(ModelError) as error:
+        initial_manifest("custom", store)
+
+    assert error.value.code == "VALIDATION_FAILED"
+    assert "bot-profile" in error.value.message
+
+
+@pytest.mark.parametrize("name", SCOPED_FREE_PACKS)
+def test_packs_without_scoped_layouts_generate_the_same_manifest(
+    name: str, tmp_path: Path
+) -> None:
+    layout = pack_layout(name, tmp_path)
+    assert layout is not None
+    assert "bot" not in layout
+    assert "task" not in layout
+
+    manifest, data = initial_manifest(name, tmp_path)
+
+    expected = copy.deepcopy(DEFAULT_MANIFEST)
+    expected["pack"] = name
+    expected["placement"].update(layout["placement"])
+    expected["presets"].update(layout["presets"])
+    assert data == expected
+    assert manifest.bot_placement == {}
+    assert manifest.task_placement == {}

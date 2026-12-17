@@ -21,3 +21,11 @@ presets:
   skill: "workspace/skills/{slug}.md"
   cto: "workspace/cto/profile.md"
   profile: "workspace/profiles/{slug}/profile.md"
+bot:
+  bot-profile: "bots/{bot}/profile.md"
+  bot-memory: "bots/{bot}/journal/{slug}.md"
+  bot-handoff: "bots/{bot}/inbox/{slug}.md"
+task:
+  bot-brief: "tasks/{about.slug}/brief.md"
+  bot-memory: "tasks/{about.slug}/memory/{slug}.md"
+  bot-handoff: "tasks/{about.slug}/handoffs/{slug}.md"

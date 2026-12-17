@@ -26,6 +26,7 @@ from context_rail.model.codegraph import PACK_CODE_GRAPH_CHOICES
 from context_rail.model.errors import ModelError
 from context_rail.model.fields import relative_path, reserved_fields
 from context_rail.model.operating import OperatingSpec, parse_operating
+from context_rail.model.placement import SCOPED_KEYS, scoped_map
 from context_rail.model.primitives import (
     BOT_PRESETS,
     CATEGORIES,
@@ -60,6 +61,7 @@ __all__ = [
     "REQUIRED_PRESETS",
     "canonical_pack_name",
     "check_pack_name",
+    "check_scoped_presets",
     "effective_measurement_min_runs",
     "effective_results_for",
     "load_pack",
@@ -103,7 +105,7 @@ WORKFLOW_KEYS = ("initial", "transitions", "execution", "quality", "results")
 QUALITY_KEYS = ("gate", "checks", "requires")
 REQUIREMENT_KEYS = ("preset", "states", "category")
 LAYOUT_FILE = "layout.yaml"
-LAYOUT_KEYS = ("placement", "presets")
+LAYOUT_KEYS = ("placement", "presets", *SCOPED_KEYS)
 PACK_VERSION = 3
 SUPPORTED_PACK_VERSIONS = (1, 2, 3)
 DEFAULT_TEMPLATE = "templates/{primitive}.md"
@@ -406,7 +408,32 @@ def pack_layout(name: str, store: Path) -> dict[str, Any] | None:
         _refuse(f"{LAYOUT_FILE} has unknown key(s): " + ", ".join(unknown))
     placement = _mapping(data.get("placement", {}), f"{LAYOUT_FILE} placement")
     presets = _mapping(data.get("presets", {}), f"{LAYOUT_FILE} presets")
-    return {"placement": dict(placement), "presets": dict(presets)}
+    layout: dict[str, Any] = {"placement": dict(placement), "presets": dict(presets)}
+    scoped = {
+        key: scoped_map(data.get(key), key)
+        for key in SCOPED_KEYS
+        if key in data and data[key] is not None
+    }
+    if scoped:
+        pack = load_pack(name, store)
+        for key, mapping in scoped.items():
+            check_scoped_presets(key, mapping, pack.presets)
+            layout[key] = mapping
+    return layout
+
+
+def check_scoped_presets(
+    key: str, scoped: dict[str, str], presets: dict[str, Preset]
+) -> None:
+    """Refuse a scoped map naming undeclared or record presets."""
+    undeclared = sorted(name for name in scoped if name not in presets)
+    if undeclared:
+        _refuse(
+            f"{key} placement for undeclared preset(s): " + ", ".join(undeclared)
+        )
+    for name in scoped:
+        if presets[name].primitive == "record":
+            _refuse(f"{key}.{name} may not place a record")
 
 
 def canonical_pack_name(name: str) -> str:

@@ -18,8 +18,13 @@ from context_rail.core.defaults import DEFAULT_PACK
 from context_rail.model.cache import cached_model
 from context_rail.model.codegraph import CONFIG_CHOICES
 from context_rail.model.errors import ModelError
-from context_rail.model.pack import load_pack, pack_layout
+from context_rail.model.pack import (
+    check_scoped_presets,
+    load_pack,
+    pack_layout,
+)
 from context_rail.model.placement import (
+    SCOPED_KEYS,
     Token,
     check_placement_root,
     context_tokens,
@@ -31,6 +36,7 @@ from context_rail.model.placement import (
     safe_placement_template,
     safe_relative_path,
     safe_segment,
+    scoped_map,
     tokens_used,
 )
 from context_rail.model.primitives import PRIMITIVES, SCHEMA_VERSION, SUPPORTED_SCHEMAS
@@ -144,6 +150,9 @@ def initial_manifest(
     if layout is not None:
         data["placement"].update(layout["placement"])
         data["presets"].update(layout["presets"])
+        for key in SCOPED_KEYS:
+            if key in layout:
+                data[key] = copy.deepcopy(layout[key])
     if code_graph is not None:
         data["code_graph"] = code_graph
     return manifest_from_mapping(data, store), data
@@ -325,11 +334,11 @@ def _manifest(data: dict[str, Any]) -> Manifest:
             {"field": "code_graph"},
         )
 
-    for key in _SCOPED_KEYS:
+    for key in SCOPED_KEYS:
         if key in data and schema < 4:
             _refuse(f"a schema {schema} manifest may not declare {key}")
-    bot_placement = _scoped_map(data.get("bot"), "bot")
-    task_placement = _scoped_map(data.get("task"), "task")
+    bot_placement = scoped_map(data.get("bot"), "bot")
+    task_placement = scoped_map(data.get("task"), "task")
     if "loop" in data and schema < 5:
         _refuse(f"a schema {schema} manifest may not declare loop")
     loop_placement = _loop_placement(data.get("loop"))
@@ -362,14 +371,7 @@ def _check_against_pack(manifest: Manifest, store: Path) -> None:
         ("bot", manifest.bot_placement),
         ("task", manifest.task_placement),
     ):
-        undeclared = sorted(name for name in scoped if name not in pack.presets)
-        if undeclared:
-            _refuse(
-                f"{key} placement for undeclared preset(s): " + ", ".join(undeclared)
-            )
-        for name in scoped:
-            if pack.presets[name].primitive == "record":
-                _refuse(f"{key}.{name} may not place a record")
+        check_scoped_presets(key, scoped, pack.presets)
 
     if "event" in manifest.preset_placement:
         _check_context_free(manifest.preset_placement["event"], "presets.event")
@@ -486,17 +488,7 @@ def _check_preset_key(key: str, where: str) -> bool:
     return False
 
 
-#: Scoped placement maps, and the root every one of their patterns must keep.
-_SCOPED_ROOTS = {
-    "bot": "bots/{bot}/",
-    "task": "tasks/{about.slug}/",
-}
-#: The tokens a scoped pattern may use beyond its root, per map.
-_SCOPED_TOKENS = {
-    "bot": frozenset({"bot", "slug"}),
-    "task": frozenset({"about", "slug"}),
-}
-_SCOPED_KEYS = ("bot", "task")
+# ── scoped maps ──────────────────────────────────────────────────────────────
 
 
 def _loop_placement(value: Any) -> str | None:
@@ -520,41 +512,6 @@ def _loop_placement(value: Any) -> str | None:
             + " and ".join("{" + name + "}" for name in missing)
         )
     return value
-
-
-def _scoped_map(value: Any, key: str) -> dict[str, str]:
-    """Validate one scoped placement map (``bot:`` or ``task:``)."""
-    if value is None:
-        return {}
-    where = key
-    mapping = _mapping(value, key)
-    root = _SCOPED_ROOTS[key]
-    allowed = _SCOPED_TOKENS[key]
-    seen: dict[str, str] = {}
-    for preset, template in mapping.items():
-        entry = f"{where}.{preset}"
-        if not isinstance(preset, str) or not _PRESET_NAME.fullmatch(preset):
-            _refuse(f"{entry} is not a safe preset name")
-        if not isinstance(template, str) or not template.startswith(root):
-            _refuse(f"{entry} must place under {root}")
-        if len(template) <= len(root):
-            _refuse(f"{entry} must name a file under {root}")
-        used = tokens_used(template, entry)
-        unknown = sorted({token.kind for token in used} - allowed)
-        if unknown:
-            _refuse(
-                f"{entry} may only use "
-                + "/".join("{" + name + "}" for name in sorted(allowed))
-                + " tokens"
-            )
-        if template in seen:
-            _refuse(
-                f"{entry} and {where}.{seen[template]} "
-                f"both place a preset at {template!r}"
-            )
-        seen[template] = preset
-        safe_placement_template(template, entry)
-    return dict(mapping)
 
 
 def _check_template(
