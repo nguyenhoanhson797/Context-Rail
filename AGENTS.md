@@ -57,10 +57,13 @@ exist, so new work starts from a new design rather than a new stage plan.
 
 - Use `py`, not `python`.
 - Install: `py -m pip install -e .[test]`
-- Default test lane: `py -m pytest -q` (excludes `slow` only, so it also collects
-  `perf`; the milestone gate is `.github/workflows/ci.yml`, functional lane then
-  serial perf lane)
-- Speed budgets: `py -m pytest -q -m perf`; 10k-doc and other slow tests: `py -m pytest -q -m slow`
+- Functional test lane (the CI "Default lane"):
+  `py -m pytest -q -m "not slow and not perf"`. Do not use bare
+  `py -m pytest -q` as the functional lane: it excludes only `slow`, so it also
+  collects `perf` tests whose tight speed budgets fail under the full suite.
+- Serial perf lane: `py -m pytest -q -m "perf and not slow" -p no:xdist`
+  (one process, comparable readings). Slow lane: `py -m pytest -q -m slow -p no:xdist`.
+  The milestone gate runs functional then serial perf; see `.github/workflows/ci.yml`.
 - Profile a slow command: `py -m cProfile -s cumtime -m context_rail <command>`
 
 ## Legacy reference code
