@@ -83,7 +83,7 @@ def test_today_lists_assigned_tasks_in_queue_order_and_open_handoffs(
     role_store: SimpleNamespace,
 ) -> None:
     store = role_store.store
-    grant(store, "chief", "lead", "project")
+    grant(store, "chief", "sprint-lead", role_store.orders)
     grant(store, "impl-a", "implementer", role_store.o1, "external")
     with as_human():
         first = invoke(
@@ -109,8 +109,6 @@ def test_today_lists_assigned_tasks_in_queue_order_and_open_handoffs(
     assert [task["slug"] for task in value["tasks"]] == [
         role_store.o1,
         role_store.o2,
-        role_store.b1,
-        role_store.b2,
     ]
     for task in value["tasks"]:
         assert task["state"] == "new"
@@ -440,7 +438,7 @@ def test_a_none_bot_records_evidence_but_writes_no_task_documents(
 
 def test_today_is_task_scoped_and_bounded(role_store: SimpleNamespace) -> None:
     store = role_store.store
-    grant(store, "chief", "lead", "project")
+    grant(store, "chief", "sprint-lead", role_store.orders)
     with as_human():
         assert is_ok(
             invoke(
@@ -455,7 +453,7 @@ def test_today_is_task_scoped_and_bounded(role_store: SimpleNamespace) -> None:
     bounded = as_seat(store, "chief", "today", {"limit": 1})
     assert is_ok(bounded), bounded
     assert [task["slug"] for task in bounded["value"]["tasks"]] == [role_store.o1]
-    assert bounded["value"]["omitted"]["tasks"] == 3
+    assert bounded["value"]["omitted"]["tasks"] == 1
 
     scoped = as_seat(store, "chief", "today", {}, task=role_store.o2)
     assert is_ok(scoped), scoped

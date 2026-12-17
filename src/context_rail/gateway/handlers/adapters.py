@@ -721,7 +721,7 @@ def _agents_payload(
     names = ", ".join(roles)
     lines = [
         "# Context Rail",
-        "The store (`context-rail/`) is the project's truth. The rail does not run agents: your tool does the work and records it here.",
+        "The store (`context-rail/`) is the project's truth. The project root is the CTO/master workspace; hosted worker bots work in their own `bots/<bot>/` folder. `rail task` and `rail start` carry the task context. The rail does not run agents: your tool does the work and records it here.",
         "## Every session",
         "1. Run `rail start`: who you are, your task and its brief, anything unrecorded, and the next command. Every response's `next_step` names the step after it.",
         f"2. Read what you need: `rail work brief [<item>] --role <role>` (roles: {names}), `rail read show <slug>`, `rail why <file|slug>`, `rail next`. Never parse `pack.yaml`, `rail.yaml` or the charter.",

@@ -33,7 +33,12 @@ def start(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
         )
     identity = ctx.identity
     if ctx.role_mode and identity.kind == "seat" and identity.seat is not None:
-        value = _bot_start(ctx, max_chars)
+        from context_rail.gateway.handlers.workspace import is_master_role
+
+        if identity.role is not None and is_master_role(ctx, identity.role.name):
+            value = _overview_start(ctx, max_chars)
+        else:
+            value = _bot_start(ctx, max_chars)
     elif identity.kind == "anonymous":
         raise WriteRefused(
             "PERMISSION_DENIED",

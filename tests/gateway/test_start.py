@@ -32,7 +32,7 @@ def _start(store: Path, bot: str, *, task: str | None = None, **args: Any) -> di
 
 def test_a_bound_bot_gets_its_task_and_the_next_command(role_store: SimpleNamespace) -> None:
     store = role_store.store
-    _grant(store, "chief", "lead", "project")
+    _grant(store, "chief", "sprint-lead", role_store.orders)
 
     started = _start(store, "chief", task=role_store.o2)
 
@@ -47,7 +47,7 @@ def test_a_bound_bot_gets_its_task_and_the_next_command(role_store: SimpleNamesp
 
 def test_an_unbound_bot_gets_its_first_assigned_task(role_store: SimpleNamespace) -> None:
     store = role_store.store
-    _grant(store, "chief", "lead", "project")
+    _grant(store, "chief", "sprint-lead", role_store.orders)
     _assign(store, role_store.o1, "chief")
     _assign(store, role_store.o2, "chief")
 
@@ -56,11 +56,18 @@ def test_an_unbound_bot_gets_its_first_assigned_task(role_store: SimpleNamespace
     assert is_ok(started), started
     value = started["value"]
     assert value["task"]["slug"] == role_store.o1
-    assert [entry["slug"] for entry in value["today"]["tasks"]] == [
-        role_store.o2,
-        role_store.b1,
-        role_store.b2,
-    ]
+    assert [entry["slug"] for entry in value["today"]["tasks"]] == [role_store.o2]
+
+
+def test_the_master_seat_gets_the_overview(role_store: SimpleNamespace) -> None:
+    store = role_store.store
+    _grant(store, "root", "lead", "project")
+
+    started = _start(store, "root")
+
+    assert is_ok(started), started
+    assert started["value"]["view"] == "overview"
+    assert not (store / "bots" / "root").exists()
 
 
 def test_the_human_gets_the_overview_head(tmp_path: Path) -> None:

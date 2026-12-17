@@ -33,7 +33,9 @@ from context_rail.gateway.handlers.common import (
 from context_rail.gateway.handlers.views import show as show_document
 from context_rail.gateway.handlers.workspace import (
     bot_folder_rel,
+    is_master_role,
     render_targets,
+    root_workspace,
     task_folder_rel,
 )
 from context_rail.gateway.role_guard import scoped_document, tools_for_target
@@ -288,11 +290,14 @@ def _seed_profile(
 ) -> tuple[str | None, Op | None]:
     """The bot's profile actor document, seeded from the preset's template.
 
-    The profile is placed in every grant mode. Its ``skills`` list carries the
-    role's declared skill notes only when the grant has a workspace; a ``none``
-    grant is identity only. An existing profile is the bot's identity and is
-    never overwritten by a later grant.
+    The master role works at the project root and has no bot folder or profile
+    actor. Every other bot's profile is placed in every grant mode: its
+    ``skills`` list carries the role's declared skill notes only when the grant
+    has a workspace; a ``none`` grant is identity only. An existing profile is
+    the bot's identity and is never overwritten by a later grant.
     """
+    if is_master_role(ctx, role.name):
+        return None, None
     preset = ctx.pack.presets.get("bot-profile")
     if preset is None:
         raise WriteRefused(
@@ -464,6 +469,7 @@ def bot_open(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
         )
     _check_opener(ctx, identity, seat, target, live)
     _check_pointer(target, task, pointer)
+    master = is_master_role(ctx, target.role)
     if task is None:
         token, session = open_session(
             ctx.store,
@@ -479,7 +485,7 @@ def bot_open(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
         with store_lock(ctx.store):
             drop_expired_sessions(ctx.store)
             _check_task_open(ctx, target, task)
-            if target.workspace != "none":
+            if target.workspace != "none" and not master:
                 _ensure_task_dir(ctx, task)
             token, session = open_session(
                 ctx.store,
@@ -493,7 +499,7 @@ def bot_open(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
                 ttl_s=hours * 3600,
             )
     rendered: dict[str, Any] | None = None
-    if task is not None and target.workspace == "hosted":
+    if task is not None and target.workspace == "hosted" and not master:
         role = _role_for(ctx, target)
         try:
             rendered = _render_hosted(
@@ -509,7 +515,12 @@ def bot_open(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
             "%Y-%m-%dT%H:%M:%SZ"
         )
     )
-    value: dict[str, Any] = {"seat": seat, "task": task, "expires": expires}
+    value: dict[str, Any] = {
+        "seat": seat,
+        "task": task,
+        "expires": expires,
+        "workspace_root": _workspace_root(ctx, target, task, pointer),
+    }
     if rendered is not None:
         value["rendered"] = rendered
     if args.get("print_env"):
@@ -546,6 +557,17 @@ def bot_render(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]
             {"reason": "seat_unknown", "seat": seat, "live": sorted(live)},
         )
     _check_renderer(ctx, identity, seat)
+    if is_master_role(ctx, target.role):
+        raise WriteRefused(
+            "VALIDATION_FAILED",
+            "the root CTO/master works at the project root; refresh root "
+            "AGENTS.md and .agents/skills with `rail ops adapters sync`",
+            {
+                "reason": "root_workspace_not_rendered",
+                "seat": seat,
+                "hint": "rail ops adapters sync",
+            },
+        )
     force = args.get("force") is True
     if force and identity.kind != "human" and ctx.attestation is None:
         raise WriteRefused(
@@ -952,7 +974,9 @@ def bot_packet(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]
     allowed = claim.check_claim(ctx, target, task)
     folder = task_folder_rel(ctx, task)
     cwd: str | None = None
-    if target.workspace == "hosted":
+    if is_master_role(ctx, target.role):
+        cwd = str(root_workspace(ctx.store))
+    elif target.workspace == "hosted":
         if folder is not None:
             cwd = str((ctx.store / folder).resolve())
         if cwd is None:
@@ -1007,6 +1031,22 @@ def bot_packet(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]
             f"rail bot close {target.seat} --task {task}",
         ],
     }
+
+
+def _workspace_root(
+    ctx: Context, target: Any, task: str | None, pointer: str | None
+) -> str | None:
+    """The root the bot works in: project root for master, bot folder for hosted."""
+    if is_master_role(ctx, target.role):
+        return str(root_workspace(ctx.store))
+    if target.workspace == "hosted":
+        return str((ctx.store / bot_folder_rel(ctx, target.seat)).resolve())
+    if target.workspace == "external":
+        if pointer:
+            return pointer
+        if task is not None:
+            return _latest_external_pointer(ctx, target.seat, task)
+    return None
 
 
 def _latest_external_pointer(ctx: Context, bot: str, task: str) -> str | None:
@@ -1256,13 +1296,14 @@ def _check_master_order(ctx: Context, identity: Any, live: dict[str, Any]) -> No
     ):
         raise WriteRefused(
             "PERMISSION_DENIED",
-            "only the master grants bots in a pack with a workspace",
+            "only the root CTO (master) grants bots in a pack with a workspace",
             {"reason": "master_required", "master": None if master is None else master.name},
         )
     if not any(seat.role == master.name for seat in live.values()):
         raise WriteRefused(
             "PERMISSION_DENIED",
-            f"no live master bot exists yet; the human grants role {master.name!r} first",
+            f"no live root CTO (master) bot exists yet; the human grants role "
+            f"{master.name!r} first",
             {"reason": "master_required", "master": master.name},
         )
 
@@ -1306,7 +1347,7 @@ def _check_granter(ctx: Context, role_name: str) -> None:
     if identity.kind != "seat" or identity.role is None:
         raise WriteRefused(
             "PERMISSION_DENIED",
-            "only the human or a live bot may grant a bot",
+            "only the human or a live root CTO/bot may grant a bot",
             {"reason": "grant_denied"},
         )
     permitted = identity.role.can.methods.get("grant") or ()
@@ -1500,6 +1541,7 @@ def bot_show(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
         "budget": {"chars": role.sees.chars, "docs": role.sees.docs},
         "workspace": role.workspace,
         "mode": target.workspace,
+        "workspace_root": _workspace_root(ctx, target, None, None),
         "session": session,
         **({"queue_head": head} if _card_anchor_readable(ctx, target) else {}),
         **(

@@ -57,8 +57,9 @@ def enable(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
     if profile_name is not None:
         profile_name = _text(profile_name, "profile")
 
+    granted: dict[str, Any] | None = None
     if target is None:
-        bot_grant(
+        granted = bot_grant(
             ctx,
             {
                 "bot": seat,
@@ -109,6 +110,7 @@ def enable(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
         "seat": seat,
         "role": target.role,
         "anchor": target.anchor,
+        "profile_actor": None if granted is None else granted.get("profile_actor"),
         "expires": None,
         "credential": str(path),
         "note": "non-terminal CLI and MCP callers use this credential automatically",
