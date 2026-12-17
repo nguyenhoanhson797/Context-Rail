@@ -32,6 +32,7 @@ from context_rail.store.location import PathEscape, confine, worktree_git_dir
 from context_rail.store.write import WriteRefused, resolve_unique
 
 if TYPE_CHECKING:
+    from context_rail.context.role_brief import SkillSource
     from context_rail.gateway.gateway import Context
 
 
@@ -1126,6 +1127,25 @@ def skill_pins_for(context: Context, declared: Sequence[str]) -> list[dict[str, 
         rel = row[0]
         pins.append(_pin(context, rel, (Path(context.store) / rel).read_bytes()))
     return pins
+
+
+def skill_pin_for_effective(context: Context, source: SkillSource) -> dict[str, Any]:
+    """Pin one effective skill source, refusing a missing or unversioned skill."""
+    if source.declared is not None:
+        return _pin(context, *_skill_source(context, source.declared))
+    return skill_pins_for(context, [source.slug or source.name])[0]
+
+
+def effective_skill_pins_for(
+    context: Context, role_name: str, profile_name: str | None
+) -> list[dict[str, Any]]:
+    """Pin every effective skill: profile pins first, then the role's skills."""
+    from context_rail.context.role_brief import effective_skill_pins
+
+    return [
+        skill_pin_for_effective(context, source)
+        for source in effective_skill_pins(context, role_name, profile_name)
+    ]
 
 
 def _pin(context: Context, rel: str, data: bytes) -> dict[str, Any]:

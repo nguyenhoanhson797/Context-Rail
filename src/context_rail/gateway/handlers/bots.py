@@ -8,11 +8,12 @@ from __future__ import annotations
 import json
 import time
 from datetime import datetime, timezone
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Any
 
 from context_rail.context import claim, recipes
 from context_rail.context.reach import ReachError, resolve_reach
+from context_rail.context.role_brief import effective_skill_pins
 from context_rail.core.locate import MARKER_NAME
 from context_rail.core.util import now_iso
 from context_rail.gateway.gateway import Context
@@ -25,11 +26,16 @@ from context_rail.gateway.handlers.common import (
     read_doc,
     read_refusal,
     read_row_refusal,
-    skill_pins_for,
+    skill_pin_for_effective,
     template_body,
     validate_actor_write,
 )
 from context_rail.gateway.handlers.views import show as show_document
+from context_rail.gateway.handlers.workspace import (
+    bot_folder_rel,
+    render_targets,
+    task_folder_rel,
+)
 from context_rail.gateway.role_guard import scoped_document, tools_for_target
 from context_rail.gateway.tools import listed_names, reserved_bot_names
 from context_rail.kernel.seats import fold
@@ -944,7 +950,7 @@ def bot_packet(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]
         )
     _check_card_view(ctx, ctx.identity, target)
     allowed = claim.check_claim(ctx, target, task)
-    folder = _task_folder_rel(ctx, task)
+    folder = task_folder_rel(ctx, task)
     cwd: str | None = None
     if target.workspace == "hosted":
         if folder is not None:
@@ -965,7 +971,10 @@ def bot_packet(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]
     handoffs = tasks_handler._task_docs(
         ctx, task, "bot-handoff", _PACKET_POINTERS, open_only=True
     )
-    skills = skill_pins_for(ctx, allowed.role.skills)
+    skills = [
+        skill_pin_for_effective(ctx, source)
+        for source in effective_skill_pins(ctx, target.role, target.profile)
+    ]
     return {
         "schema": 1,
         "bot": target.seat,
@@ -1042,67 +1051,9 @@ def _ensure_task_dir(ctx: Context, task: str) -> None:
     The folder is created by a directory only; every file in it still arrives
     through ``store.write.commit``. ``none`` sessions never call this.
     """
-    folder = _task_folder_rel(ctx, task)
+    folder = task_folder_rel(ctx, task)
     if folder is not None:
         (ctx.store / folder).mkdir(parents=True, exist_ok=True)
-
-
-def _task_folder_rel(ctx: Context, task: str) -> str | None:
-    """The store-relative folder the task brief's placement derives, if any."""
-    template = ctx.manifest.task_placement.get("bot-brief")
-    if template is None:
-        return None
-    try:
-        brief = expected_path(
-            PlacementContext(
-                manifest=ctx.manifest,
-                pack=ctx.pack,
-                index=ctx.index,
-            ),
-            PlacementRequest(
-                primitive="note",
-                preset="bot-brief",
-                slug=f"{task}-brief",
-                created=now_iso(),
-                relations={"about": [task]},
-                item=task,
-            ),
-            allow_existing=True,
-        )
-    except PlacementError as error:
-        raise WriteRefused(error.write_code, error.message, error.details) from None
-    folder = PurePosixPath(brief).parent
-    return None if str(folder) in ("", ".") else folder.as_posix()
-
-
-def _bot_folder_rel(ctx: Context, bot: str) -> str:
-    """The store-relative folder the bot profile's placement derives."""
-    try:
-        profile = expected_path(
-            PlacementContext(
-                manifest=ctx.manifest,
-                pack=ctx.pack,
-                index=ctx.index,
-            ),
-            PlacementRequest(
-                primitive="actor",
-                preset="bot-profile",
-                slug=bot,
-                fields={"bot": bot},
-                created=now_iso(),
-            ),
-            allow_existing=True,
-        )
-    except PlacementError as error:
-        raise WriteRefused(error.write_code, error.message, error.details) from None
-    folder = PurePosixPath(profile).parent
-    if str(folder) in ("", "."):
-        raise WriteRefused(
-            "VALIDATION_FAILED",
-            "the pack does not place a bot profile in a bot folder",
-            {"reason": "bot_workspace_missing", "preset": "bot-profile"},
-        )
-    return folder.as_posix()
 
 
 def _role_for(ctx: Context, target: Any) -> Role:
@@ -1127,7 +1078,7 @@ def _render_hosted(
 ) -> dict[str, Any]:
     """Render one hosted bot's skill copies and task ``AGENTS.md`` files."""
     skills = _renderable_skills(ctx, role)
-    bot_folder = _bot_folder_rel(ctx, target.seat)
+    bot_folder = bot_folder_rel(ctx, target.seat)
     targets = [
         adapters_handler.BotTarget(
             rel=f"{bot_folder}/skills/{name}/SKILL.md",
@@ -1138,7 +1089,7 @@ def _render_hosted(
         for name, text, digest, _description in skills
     ]
     for task in tasks:
-        folder = _task_folder_rel(ctx, task)
+        folder = task_folder_rel(ctx, task)
         if folder is None:
             raise WriteRefused(
                 "VALIDATION_FAILED",
@@ -1149,9 +1100,7 @@ def _render_hosted(
         targets.append(
             adapters_handler.BotTarget(rel=f"{folder}/AGENTS.md", payload=payload, digest="")
         )
-    rendered = adapters_handler.render_store_targets(
-        ctx, targets, actor=ctx.identity.name, force=force, key=key
-    )
+    rendered = render_targets(ctx, targets, force=force, key=key)
     rendered["tasks"] = list(tasks)
     return rendered
 
@@ -1236,7 +1185,7 @@ def _agents_payload(
     if skills:
         lines.extend(
             f"- `{name}`: {description or 'no description'} — "
-            f"`{_bot_folder_rel(ctx, target.seat)}/skills/{name}/SKILL.md`"
+            f"`{bot_folder_rel(ctx, target.seat)}/skills/{name}/SKILL.md`"
             for name, _text, _digest, description in skills
         )
     else:
@@ -1253,7 +1202,7 @@ def _task_title(ctx: Context, task: str) -> str:
 
 def _brief_summary(ctx: Context, task: str) -> str | None:
     """The task brief's body, collapsed and bounded for the managed block."""
-    folder = _task_folder_rel(ctx, task)
+    folder = task_folder_rel(ctx, task)
     if folder is None:
         return None
     try:
@@ -1508,9 +1457,9 @@ def bot_show(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
         ) from exc
     pins: list[dict[str, Any]] = []
     problems: list[str] = []
-    for skill in role.skills:
+    for source in effective_skill_pins(ctx, target.role, target.profile):
         try:
-            pins.extend(skill_pins_for(ctx, [skill]))
+            pins.append(skill_pin_for_effective(ctx, source))
         except WriteRefused as exc:
             problems.append(exc.message)
     session = (

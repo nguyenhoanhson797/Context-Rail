@@ -21,7 +21,25 @@ from context_rail.store.write import WriteRefused
 if TYPE_CHECKING:
     from context_rail.gateway.gateway import Context
 
-__all__ = ["RoleGuide", "SkillGuide", "acting", "render_role", "role_guide", "role_tiers"]
+__all__ = [
+    "RoleGuide",
+    "SkillGuide",
+    "SkillSource",
+    "acting",
+    "effective_skill_pins",
+    "render_role",
+    "role_guide",
+    "role_tiers",
+]
+
+
+@dataclass(frozen=True)
+class SkillSource:
+    """One effective skill: a profile-pinned path or a role-declared slug."""
+
+    name: str
+    declared: str | None = None
+    slug: str | None = None
 
 
 @dataclass(frozen=True)
@@ -60,19 +78,13 @@ def role_guide(ctx: Context, role: str) -> RoleGuide:
     found = _profile_document(ctx, role)
     profile = None if found is None else _parsed(found, ctx)
     rules = "" if found is None or profile is None else found.body.strip()
-    skills: list[SkillGuide] = []
-    pinned: set[str] = set()
-    if profile is not None:
-        for declared in profile.skills:
-            name = PurePosixPath(declared).stem
-            pinned.add(name)
-            skills.append(_pinned_skill(ctx, declared, name))
-    if ctx.role_mode:
-        declared_role = ctx.pack.operating.roles.get(role)
-        if declared_role is not None:
-            for slug in declared_role.skills:
-                if slug not in pinned:
-                    skills.append(_role_skill(ctx, slug))
+    profile_name = _profile_name(ctx, role) if profile is not None else None
+    skills = [
+        _pinned_skill(ctx, source.declared, source.name)
+        if source.declared is not None
+        else _role_skill(ctx, source.slug or source.name)
+        for source in effective_skill_pins(ctx, role, profile_name)
+    ]
     return RoleGuide(
         role=role,
         profile_path=None if found is None else found.path,
@@ -81,6 +93,41 @@ def role_guide(ctx: Context, role: str) -> RoleGuide:
         skills=tuple(skills),
         profile=profile,
     )
+
+
+def effective_skill_pins(
+    ctx: Context, role_name: str, profile_name: str | None
+) -> tuple[SkillSource, ...]:
+    """The skills a role acts under: profile pins first, then role skills.
+
+    Duplicates by skill name keep the first occurrence, so a profile pin wins
+    over a role skill with the same name. A missing or unparsable profile
+    contributes no pins; unresolved skills are the caller's concern.
+    """
+    pins: list[SkillSource] = []
+    seen: set[str] = set()
+    if profile_name is not None:
+        try:
+            found = ctx.profile_document(profile_name)
+        except WriteRefused:
+            found = None
+        profile = None if found is None else _parsed(found, ctx)
+        if profile is not None:
+            for declared in profile.skills:
+                name = PurePosixPath(declared).stem
+                if name in seen:
+                    continue
+                seen.add(name)
+                pins.append(SkillSource(name=name, declared=declared))
+    if ctx.role_mode:
+        declared_role = ctx.pack.operating.roles.get(role_name)
+        if declared_role is not None:
+            for slug in declared_role.skills:
+                if slug in seen:
+                    continue
+                seen.add(slug)
+                pins.append(SkillSource(name=slug, slug=slug))
+    return tuple(pins)
 
 
 def acting(guide: RoleGuide) -> dict[str, Any]:
@@ -150,13 +197,19 @@ def render_role(guide: RoleGuide, limit: int, *, inline_skills: bool = True) -> 
     return _clip(_assemble(head, "", terse), limit)
 
 
+def _profile_name(ctx: Context, role: str) -> str | None:
+    if not ctx.role_mode:
+        return role
+    seat = ctx.identity.seat
+    if seat is None or seat.role != role or seat.profile is None:
+        return None
+    return seat.profile
+
+
 def _profile_document(ctx: Context, role: str) -> Doc | None:
-    name = role
-    if ctx.role_mode:
-        seat = ctx.identity.seat
-        if seat is None or seat.role != role or seat.profile is None:
-            return None
-        name = seat.profile
+    name = _profile_name(ctx, role)
+    if name is None:
+        return None
     try:
         return ctx.profile_document(name)
     except WriteRefused:
