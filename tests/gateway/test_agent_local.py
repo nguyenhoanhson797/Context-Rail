@@ -138,7 +138,7 @@ def test_agent_disable_closes_the_credential_and_its_session(
 
 
 def test_agent_enable_is_human_only(role_store: SimpleNamespace) -> None:
-    token = open_test_session(role_store.store, "lead-1")
+    token = open_test_session(role_store.store, role_store.orders_seat)
     with caller_identity(None, None, session=token):
         refused = invoke(
             "agent enable",

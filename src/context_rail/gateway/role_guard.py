@@ -19,6 +19,7 @@ from context_rail.core.result import fail
 from context_rail.core.util import load_yaml
 from context_rail.gateway.attestation import ATTESTED_TOOLS
 from context_rail.gateway.delegation import DELEGATED_TOOLS
+from context_rail.gateway.human_gate import is_root_cto, warn_human_only
 from context_rail.gateway.tools import TOOLS
 from context_rail.kernel.lifecycle import category_of, done_target
 from context_rail.model.roles import master_role, role_tools
@@ -385,6 +386,10 @@ def _tools_for(context: Context, identity: Any) -> frozenset[str]:
     names = frozenset(tool.name for tool in TOOLS)
     if not context.role_mode or identity.kind in ("legacy", "human"):
         return names
+    if identity.kind == "seat" and identity.role is not None:
+        master = master_role(context.pack.operating.roles)
+        if master is not None and identity.role.name == master.name:
+            return names
     reads = frozenset(tool.name for tool in TOOLS if tool.permission == "read")
     if identity.kind == "attested":
         return reads | frozenset(ATTESTED_TOOLS)
@@ -517,11 +522,19 @@ def authorize_role(
     if tool.name in _BOT_COMMANDS:
         return None
     if tool.name in OPS_HUMAN_ONLY:
+        if is_root_cto(context):
+            warn_human_only(context, tool.name, reason="ops_human_only")
+            return None
         return fail(
             "PERMISSION_DENIED",
             _human_operation(tool.name, seat=True),
             {"reason": "ops_human_only", "tool": tool.name},
         )
+    if is_root_cto(context) and tool.name == "add":
+        preset = context.pack.presets.get(str(params.get("preset") or ""))
+        if preset is not None and preset.primitive == "policy":
+            warn_human_only(context, tool.name, reason="policy_is_human_only")
+            return None
     if tool.permission == "read":
         return None
     role = identity.role

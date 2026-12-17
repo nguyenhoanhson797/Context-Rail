@@ -313,6 +313,23 @@ def _emit_text(result: dict) -> None:
         _write(sys.stderr, text.rstrip())
 
 
+def _emit_warnings(result: dict) -> None:
+    """Write the root CTO's human-only warnings to stderr; exit stays 0."""
+    warnings = result.get("warnings")
+    if not isinstance(warnings, list):
+        return
+    for entry in warnings:
+        if not isinstance(entry, dict):
+            continue
+        tool = entry.get("tool") or ""
+        reason = entry.get("reason") or entry.get("code") or "warning"
+        attested = " (attested)" if entry.get("attested") else ""
+        _write(
+            sys.stderr,
+            f"warning: {entry.get('code') or 'warning'}: {tool} {reason}{attested}",
+        )
+
+
 def _write(stream: Any, payload: str) -> None:
     """Write UTF-8 bytes to a stream that may declare a legacy code page."""
     data = (payload + "\n").encode("utf-8")
@@ -679,6 +696,7 @@ def _finish(tool: str, result: dict[str, Any], *, text_output: bool = False) -> 
         _write(sys.stdout, value["text"])
         return 0
     _emit(result)
+    _emit_warnings(result)
     if text_output:
         _emit_text(result)
     if result.get("ok") is True:

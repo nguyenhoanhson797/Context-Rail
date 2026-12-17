@@ -38,6 +38,7 @@ from context_rail.gateway.handlers.workspace import (
     root_workspace,
     task_folder_rel,
 )
+from context_rail.gateway.human_gate import is_root_cto, warn_human_only
 from context_rail.gateway.role_guard import scoped_document, tools_for_target
 from context_rail.gateway.tools import listed_names, reserved_bot_names
 from context_rail.kernel.seats import fold
@@ -187,10 +188,11 @@ def bot_grant(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
     _check_granter(ctx, role_name)
     _check_name(seat)
     _check_anchor(ctx, role, anchor)
-    if identity.kind != "human" and ctx.attestation is None and role.human:
+    if identity.kind != "human" and role.human:
         raise WriteRefused(
             "PERMISSION_DENIED",
-            f"role {role_name!r} may only be held by a verified human",
+            f"role {role_name!r} is a human-only role and may only be held by "
+            "a verified human",
             {"reason": "human_role_requires_human", "role": role_name},
         )
     if not _inside_write_reach(ctx, anchor):
@@ -570,11 +572,14 @@ def bot_render(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]
         )
     force = args.get("force") is True
     if force and identity.kind != "human" and ctx.attestation is None:
-        raise WriteRefused(
-            "PERMISSION_DENIED",
-            "only the human may force a rendered rewrite",
-            {"reason": "force_human_only", "seat": seat},
-        )
+        if is_root_cto(ctx):
+            warn_human_only(ctx, "bot render", reason="force_human_only")
+        else:
+            raise WriteRefused(
+                "PERMISSION_DENIED",
+                "only the human may force a rendered rewrite",
+                {"reason": "force_human_only", "seat": seat},
+            )
     if target.workspace != "hosted":
         raise WriteRefused(
             "VALIDATION_FAILED",
@@ -626,11 +631,14 @@ def bot_close(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
     attested = ctx.attestation is not None
     if args.get("all") is True:
         if identity.kind != "human" and not attested:
-            raise WriteRefused(
-                "PERMISSION_DENIED",
-                "only the human may close every session",
-                {"reason": "close_denied"},
-            )
+            if is_root_cto(ctx):
+                warn_human_only(ctx, "bot close", reason="human_channel_required")
+            else:
+                raise WriteRefused(
+                    "PERMISSION_DENIED",
+                    "only the human may close every session",
+                    {"reason": "close_denied"},
+                )
         value: dict[str, Any] = {"all": True, "closed": close_all_sessions(ctx.store)}
         if attested:
             value["attestation"] = ctx.attestation

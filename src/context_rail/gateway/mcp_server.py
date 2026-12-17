@@ -36,10 +36,8 @@ _SESSION_COMMAND = "rail bot open <bot> --print-env"
 def _default_listing(context: Any) -> str:
     """The listing a scoped MCP session gets when none was chosen.
 
-    A worker bot sees the small agent listing; the bot holding the master
-    role plans the work, so it sees the lead listing like the human does.
-    The listing only narrows visibility — ``tools_for`` already intersected
-    it with what the seat's role may call.
+    A worker bot sees the small agent listing; the root CTO (the bot holding
+    the derived master role) sees the full operator surface.
     """
     identity = context.identity
     if identity.kind != "seat":
@@ -48,7 +46,7 @@ def _default_listing(context: Any) -> str:
     master = master_role(operating.roles) if operating is not None else None
     role = identity.role
     if master is not None and role is not None and role.name == master.name:
-        return "lead"
+        return "full"
     return "agent"
 
 

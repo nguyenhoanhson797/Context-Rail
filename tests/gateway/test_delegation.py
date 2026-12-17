@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import copy
 import json
 from pathlib import Path
 from typing import Any
 
-from helpers import approve_picture, as_human, as_seat, refusal
+import pytest
+from helpers import approve_picture, as_human, as_seat, edit_roles, open_test_session, refusal
 
 from context_rail.core.result import is_ok
 from context_rail.core.util import dump_frontmatter, load_yaml
@@ -49,6 +51,26 @@ def _used(store: Path) -> list[dict[str, Any]]:
     return found
 
 
+@pytest.fixture
+def deputy(role_store) -> str:
+    """A live project-anchored lead that is not the derived master/root CTO."""
+
+    def add(roles: dict[str, Any]) -> None:
+        role = copy.deepcopy(roles["lead"])
+        role["can"].pop("grant", None)
+        roles["deputy"] = role
+
+    edit_roles(role_store.store, add)
+    with as_human():
+        granted = invoke(
+            "bot grant",
+            {"bot": "deputy", "role": "deputy", "anchor": "project"},
+            store=role_store.store,
+        )
+    assert is_ok(granted), granted
+    return "deputy"
+
+
 def test_init_writes_a_delegation_from_the_answers(
     tmp_path: Path, picture_answers: dict[str, Any]
 ) -> None:
@@ -81,7 +103,7 @@ def test_init_writes_a_delegation_from_the_answers(
     assert shown["value"]["approval"]["state"] == "approved"
 
 
-def test_the_human_sets_the_delegation_and_approval_makes_it_live(role_store) -> None:
+def test_the_human_sets_the_delegation_and_approval_makes_it_live(role_store, deputy) -> None:
     charter = role_store.store / "charter.md"
     before = etag(charter.read_bytes())
 
@@ -89,9 +111,9 @@ def test_the_human_sets_the_delegation_and_approval_makes_it_live(role_store) ->
         result = invoke(
             "delegate",
             {
-                "to": role_store.lead,
+                "to": deputy,
                 "action": ["ops adapters render"],
-                "confirm": f"DELEGATE {role_store.lead}",
+                "confirm": f"DELEGATE {deputy}",
                 "expect": before,
             },
             store=role_store.store,
@@ -99,13 +121,13 @@ def test_the_human_sets_the_delegation_and_approval_makes_it_live(role_store) ->
 
     assert is_ok(result), result
     assert result["value"]["delegation"] == {
-        "to": role_store.lead,
+        "to": deputy,
         "actions": ["ops adapters render"],
     }
     assert result["value"]["etag"] != before
 
     dormant = as_seat(
-        role_store.store, role_store.lead, "adapters sync", {"dry_run": True}
+        role_store.store, deputy, "adapters sync", {"dry_run": True}
     )
     assert not is_ok(dormant)
     assert refusal(dormant) == ("PERMISSION_DENIED", "delegation_unapproved")
@@ -115,17 +137,17 @@ def test_the_human_sets_the_delegation_and_approval_makes_it_live(role_store) ->
     assert is_ok(approved), approved
 
     live = as_seat(
-        role_store.store, role_store.lead, "adapters sync", {"dry_run": True}
+        role_store.store, deputy, "adapters sync", {"dry_run": True}
     )
     assert is_ok(live), live
 
 
-def test_a_replayed_delegate_key_returns_the_current_state(role_store) -> None:
+def test_a_replayed_delegate_key_returns_the_current_state(role_store, deputy) -> None:
     charter = role_store.store / "charter.md"
     args = {
-        "to": role_store.lead,
+        "to": deputy,
         "action": ["ops adapters render"],
-        "confirm": f"DELEGATE {role_store.lead}",
+        "confirm": f"DELEGATE {deputy}",
         "expect": etag(charter.read_bytes()),
         "key": "delegate-once",
     }
@@ -148,17 +170,17 @@ def test_a_replayed_delegate_key_returns_the_current_state(role_store) -> None:
     assert second["value"]["next"] == []
 
 
-def test_the_human_can_remove_the_delegation(role_store) -> None:
-    _delegate(role_store.store, role_store.lead, ["ops adapters render"])
+def test_the_human_can_remove_the_delegation(role_store, deputy) -> None:
+    _delegate(role_store.store, deputy, ["ops adapters render"])
     charter = role_store.store / "charter.md"
 
     with as_human():
         result = invoke(
             "delegate",
             {
-                "to": role_store.lead,
+                "to": deputy,
                 "remove": True,
-                "confirm": f"DELEGATE {role_store.lead}",
+                "confirm": f"DELEGATE {deputy}",
                 "expect": etag(charter.read_bytes()),
             },
             store=role_store.store,
@@ -168,7 +190,7 @@ def test_the_human_can_remove_the_delegation(role_store) -> None:
     assert result["value"]["delegation"] is None
 
     dormant = as_seat(
-        role_store.store, role_store.lead, "adapters sync", {"dry_run": True}
+        role_store.store, deputy, "adapters sync", {"dry_run": True}
     )
     assert not is_ok(dormant)
     assert refusal(dormant) == ("PERMISSION_DENIED", "ops_human_only")
@@ -177,21 +199,21 @@ def test_the_human_can_remove_the_delegation(role_store) -> None:
         approved = approve_picture(role_store.store, actor=None)
     assert is_ok(approved), approved
 
-    allowed = as_seat(role_store.store, role_store.lead, "upgrade", {"dry_run": True})
+    allowed = as_seat(role_store.store, deputy, "upgrade", {"dry_run": True})
     assert is_ok(allowed), allowed
 
 
-def test_an_agent_cannot_set_a_delegation(role_store) -> None:
+def test_an_agent_cannot_set_a_delegation(role_store, deputy) -> None:
     charter = role_store.store / "charter.md"
 
     result = as_seat(
         role_store.store,
-        role_store.lead,
+        deputy,
         "delegate",
         {
-            "to": role_store.lead,
+            "to": deputy,
             "action": ["ops upgrade"],
-            "confirm": f"DELEGATE {role_store.lead}",
+            "confirm": f"DELEGATE {deputy}",
             "expect": etag(charter.read_bytes()),
         },
     )
@@ -200,16 +222,16 @@ def test_an_agent_cannot_set_a_delegation(role_store) -> None:
     assert result["error"]["code"] == "PERMISSION_DENIED"
 
 
-def test_the_human_cannot_delegate_an_action_outside_the_allowlist(role_store) -> None:
+def test_the_human_cannot_delegate_an_action_outside_the_allowlist(role_store, deputy) -> None:
     charter = role_store.store / "charter.md"
 
     with as_human():
         result = invoke(
             "delegate",
             {
-                "to": role_store.lead,
+                "to": deputy,
                 "action": ["ops pack use"],
-                "confirm": f"DELEGATE {role_store.lead}",
+                "confirm": f"DELEGATE {deputy}",
                 "expect": etag(charter.read_bytes()),
             },
             store=role_store.store,
@@ -219,18 +241,18 @@ def test_the_human_cannot_delegate_an_action_outside_the_allowlist(role_store) -
     assert "cannot be delegated" in result["error"]["message"]
 
 
-def test_the_lead_may_render_adapters_when_the_charter_delegates_it(role_store) -> None:
-    _delegate(role_store.store, role_store.lead, ["ops adapters render"])
+def test_the_lead_may_render_adapters_when_the_charter_delegates_it(role_store, deputy) -> None:
+    _delegate(role_store.store, deputy, ["ops adapters render"])
 
     result = as_seat(
-        role_store.store, role_store.lead, "adapters sync", {"dry_run": True}
+        role_store.store, deputy, "adapters sync", {"dry_run": True}
     )
 
     assert is_ok(result), result
 
 
-def test_a_seat_that_is_not_the_delegate_is_refused(role_store) -> None:
-    _delegate(role_store.store, role_store.lead, ["ops adapters render"])
+def test_a_seat_that_is_not_the_delegate_is_refused(role_store, deputy) -> None:
+    _delegate(role_store.store, deputy, ["ops adapters render"])
 
     result = as_seat(
         role_store.store, role_store.orders_seat, "adapters sync", {"dry_run": True}
@@ -240,19 +262,19 @@ def test_a_seat_that_is_not_the_delegate_is_refused(role_store) -> None:
     assert refusal(result) == ("PERMISSION_DENIED", "ops_human_only")
 
 
-def test_an_action_outside_the_list_is_still_human_only(role_store) -> None:
-    _delegate(role_store.store, role_store.lead, ["ops adapters render"])
+def test_an_action_outside_the_list_is_still_human_only(role_store, deputy) -> None:
+    _delegate(role_store.store, deputy, ["ops adapters render"])
 
     result = as_seat(
-        role_store.store, role_store.lead, "upgrade", {"confirm": "UPGRADE store"}
+        role_store.store, deputy, "upgrade", {"confirm": "UPGRADE store"}
     )
 
     assert not is_ok(result)
     assert refusal(result) == ("PERMISSION_DENIED", "human_channel_required")
 
 
-def test_a_stale_charter_approval_dormants_the_delegation(role_store) -> None:
-    _delegate(role_store.store, role_store.lead, ["ops adapters render"])
+def test_a_stale_charter_approval_dormants_the_delegation(role_store, deputy) -> None:
+    _delegate(role_store.store, deputy, ["ops adapters render"])
     charter = role_store.store / "charter.md"
     charter.write_text(
         charter.read_text(encoding="utf-8") + "\nA later, unapproved edit.\n",
@@ -261,37 +283,37 @@ def test_a_stale_charter_approval_dormants_the_delegation(role_store) -> None:
     )
 
     result = as_seat(
-        role_store.store, role_store.lead, "adapters sync", {"dry_run": True}
+        role_store.store, deputy, "adapters sync", {"dry_run": True}
     )
 
     assert not is_ok(result)
     assert refusal(result) == ("PERMISSION_DENIED", "delegation_unapproved")
 
 
-def test_a_delegated_action_records_who_ran_it_for_whom(role_store) -> None:
-    _delegate(role_store.store, role_store.lead, ["ops adapters render"])
+def test_a_delegated_action_records_who_ran_it_for_whom(role_store, deputy) -> None:
+    _delegate(role_store.store, deputy, ["ops adapters render"])
 
-    result = as_seat(role_store.store, role_store.lead, "adapters sync", {})
+    result = as_seat(role_store.store, deputy, "adapters sync", {})
 
     assert is_ok(result), result
     records = _used(role_store.store)
     assert len(records) == 1
     data = records[0]["data"]
     assert data["action"] == "ops adapters render"
-    assert data["delegate"] == role_store.lead
+    assert data["delegate"] == deputy
     assert data["approved_by"] == "validator"
     assert data["charter_approval"]
 
-    gate = as_seat(role_store.store, role_store.lead, "ci", {})
+    gate = as_seat(role_store.store, deputy, "ci", {})
     assert gate["ok"], gate
     assert gate["value"]["counts"]["error"] == 0
 
 
-def test_a_delegated_lead_cannot_force_adapters(role_store) -> None:
-    _delegate(role_store.store, role_store.lead, ["ops adapters render"])
+def test_a_delegated_lead_cannot_force_adapters(role_store, deputy) -> None:
+    _delegate(role_store.store, deputy, ["ops adapters render"])
 
     result = as_seat(
-        role_store.store, role_store.lead, "adapters sync", {"force": True}
+        role_store.store, deputy, "adapters sync", {"force": True}
     )
 
     assert not is_ok(result)
@@ -315,30 +337,31 @@ def test_a_delegated_upgrade_leaves_its_audit_record(approved_store: Path) -> No
     assert records[0]["data"]["delegate"] == "cto"
 
 
-def test_the_lead_may_upgrade_when_the_charter_delegates_it(role_store) -> None:
-    _delegate(role_store.store, role_store.lead, ["ops upgrade"])
+def test_the_lead_may_upgrade_when_the_charter_delegates_it(role_store, deputy) -> None:
+    _delegate(role_store.store, deputy, ["ops upgrade"])
 
-    result = as_seat(role_store.store, role_store.lead, "upgrade", {"dry_run": True})
+    result = as_seat(role_store.store, deputy, "upgrade", {"dry_run": True})
 
     assert is_ok(result), result
-    assert result["value"]["delegation"]["delegate"] == role_store.lead
+    assert result["value"]["delegation"]["delegate"] == deputy
 
 
 def test_an_approved_charter_lets_the_live_lead_act_without_a_delegation(
     role_store,
+    deputy,
 ) -> None:
-    preview = as_seat(role_store.store, role_store.lead, "upgrade", {"dry_run": True})
+    preview = as_seat(role_store.store, deputy, "upgrade", {"dry_run": True})
     assert is_ok(preview), preview
-    assert preview["value"]["delegation"]["delegate"] == role_store.lead
+    assert preview["value"]["delegation"]["delegate"] == deputy
 
-    result = as_seat(role_store.store, role_store.lead, "adapters sync", {})
+    result = as_seat(role_store.store, deputy, "adapters sync", {})
     assert is_ok(result), result
     records = _used(role_store.store)
     assert [record["data"]["action"] for record in records] == ["ops adapters render"]
-    assert records[0]["data"]["delegate"] == role_store.lead
+    assert records[0]["data"]["delegate"] == deputy
 
 
-def test_a_non_lead_seat_has_no_implicit_operational_authority(role_store) -> None:
+def test_a_non_lead_seat_has_no_implicit_operational_authority(role_store, deputy) -> None:
     result = as_seat(
         role_store.store, role_store.orders_seat, "adapters sync", {"dry_run": True}
     )
@@ -347,7 +370,7 @@ def test_a_non_lead_seat_has_no_implicit_operational_authority(role_store) -> No
     assert refusal(result) == ("PERMISSION_DENIED", "ops_human_only")
 
 
-def test_the_lead_sees_the_operational_tools_after_approval(role_store) -> None:
+def test_the_lead_sees_the_operational_tools_after_approval(role_store, deputy) -> None:
     from context_rail.gateway.execution import caller_identity
     from context_rail.gateway.gateway import _open_context
     from context_rail.gateway.identity import resolve_identity
@@ -355,7 +378,7 @@ def test_the_lead_sees_the_operational_tools_after_approval(role_store) -> None:
     from helpers import open_test_session
 
     def names() -> frozenset[str]:
-        token = open_test_session(role_store.store, role_store.lead)
+        token = open_test_session(role_store.store, deputy)
         with caller_identity(None, None, session=token):
             context = _open_context(role_store.store, "human", False)
             try:
@@ -368,37 +391,37 @@ def test_the_lead_sees_the_operational_tools_after_approval(role_store) -> None:
 
     assert {"upgrade", "adapters sync", "rollback"} <= names()
 
-    _delegate(role_store.store, role_store.lead, ["ops adapters render"])
+    _delegate(role_store.store, deputy, ["ops adapters render"])
     narrowed = names()
     assert "adapters sync" in narrowed
     assert "upgrade" not in narrowed and "rollback" not in narrowed
 
 
-def test_delegating_without_a_list_covers_every_operational_action(role_store) -> None:
+def test_delegating_without_a_list_covers_every_operational_action(role_store, deputy) -> None:
     charter = role_store.store / "charter.md"
     with as_human():
         result = invoke(
             "delegate",
             {
-                "to": role_store.lead,
-                "confirm": f"DELEGATE {role_store.lead}",
+                "to": deputy,
+                "confirm": f"DELEGATE {deputy}",
                 "expect": etag(charter.read_bytes()),
             },
             store=role_store.store,
         )
     assert is_ok(result), result
-    assert result["value"]["delegation"] == {"to": role_store.lead}
+    assert result["value"]["delegation"] == {"to": deputy}
 
     with as_human():
         approved = approve_picture(role_store.store, actor=None)
     assert is_ok(approved), approved
 
-    preview = as_seat(role_store.store, role_store.lead, "upgrade", {"dry_run": True})
+    preview = as_seat(role_store.store, deputy, "upgrade", {"dry_run": True})
     assert is_ok(preview), preview
-    assert preview["value"]["delegation"]["delegate"] == role_store.lead
+    assert preview["value"]["delegation"]["delegate"] == deputy
 
     render = as_seat(
-        role_store.store, role_store.lead, "adapters sync", {"dry_run": True}
+        role_store.store, deputy, "adapters sync", {"dry_run": True}
     )
     assert is_ok(render), render
 

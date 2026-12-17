@@ -55,6 +55,10 @@ from context_rail.gateway.execution import (
     caller_session,
     resolve_actor_name,
 )
+from context_rail.gateway.human_gate import (
+    is_root_cto,
+    warn_human_only,
+)
 from context_rail.gateway.identity import (
     ACTOR_HINT,
     ANONYMOUS,
@@ -62,7 +66,7 @@ from context_rail.gateway.identity import (
     name_is_human,
     resolve_identity,
 )
-from context_rail.gateway.role_guard import authorize_role
+from context_rail.gateway.role_guard import OPS_HUMAN_ONLY, authorize_role
 from context_rail.gateway.tools import TOOLS, Param, Tool, daemon_eligible
 from context_rail.kernel import rights
 from context_rail.kernel.lifecycle import category_of
@@ -194,6 +198,7 @@ class Context:
     delegated_action: str | None = None
     delegated_by: str | None = None
     attestation: dict[str, Any] | None = None
+    warnings: list[dict[str, Any]] = field(default_factory=list)
     _index: Index | None = field(default=None, repr=False)
     _identity: Identity | None = field(default=None, repr=False)
 
@@ -504,6 +509,7 @@ def _invoke(
             # A reused context must not inherit a previous call's delegation.
             context.delegated_action = None
             context.delegated_by = None
+            context.warnings = []
         _default_to_bound_task(tool, params, context)
         _auth_start = time.perf_counter()
         refusal = _authorize(tool, params, context, resolved_actor, actor_named)
@@ -516,7 +522,10 @@ def _invoke(
         _handler_ms = (time.perf_counter() - _handler_start) * 1000.0
         if tool.step_item is not None and isinstance(value, dict) and "next_step" not in value:
             value = {**value, "next_step": _next_step(context, tool, params)}
-        return ok(value)
+        envelope = ok(value)
+        if context is not None and context.warnings:
+            envelope["warnings"] = list(context.warnings)
+        return envelope
     except Exception as exc:  # the boundary converts every fault into a Result
         return _with_command(_failure(exc), requested, params)
     finally:
@@ -781,6 +790,41 @@ def _carries_attestation(
         return False
 
 
+def _human_only_gate(
+    tool: Tool, params: dict[str, Any], context: Context | None
+) -> str | None:
+    """The human-only gate a tool uses, or None when it is not one."""
+    if tool.name in ("approve", "consent"):
+        return None
+    if tool.name == "adapters sync" and (
+        params.get("force") or params.get("hooks") or params.get("delegation")
+    ):
+        return "force_human_only"
+    if tool.name == "bot render" and params.get("force") is True:
+        return "force_human_only"
+    if tool.name == "add" and context is not None:
+        preset = context.pack.presets.get(str(params.get("preset") or ""))
+        if preset is not None and preset.primitive == "policy":
+            return "policy_is_human_only"
+    if tool.name == "bot close" and params.get("all") is True:
+        return "human_channel_required"
+    if tool.name in (
+        "upgrade",
+        "rollback",
+        "delegate",
+        "bot enable",
+        "bot disable",
+    ):
+        return "human_channel_required"
+    if tool.name == "bot grant":
+        return "human_only"
+    if tool.name in OPS_HUMAN_ONLY:
+        return "ops_human_only"
+    if tool.permission == "human" or tool.decision == "human-only":
+        return "human_only"
+    return None
+
+
 def _authorize(
     tool: Tool,
     params: dict[str, Any],
@@ -804,6 +848,10 @@ def _authorize(
                 "allowed": sorted(ATTESTED_TOOLS),
             },
         )
+    root_cto = is_root_cto(context)
+    gate = _human_only_gate(tool, params, context) if root_cto else None
+    if gate is not None:
+        warn_human_only(context, tool.name, reason=gate)
     if tool.name == "approve":
         return _authorize_approval(context, actor, actor_named)
     if tool.name == "consent":
@@ -817,7 +865,9 @@ def _authorize(
         # delegation is considered. The human's chat approval attested on this
         # call counts, with the typed force phrase still required below.
         attested_force = _carries_attestation(tool, params, context)
-        if context is None or not (context.identity.human or attested_force):
+        if context is None or not (
+            context.identity.human or attested_force or root_cto
+        ):
             if params.get("force"):
                 message = "forcing generated adapter files is a human-only action"
             elif params.get("hooks"):
@@ -850,7 +900,7 @@ def _authorize(
         # The caller carries the human's chat words; the handler keeps the
         # phrase and records the claim as unverified.
         return None
-    verdict = _delegated_verdict(tool, context, actor, actor_named)
+    verdict = None if root_cto else _delegated_verdict(tool, context, actor, actor_named)
     if verdict is True:
         return None
     if params.get("dry_run") is True and tool.name in _PREVIEW_TOOLS:
@@ -865,6 +915,7 @@ def _authorize(
         and context.pack is not None
         and context.role_mode
         and not context.identity.human
+        and not root_cto
     ):
         return fail(
             "PERMISSION_DENIED",
@@ -881,7 +932,7 @@ def _authorize(
             {"tool": tool.name, "actor": actor, "reason": "actor_not_named"},
         )
     refusal = rights.allowed(tool.permission, actor)
-    if refusal is not None:
+    if refusal is not None and not root_cto:
         return fail(
             "PERMISSION_DENIED", refusal, {"tool": tool.name, "actor": actor}
         )
@@ -989,16 +1040,20 @@ def _authorize(
     approved = True
     if tool.name in PROTECTED_METHODS and decision == "human-only":
         approved = context.approval["state"] == "approved"
-    refusal = rights.allowed_decision(
-        tool.permission, decision, actor, policy, None, approved
-    )
+    if decision == "human-only" and root_cto:
+        warn_human_only(context, tool.name, reason="human_only")
+        refusal = None
+    else:
+        refusal = rights.allowed_decision(
+            tool.permission, decision, actor, policy, None, approved
+        )
     if refusal is not None:
         return fail(
             "PERMISSION_DENIED",
             refusal,
             {"tool": tool.name, "decision": decision, "actor": actor},
         )
-    if decision == "human-only" and context.identity.human:
+    if decision == "human-only" and (context.identity.human or root_cto):
         action, target = _confirmation(tool, params, context)
         if target is not None:
             reason = validate_confirmation(action, target, params.get("confirm"))
@@ -1031,9 +1086,15 @@ def _authorize_approval(
     identity = context.identity
     if identity.human:
         return None
+    root_cto = is_root_cto(context)
     if context.attestation is not None:
         policy = context.policy
         if policy is None or not policy.approval.agents:
+            if root_cto:
+                warn_human_only(
+                    context, "approve", reason="human_signature_required"
+                )
+                return None
             return fail(
                 "PERMISSION_DENIED",
                 "the charter requires a human signature for approvals",
@@ -1066,6 +1127,9 @@ def _authorize_approval(
         )
     policy = context.policy
     if policy is None or not policy.approval.agents:
+        if root_cto:
+            warn_human_only(context, "approve", reason="human_signature_required")
+            return None
         return fail(
             "PERMISSION_DENIED",
             "the charter requires a human signature for approvals",
@@ -1113,6 +1177,9 @@ def _authorize_consent(
         )
     policy = context.policy
     if policy is not None and not policy.approval.agents:
+        if is_root_cto(context):
+            warn_human_only(context, "consent", reason="human_signature_required")
+            return None
         return fail(
             "PERMISSION_DENIED",
             "the charter requires a human to record consent",

@@ -120,7 +120,7 @@ def test_pack_use_needs_the_human_channel(role_store: SimpleNamespace) -> None:
         "confirm": "USE PACK scrum",
     }
 
-    refused = as_seat(role_store.store, role_store.lead, "pack use", args)
+    refused = as_seat(role_store.store, role_store.orders_seat, "pack use", args)
     with as_human():
         allowed = invoke("pack use", args, store=role_store.store, actor=None)
 

@@ -168,7 +168,7 @@ def test_an_edited_copy_is_reported_and_force_is_human_only(
     assert refusal(refused)[0] == "CONFLICT"
     assert refused["error"]["details"]["refused"] == [rel]
 
-    token = open_test_session(store, role_store.lead)
+    token = open_test_session(store, "impl-host")
     with caller_identity(None, None, session=token):
         denied = invoke(
             "bot render", {"bot": "impl-host", "force": True}, store=store

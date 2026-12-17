@@ -151,11 +151,19 @@ repository.
   `sync`, `sync driver`, `measure fix`, `ops codegraph setup|refresh|adopt`,
   `pack create`, `ops pack use`, `ops delegate`, `bot enable|disable|grant|
   render|close` (including the first grant and a `--force` render) — also accept
-  the human's exact chat words (`--approved-by`, `--user-approval`); the record
-  marks the claim unverified. Without those words they stay human-only, and
-  `approval.agents: false` still requires a human signature for `approve`. The
-  kernel's human-only decision floor (`decision_rights`, `human_in_loop`) is
-  unchanged: attestation carries operational commands, never new decisions.
+  the human's approval from chat as a quote or faithful summary
+  (`--approved-by`, `--user-approval`); the record marks the claim unverified.
+  The live seat holding the pack's derived master role is the root CTO: it sees
+  the full operator surface and runs human-only operations with a `human_only`
+  warning instead of a refusal, while records keep the real CTO actor and an
+  unverified chat attestation when the human's approval is relayed. For every
+  other caller without those words or a delegation they stay human-only, and
+  `approval.agents: false` still requires a human signature for non-root
+  `approve`. The hard floor does not bend for the root CTO: granting or holding
+  a `human: true` role, forging a human signature, and editing immutable
+  records, audit or evidence directly are refused. The kernel's human-only
+  decision floor (`decision_rights`, `human_in_loop`) is unchanged: attestation
+  carries operational commands, never new decisions.
 - Agents read the compiled surface (`model`, `types`, `next`, `show`, `explain`,
   `why`),
   never `pack.yaml`. Pack actions are declarative and run as the caller through

@@ -47,7 +47,9 @@ def test_a_validator_session_lists_only_read_and_report_tools(
     assert "candidate" not in listed
 
 
-def test_a_lead_session_lists_its_can_tools(role_store: SimpleNamespace) -> None:
+def test_a_root_cto_session_lists_the_full_operator_surface(
+    role_store: SimpleNamespace,
+) -> None:
     session = open_test_session(role_store.store, role_store.lead)
 
     listed = {
@@ -55,9 +57,8 @@ def test_a_lead_session_lists_its_can_tools(role_store: SimpleNamespace) -> None
         for tool in mcp_list(role_store.store, session=session, surface=None)
     }
 
-    assert {"add", "verify", "report"} <= listed
-    assert not {"dispatch", "merge", "cto tick"} & listed
-    assert "init" not in listed
+    assert {"add", "verify", "report", "init", "pack create"} <= listed
+    assert listed == {tool.name for tool in TOOLS}
 
 
 def test_legacy_stdio_lists_every_tool(leaf_item: SimpleNamespace) -> None:

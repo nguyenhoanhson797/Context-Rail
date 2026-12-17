@@ -253,7 +253,33 @@ def _eligible_records(
     policy = _policy_of(context)
     if policy is None or policy.approval.agents:
         return records
-    return [record for record in records if _signer_kind(record) == "human"]
+    master = _master_role_name(context)
+    live = query.live_seats(context.index) if master is not None else {}
+    eligible: list[dict[str, Any]] = []
+    for record in records:
+        if _signer_kind(record) == "human":
+            eligible.append(record)
+            continue
+        if master is None:
+            continue
+        data = record.get("data") if isinstance(record.get("data"), dict) else {}
+        signer = data.get("signer")
+        seat = live.get(str(signer)) if signer is not None else None
+        if seat is not None and seat.role == master:
+            eligible.append(record)
+    return eligible
+
+
+def _master_role_name(context: Any) -> str | None:
+    """The pack's derived master role name, or None in a role-less pack."""
+    pack = getattr(getattr(context, "pack", None), "operating", None)
+    roles = getattr(pack, "roles", None)
+    if not roles:
+        return None
+    from context_rail.model.roles import master_role
+
+    master = master_role(roles)
+    return None if master is None else master.name
 
 
 def _policy_of(context: Any) -> Any:

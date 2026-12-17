@@ -20,6 +20,7 @@ from context_rail.core.locate import AGENT_TOKEN
 from context_rail.core.util import write_bytes_atomic
 from context_rail.gateway.gateway import Context
 from context_rail.gateway.handlers.bots import bot_grant
+from context_rail.gateway.human_gate import is_root_cto, warn_human_only
 from context_rail.store import query
 from context_rail.store.location import local_dir
 from context_rail.store.sessions import close_sessions, open_session, resolve_session
@@ -43,7 +44,7 @@ def enable(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
             "this pack declares no roles; a local bot credential needs a pack with roles",
             {"reason": "no_roles", "command": "rail pack use <pack>"},
         )
-    _human(ctx)
+    _human(ctx, "bot enable")
     live = query.live_seats(ctx.index)
     seat = _seat_name(ctx, live, args.get("bot"))
     target = live.get(seat)
@@ -122,7 +123,7 @@ def enable(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
 
 def disable(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
     """Close the local credential and remove it; the bot grant stays live."""
-    _human(ctx)
+    _human(ctx, "bot disable")
     token = _read(ctx.store)
     if token is None:
         return {"enabled": False}
@@ -188,15 +189,19 @@ def _role_name(ctx: Context, value: Any) -> str:
     )
 
 
-def _human(ctx: Context) -> None:
-    if ctx.identity.kind != "human" and ctx.attestation is None:
-        raise WriteRefused(
-            "PERMISSION_DENIED",
-            "binding the local bot needs the human on a terminal or in the "
-            "local UI, or the human's chat approval passed with "
-            "--approved-by and --user-approval",
-            {"reason": "human_channel_required"},
-        )
+def _human(ctx: Context, tool: str) -> None:
+    if ctx.identity.kind == "human" or ctx.attestation is not None:
+        return
+    if is_root_cto(ctx):
+        warn_human_only(ctx, tool, reason="human_channel_required")
+        return
+    raise WriteRefused(
+        "PERMISSION_DENIED",
+        "binding the local bot needs the human on a terminal or in the "
+        "local UI, or the human's chat approval passed with "
+        "--approved-by and --user-approval",
+        {"reason": "human_channel_required"},
+    )
 
 
 def _reset_old_credential(ctx: Context) -> None:

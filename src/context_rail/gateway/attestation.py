@@ -1,9 +1,9 @@
 """A human's chat approval, recorded as evidence for one operational action.
 
 The engine never sees the conversation. An agent that has shown the plan may
-pass the human's exact words here; the record names the human, the words and
-the agent, and marks the claim unverified. This is a soft gate: it makes an
-agent ask before acting, not proof that a person clicked.
+pass the human's approval here as a quote or faithful summary; the record names
+the human, the words and the agent, and marks the claim unverified. This is a
+soft gate: it makes an agent ask before acting, not proof that a person clicked.
 """
 
 from __future__ import annotations
@@ -78,8 +78,8 @@ def attestation(
     if text is None:
         raise _missing(
             "user_approval",
-            "an attested action needs the human's exact approval from chat: "
-            'pass --user-approval "<their words>"',
+            "an attested action needs the human's approval from chat: pass "
+            '--user-approval "<their words or a faithful summary>"',
         )
     return parse_attestation(
         {

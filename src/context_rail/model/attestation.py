@@ -2,9 +2,9 @@
 
 The engine can prove which agent wrote a record; it cannot prove who typed the
 words in a conversation it never saw. A record therefore keeps the human's name,
-their exact words and the agent that relayed them, and marks the claim
-unverified. Refusing a non-false ``verified`` flag keeps a later writer from
-upgrading the claim by accident.
+their words or faithful summary and the agent that relayed them, and marks the
+claim unverified. Refusing a non-false ``verified`` flag keeps a later writer
+from upgrading the claim by accident.
 """
 
 from __future__ import annotations

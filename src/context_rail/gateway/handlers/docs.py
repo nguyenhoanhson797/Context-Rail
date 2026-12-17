@@ -10,6 +10,7 @@ from context_rail.context import loops as loop_context
 from context_rail.context.references import latest_snapshot, reference_snapshot
 from context_rail.core.util import now_iso, slugify
 from context_rail.gateway.confirmation import confirmation_phrase, validate_confirmation
+from context_rail.gateway.human_gate import is_root_cto, warn_human_only
 from context_rail.gateway.handlers.common import (
     alias_arguments,
     anchor_arguments,
@@ -63,15 +64,18 @@ def add(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
     """Create one document, or one record for a record preset."""
     preset = preset_for(ctx.pack, args["preset"])
     if preset.primitive == "policy":
-        raise WriteRefused(
-            "PERMISSION_DENIED",
-            "a charter is created by onboarding, never by 'add'",
-            {
-                "reason": "policy_is_human_only",
-                "preset": preset.name,
-                "command": "rail init --answers-file <file>",
-            },
-        )
+        if is_root_cto(ctx):
+            warn_human_only(ctx, "add", reason="policy_is_human_only")
+        else:
+            raise WriteRefused(
+                "PERMISSION_DENIED",
+                "a charter is created by onboarding, never by 'add'",
+                {
+                    "reason": "policy_is_human_only",
+                    "preset": preset.name,
+                    "command": "rail init --answers-file <file>",
+                },
+            )
     title = args["title"].strip()
     if not title:
         raise WriteRefused("VALIDATION_FAILED", "a document needs a title")
