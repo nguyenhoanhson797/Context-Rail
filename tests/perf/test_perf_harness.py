@@ -10,26 +10,17 @@ from __future__ import annotations
 import subprocess
 import sys
 import time
-import pytest
 from pathlib import Path
 from typing import Any
+
+import pytest
 
 from context_rail.gateway.gateway import invoke
 from context_rail.model.pack import load_pack
 from context_rail.store.index import Index
+from helpers import median_ms
 
 _RECO_SRC = Path(__file__).resolve().parents[2] / "src"
-
-
-def median_ms(fn, runs: int = 5) -> float:
-    import statistics
-
-    samples: list[float] = []
-    for _ in range(runs):
-        started = time.perf_counter()
-        fn()
-        samples.append((time.perf_counter() - started) * 1000.0)
-    return float(statistics.median(samples))
 
 
 def run_baseline(store: Path, *, n: int = 1000) -> dict[str, Any]:
@@ -119,5 +110,8 @@ def test_perf_harness_reports_the_baseline(tmp_path: Path, capsys: Any) -> None:
     print("perf-baseline", baseline)
     captured = capsys.readouterr()
     assert "cold_ms" in captured.out and baseline["docs"] == 1000
-    assert baseline["write_ms"] > 0 and baseline["startup_ms"] > 0
-    assert baseline["warm_status_ms"] > 0 and baseline["cold_ms"] > 0
+    assert baseline["write_ms"] > 0 and baseline["warm_status_ms"] > 0
+    assert baseline["cold_ms"] > 0
+    # startup is a median difference of two processes and is clamped at zero,
+    # so a machine where the CLI starts as fast as bare Python reports 0.0.
+    assert baseline["startup_ms"] >= 0
