@@ -91,12 +91,11 @@ def _guide(ctx: Context, role: str, profile_name: str | None) -> RoleGuide:
     found = _profile_document(ctx, profile_name)
     profile = None if found is None else _parsed(found, ctx)
     rules = "" if found is None or profile is None else found.body.strip()
-    pin_profile = profile_name if profile is not None else None
     skills = [
         _pinned_skill(ctx, source.declared, source.name)
         if source.declared is not None
         else _role_skill(ctx, source.slug or source.name)
-        for source in effective_skill_pins(ctx, role, pin_profile)
+        for source in _pins(ctx, role, profile)
     ]
     return RoleGuide(
         role=role,
@@ -143,21 +142,28 @@ def effective_skill_pins(
     over a role skill with the same name. A missing or unparsable profile
     contributes no pins; unresolved skills are the caller's concern.
     """
-    pins: list[SkillSource] = []
-    seen: set[str] = set()
+    profile = None
     if profile_name is not None:
         try:
             found = ctx.profile_document(profile_name)
         except WriteRefused:
             found = None
         profile = None if found is None else _parsed(found, ctx)
-        if profile is not None:
-            for declared in profile.skills:
-                name = PurePosixPath(declared).stem
-                if name in seen:
-                    continue
-                seen.add(name)
-                pins.append(SkillSource(name=name, declared=declared))
+    return _pins(ctx, role_name, profile)
+
+
+def _pins(
+    ctx: Context, role_name: str, profile: Profile | None
+) -> tuple[SkillSource, ...]:
+    pins: list[SkillSource] = []
+    seen: set[str] = set()
+    if profile is not None:
+        for declared in profile.skills:
+            name = PurePosixPath(declared).stem
+            if name in seen:
+                continue
+            seen.add(name)
+            pins.append(SkillSource(name=name, declared=declared))
     if ctx.role_mode:
         declared_role = ctx.pack.operating.roles.get(role_name)
         if declared_role is not None:
