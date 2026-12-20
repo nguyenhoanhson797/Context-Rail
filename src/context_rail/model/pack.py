@@ -45,7 +45,6 @@ from context_rail.model.results import (
 )
 
 __all__ = [
-    "DEPRECATED_PACK_ALIASES",
     "DEFAULT_PACK",
     "LAYOUT_FILE",
     "LAYOUT_KEYS",
@@ -130,11 +129,6 @@ REQUIRED_PRESETS = (
     "vision",
     "wont",
 )
-
-# Names shipped by an earlier release. They keep working, and the store's
-# manifest keeps the name it was approved with, so an approval still matches.
-DEPRECATED_PACK_ALIASES = {"small": "basic", "indie": "flow"}
-
 
 @dataclass(frozen=True)
 class QualityRule:
@@ -255,10 +249,6 @@ def pack_source(name: str, store: Path) -> Any | None:
 
 def load_pack(name: str, store: Path) -> Pack:
     """Load ``<store>/packs/<name>/pack.yaml``, else the built-in pack of that name.
-
-    A deprecated alias resolves to the pack that replaced it, but the returned
-    :class:`Pack` keeps the requested name: approvals bind to the manifest's
-    pack name, which an existing store still spells the old way.
 
     When a pack declares ``extends: <base>``, the base pack is loaded and
     merged underneath it before validation: statuses and workflows are united
@@ -437,8 +427,8 @@ def check_scoped_presets(
 
 
 def canonical_pack_name(name: str) -> str:
-    """The current name of ``name``: a deprecated alias resolves to its successor."""
-    return DEPRECATED_PACK_ALIASES.get(name, name)
+    """The pack name used to find a pack on disk."""
+    return name
 
 
 def check_pack_name(name: str) -> None:

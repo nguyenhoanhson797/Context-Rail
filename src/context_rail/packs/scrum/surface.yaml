@@ -1,9 +1,10 @@
 ﻿version: 1
 labels:
   sprint: {one: Sprint, many: Sprints}
-  story: {one: Story, many: Stories}
+  story: {one: User story, many: User stories}
   task: {one: Task, many: Tasks}
   bug: {one: Bug, many: Bugs}
+  feature: {one: Feature, many: Features}
   epic: {one: Epic, many: Epics}
   backlog: {one: Product backlog, many: Product backlogs}
   result: {one: Result, many: Results}
