@@ -122,7 +122,7 @@ TOOLS: tuple[Tool, ...] = (
         permission="write",
         params=(
             Param("dir", "str", help="project directory (default: the current one)", path=True),
-            Param("pack", "str", help="pack name (default: the store's pack, then basic)"),
+            Param("pack", "str", help="pack name (default: the store's pack, then vibe)"),
             Param(
                 "code_graph",
                 "str",

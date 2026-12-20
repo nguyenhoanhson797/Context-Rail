@@ -5,4 +5,4 @@ from __future__ import annotations
 __all__ = ["DEFAULT_PACK"]
 
 #: The built-in pack a new store selects.
-DEFAULT_PACK = "basic"
+DEFAULT_PACK = "vibe"

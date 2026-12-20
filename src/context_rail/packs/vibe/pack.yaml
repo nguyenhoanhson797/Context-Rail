@@ -1,0 +1,250 @@
+name: vibe
+version: 3
+statuses:
+  todo: not_started
+  ready: not_started
+  doing: active
+  review: active
+  blocked: blocked
+  done: done
+  dropped: dropped
+  reported: not_started
+  fixing: active
+  verifying: active
+  closed: done
+  draft: not_started
+  in_review: not_started
+  approved: dropped
+  superseded: dropped
+initial: todo
+transitions:
+  todo: [doing, dropped]
+  doing: [review, blocked, done, todo, dropped]
+  review: [doing, blocked, done, todo, dropped]
+  blocked: [doing, review, dropped]
+  done: [doing]
+  dropped: [todo]
+execution:
+  review: {queue: false}
+workflows:
+  plan:
+    initial: todo
+    transitions:
+      todo: [doing, dropped]
+      doing: [review, blocked, done, todo, dropped]
+      review: [doing, blocked, done, todo, dropped]
+      blocked: [doing, review, dropped]
+      done: [doing]
+      dropped: [todo]
+    execution:
+      review: {queue: false}
+    quality:
+      done: {gate: item_done}
+  epic:
+    initial: todo
+    transitions:
+      todo: [doing, dropped]
+      doing: [review, blocked, done, todo, dropped]
+      review: [doing, blocked, done, todo, dropped]
+      blocked: [doing, review, dropped]
+      done: [doing]
+      dropped: [todo]
+    execution:
+      review: {queue: false}
+    quality:
+      done:
+        gate: item_done
+        requires:
+          - {preset: user-flow, states: [approved]}
+          - {preset: uat, states: [approved]}
+          - {preset: wireframe, states: [approved]}
+  story:
+    initial: todo
+    transitions:
+      todo: [doing, dropped]
+      doing: [review, blocked, done, todo, dropped]
+      review: [doing, blocked, done, todo, dropped]
+      blocked: [doing, review, dropped]
+      done: [doing]
+      dropped: [todo]
+    execution:
+      review: {queue: false}
+    quality:
+      done:
+        gate: item_done
+        requires:
+          - {preset: user-flow, states: [approved]}
+          - {preset: uat, states: [approved]}
+          - {preset: wireframe, states: [approved]}
+  work:
+    initial: todo
+    transitions:
+      todo: [doing, dropped]
+      doing: [review, blocked, done, todo, dropped]
+      review: [doing, blocked, done, todo, dropped]
+      blocked: [doing, review, dropped]
+      done: [doing]
+      dropped: [todo]
+    execution:
+      review: {queue: false}
+    quality:
+      done:
+        gate: item_done
+        requires:
+          - {preset: user-flow, states: [approved]}
+          - {preset: uat, states: [approved]}
+  bugfix:
+    initial: reported
+    transitions:
+      reported: [fixing, closed, dropped]
+      fixing: [verifying, reported, blocked, dropped]
+      verifying: [closed, fixing, blocked, dropped]
+      blocked: [fixing, verifying, dropped]
+      closed: [fixing]
+      dropped: [reported]
+    execution:
+      verifying: {queue: false}
+    quality:
+      closed: {gate: item_done, checks: [repro-check, acceptance]}
+    results:
+      produce:
+        preset: bug-result
+        sections: [Summary, Reproduction, Fix or findings, Evidence, Next steps]
+      review:
+        preset: bug-review
+        sections: [Summary, Reproduction, Fix or findings, Evidence, Verdict]
+  doc:
+    initial: draft
+    transitions:
+      draft: [in_review, approved, superseded]
+      in_review: [approved, draft, superseded]
+      approved: [superseded, in_review]
+      superseded: [draft]
+  run:
+    initial: todo
+    transitions:
+      todo: [doing, dropped]
+      doing: [blocked, done, dropped]
+      blocked: [doing, dropped]
+      done: []
+      dropped: []
+  scope:
+    initial: todo
+    transitions:
+      todo: [doing, dropped]
+      doing: [done, dropped]
+      done: []
+      dropped: [todo]
+    quality:
+      done: {gate: scope_done}
+  backlog:
+    initial: ready
+    transitions:
+      ready: [dropped]
+      dropped: [ready]
+presets:
+  goal:       {primitive: item,   tags: [goal], container: true}
+  scope:      {primitive: item,   tags: [scope], container: true, workflow: scope, fields: {priority: [must, should, could, wont]}}
+  backlog:    {primitive: item,   tags: [backlog], container: true, workflow: backlog}
+  feature:    {primitive: item,   tags: [feature], container: true, workflow: plan}
+  epic:       {primitive: item,   tags: [epic], container: true, workflow: epic}
+  story:      {primitive: item,   tags: [story], container: true, workflow: story, fields: {priority: [must, should, could, wont]}}
+  task:       {primitive: item,   tags: [task], container: false, workflow: work, fields: {priority: [must, should, could, wont]}}
+  bug:        {primitive: item,   tags: [bug], container: false, workflow: bugfix}
+  fix:        {primitive: item,   tags: [], container: false, workflow: bugfix}
+  user-flow:  {primitive: item,   tags: [spec, user-flow], container: false, workflow: doc, template: templates/user-flow.md}
+  uat:        {primitive: item,   tags: [spec, uat], container: false, workflow: doc, template: templates/uat.md}
+  wireframe:  {primitive: item,   tags: [spec, wireframe], container: false, workflow: doc, template: templates/wireframe.md}
+  risk:       {primitive: item,   tags: [risk], container: false, fields: {severity: [low, medium, high, critical]}}
+  question:   {primitive: item,   tags: [question], container: false}
+  note:       {primitive: note,   tags: []}
+  plan-note:  {primitive: note,   tags: [plan]}
+  convention: {primitive: note,   tags: [convention]}
+  code:       {primitive: note,   tags: [code], fields: {kind: [file, module, class, function, method]}, template: templates/code.md}
+  decision:   {primitive: record, tags: [decision]}
+  event:      {primitive: record, tags: [event]}
+  result:     {primitive: record, tags: [result], required: [workflow_name], template: templates/result.md}
+  review-result: {primitive: record, tags: [review], required: [workflow_name], template: templates/review-result.md}
+  bug-result: {primitive: record, tags: [result], required: [workflow_name], template: templates/bug-result.md}
+  bug-review: {primitive: record, tags: [review], required: [workflow_name], template: templates/bug-review.md}
+  check:      {primitive: check,  tags: []}
+  charter:    {primitive: policy, tags: [], template: templates/charter.md}
+  vision:     {primitive: note,   tags: []}
+  wont:       {primitive: note,   tags: []}
+  skill:      {primitive: note,   tags: []}
+  cto:        {primitive: actor,  tags: []}
+  profile:    {primitive: actor,  tags: []}
+  bot-profile: {primitive: actor, tags: []}
+  bot-brief:  {primitive: note,   tags: []}
+  bot-handoff: {primitive: note,  tags: []}
+  bot-memory: {primitive: note,   tags: []}
+  run:        {primitive: loop,   tags: [run], workflow: run, template: templates/item.md}
+policy: {stuck_hours: 24, measurement_min_runs: 10}
+results:
+  produce:
+    preset: result
+    sections: [Summary, Changes, Decisions, Evidence, Next steps]
+  review:
+    preset: review-result
+    sections: [Summary, Findings, Evidence, Verdict]
+operating:
+  version: 3
+  unit: task
+  hierarchy:
+    - preset: feature
+    - preset: epic
+    - preset: story
+  focus:
+    preset: story
+    category: active
+    resolve: unique
+  queue:
+    presets: [task, bug, fix]
+    require: transition
+    focus: priority
+  progress:
+    group: story
+    of: [task, bug, fix]
+    complete: {category: done}
+  recipes:
+    flow:
+      - {kind: plan, preset: plan-note}
+      - {kind: test_plan, select: code_touch}
+      - {kind: work}
+      - {kind: review}
+    uat-flow:
+      - {kind: plan, preset: plan-note}
+      - {kind: test_plan, select: code_touch}
+      - {kind: work}
+      - {kind: review}
+      - {kind: human, name: uat}
+      - {kind: gate, gate: item_done}
+    fix:
+      - {kind: test_plan, select: named, checks: [repro-check, acceptance]}
+      - {kind: work}
+      - {kind: review}
+      - {kind: gate, gate: item_done}
+    spike:
+      - {kind: plan, preset: plan-note}
+      - {kind: work}
+      - {kind: review}
+actions:
+  start-story:
+    "on": story
+    from: [todo]
+    tool: change move
+    args: {slug: "{item}", status: doing, expect: "{etag}"}
+    use_when: "a story is ready to become the active focus"
+  close-story:
+    "on": story
+    from: [doing, review]
+    tool: change move
+    args: {slug: "{item}", status: done, expect: "{etag}"}
+    requires: {children: true}
+    use_when: "the story's tasks are finished, its spec docs are approved, and its result and review are current"
+  file-bug:
+    "on": "*"
+    from: []
+    tool: change add
+    args: {preset: bug, title: "{title}", rel: ["part_of={parent}"]}
+    use_when: "a defect needs recording before it is fixed"

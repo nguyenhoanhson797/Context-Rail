@@ -1,0 +1,40 @@
+version: 1
+labels:
+  feature: {one: Feature, many: Features}
+  epic: {one: Epic, many: Epics}
+  story: {one: Story, many: Stories}
+  task: {one: Task, many: Tasks}
+  bug: {one: Bug, many: Bugs}
+  user-flow: {one: User flow, many: User flows}
+  uat: {one: UAT scenario, many: UAT scenarios}
+  wireframe: {one: Wireframe, many: Wireframes}
+  result: {one: Result, many: Results}
+  review-result: {one: Review, many: Reviews}
+  bug-result: {one: Bug Result, many: Bug Results}
+  bug-review: {one: Bug Review, many: Bug Reviews}
+  run: {one: Run, many: Runs}
+screens:
+  - {id: summary, kind: summary, title: Summary}
+  - {id: board, kind: board, title: Story board, preset: story, group_by: status}
+  - {id: tasks, kind: board, title: Task board, preset: task, group_by: status}
+  - {id: plan, kind: timeline, title: Roadmap, preset: feature}
+  - {id: workflow, kind: workflow, title: Workflow}
+  - {id: execution, kind: execution, title: Progress}
+  - {id: catalog, kind: catalog, title: Catalog, presets: [story, task, bug, user-flow, uat, wireframe]}
+  - {id: records, kind: records, title: Records, presets: [result, review-result, bug-result, bug-review, decision]}
+  - {id: map, kind: canvas, title: Map}
+  - {id: pack, kind: pack, title: Pack}
+canvas:
+  orientation: vertical
+  layers:
+    - {id: intent, title: Intent, presets: [goal, scope, backlog, feature, epic, story]}
+    - {id: context, title: Specs, presets: [user-flow, uat, wireframe]}
+    - {id: work, title: Work, presets: [task, bug, fix, risk, question]}
+  show_references: true
+  show_loops: true
+  default_depth: 3
+  metrics: [progress, gates, stale]
+fields:
+  card: [status, workflow, priority]
+  filters: [story, status, workflow]
+  columns: [title, status]

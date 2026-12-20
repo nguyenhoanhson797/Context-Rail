@@ -148,7 +148,7 @@ def _level_lead(
 
 
 def _worker_read(notes: list[str]) -> list[Any]:
-    read: list[Any] = ["anchor", {"up": 1}, {"related": ["depends_on"]}]
+    read: list[Any] = ["anchor", {"up": 1}, {"related": ["depends_on", "references"]}]
     if notes:
         read.append({"preset": notes})
     return read
@@ -165,7 +165,7 @@ def _implementer(leaves: list[str], notes: list[str]) -> dict[str, Any]:
         "can": {"result": leaves, "candidate": leaves, "report": leaves},
         "sees": {
             "up": 1,
-            "relations": ["depends_on"],
+            "relations": ["depends_on", "references"],
             "parts": _IMPLEMENTER_PARTS,
             "budget": {"chars": 16000, "docs": 20},
         },
@@ -184,7 +184,7 @@ def _reviewer(leaves: list[str], notes: list[str]) -> dict[str, Any]:
         "can": {"review": leaves, "report": leaves},
         "sees": {
             "up": 1,
-            "relations": ["depends_on"],
+            "relations": ["depends_on", "references"],
             "parts": _REVIEWER_PARTS,
             "budget": {"chars": 16000, "docs": 20},
         },
