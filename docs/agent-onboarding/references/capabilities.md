@@ -337,7 +337,7 @@ Code:     Brief → Work/commit → Candidate → Result --commit → Verify →
 | `work review` | a different actor's verdict (structured Markdown `--notes-file` when contract-enabled) on the current result / candidate; the author cannot approve its own work |
 | `move ... done` | the charter's gates read the result, candidate, check and review records; a stale commit or attempt refuses |
 | `work report` | one diagnostic report per item/candidate: target, expectation, observation, impact, evidence |
-| `work execution` | record one attempt (`running`, then `succeeded`, `failed` or `cancelled`) of a pack-declared execution action, such as a video render; the engine records it and never runs it |
+| `work execution` | record one attempt (`running`, then `succeeded`, `failed` or `cancelled`) of a pack-declared execution action, such as a custom pack's render; the engine records it and never runs it |
 | `read digest` | counts, waits, reversible decisions, quality, usage |
 
 The old `loop brief`, `loop candidate`, `loop result`, `loop review`,

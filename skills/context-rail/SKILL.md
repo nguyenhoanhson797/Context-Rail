@@ -39,7 +39,7 @@ reads a status name or a tag.
 ## 60-second start (verified)
 
 ```powershell
-rail init --pack basic --scaffold      # skeleton only for this quick tour
+rail init --scaffold                   # skeleton only for this quick tour (default pack vibe)
 rail change add goal "Ship the first slice"
 rail change add task "Write the first task" --rel part_of=ship-the-first-slice
 rail read status                       # executable: write-the-first-task
@@ -326,8 +326,8 @@ rail read loops [<loop>]                 # every live loop as one lane
 
 | Step | Command | Writes |
 |---|---|---|
-| Onboarding pipeline | `rail init --pack basic` | skeleton, pack profiles and skills, the offered picture, the fresh approval, agent files and optional git drivers |
-| Skeleton only | `rail init --pack basic --scaffold` | `rail.yaml`, `.gitignore`, empty pinned folders |
+| Onboarding pipeline | `rail init` (default pack `vibe`; `--pack scrum` or `--pack waterfall` to choose) | skeleton, pack profiles and skills, the offered picture, the fresh approval, agent files and optional git drivers |
+| Skeleton only | `rail init --scaffold` | `rail.yaml`, `.gitignore`, empty pinned folders |
 | Picture source | `rail init --interview` **or** `rail init --answers-file file.json --confirm "APPROVE charter" [--confirmer "<you>"]` (human) **or** `rail init --draft-file file.json` (CTO) | goal, vision, Won't, scope docs, `charter.md`, the 3 profiles, the engine skills and the pack's skills (the store's own copies); the answers-file path also renders agent files and git drivers |
 | Approve | `rail approve charter --confirm "APPROVE charter" --confirmer "<you>"` (a named lead; `--actor human` for a human signature) | an approval record with the protected-file hashes and its signer |
 | Agent files | `rail ops adapters render [--harness agents\|claude\|cursor\|gemini]` | `AGENTS.md` (managed block: read-first table, write protocol, a "Start here" pointer and a skills index without bodies) and `.agents/skills/<name>/SKILL.md` per skill |

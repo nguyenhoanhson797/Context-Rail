@@ -119,7 +119,10 @@ Neither measuring nor comparing applies or rolls back a change: a human decides,
 and `rail ops rollback` restores a version as a new one when the target and
 delegation allow.
 
-### Example: a video production
+### Example: a video production (a custom pack)
+
+The `video` pack is no longer built in; this example shows how a custom pack
+built from the same seven primitives can model another domain.
 
 ```mermaid
 flowchart TD
@@ -189,14 +192,18 @@ reaches approved only through the `item_done` gate. Progress counts approved
 shots per scene; render runs show up as execution progress and never count as
 finished work.
 
-### Example: vibe coding in sprints
+### Example: shipping a story in the vibe pack (default)
 
 ```mermaid
 flowchart TD
     CH["charter · policy"]
-    SR["sprint · container item<br/>focus: the active sprint"]
-    ST["story · the unit of work<br/>todo → doing → review → done"]
-    BG["bug · item<br/>reported → fixing →<br/>verifying → closed"]
+    FE["feature · container item"]
+    EP["epic · container item"]
+    ST["story · container item<br/>focus: the active story"]
+    TK["task · the unit of work<br/>todo → doing → review → done"]
+    BG["bug · leaf item<br/>reported → fixing →<br/>verifying → closed"]
+    SP["user-flow, uat, wireframe · spec items<br/>draft → in_review → approved"]
+    LP["run · loop<br/>recipe: flow, uat-flow, fix or spike"]
     GT{"item_done gate"}
     TS["tests · check"]
     RP["repro-check + acceptance · check"]
@@ -205,17 +212,24 @@ flowchart TD
     IM["implementer agent · actor<br/>own git worktree"]
     RE["reviewer · actor<br/>never the implementer"]
 
-    ST -- "part_of" --> SR
-    BG -- "part_of" --> SR
+    EP -- "part_of" --> FE
+    ST -- "part_of" --> EP
+    TK -- "part_of" --> ST
+    BG -- "part_of" --> ST
+    ST -- "references" --> SP
+    LP -- "references" --> SP
+    TK -- "runs_in" --> LP
     CH -- "defines" --> GT
-    TS -- "verifies" --> ST
+    TS -- "verifies" --> TK
     RP -- "verifies" --> BG
     TS --> GT
     RP --> GT
+    SP -- "approved specs" --> GT
     RE -- "writes" --> RV
     RV -- "about" --> ST
     RV --> GT
     GT -- "opens done / closed" --> ST
+    GT --> TK
     GT --> BG
     ST -- "owned_by" --> IM
     NT -- "about: feeds every brief" --> ST
@@ -227,18 +241,20 @@ flowchart TD
     classDef cNote fill:#fbcfe8,stroke:#be185d,color:#111
     classDef cActor fill:#ddd6fe,stroke:#6d28d9,color:#111
     classDef cGate fill:#fff,stroke:#111,color:#111
+    classDef cLoop fill:#e0e7ff,stroke:#4338ca,color:#111
     class CH cPolicy
-    class SR,ST,BG cItem
+    class FE,EP,ST,TK,BG,SP cItem
     class TS,RP cCheck
     class RV cRecord
     class NT cNote
     class IM,RE cActor
     class GT cGate
+    class LP cLoop
 ```
 
 ```mermaid
 flowchart LR
-    Q1["1 Approve<br/>charter"] --> Q2["2 Start sprint<br/>sprint"] --> Q3["3 Plan<br/>story"] --> Q4["4 Build<br/>candidate record"] --> Q5["5 Test<br/>tests"] --> Q6["6 Review<br/>review record"] --> Q7{"7 Gate"} --> Q8["8 Finish<br/>story done"] --> Q9["9 Close sprint<br/>sprint"]
+    Q1["1 Approve<br/>charter"] --> Q2["2 Plan<br/>story + specs"] --> Q3["3 Open loop<br/>recipe flow"] --> Q4["4 Build<br/>candidate record"] --> Q5["5 Test<br/>tests"] --> Q6["6 Review<br/>review record"] --> Q7{"7 Gate"} --> Q8["8 Finish<br/>task + story done"]
 
     classDef cPolicy fill:#fde68a,stroke:#b45309,color:#111
     classDef cItem fill:#bfdbfe,stroke:#1d4ed8,color:#111
@@ -247,15 +263,21 @@ flowchart LR
     classDef cNote fill:#fbcfe8,stroke:#be185d,color:#111
     classDef cActor fill:#ddd6fe,stroke:#6d28d9,color:#111
     classDef cGate fill:#fff,stroke:#111,color:#111
+    classDef cLoop fill:#e0e7ff,stroke:#4338ca,color:#111
     class Q1 cPolicy
-    class Q2,Q3,Q8,Q9 cItem
+    class Q2,Q8 cItem
+    class Q3 cLoop
     class Q4,Q6 cRecord
     class Q5 cCheck
     class Q7 cGate
 ```
 
-The story is the unit of work, and the running sprint is the focus. A story
-reaches done only with passing tests and an approved review; a bug also needs
-its `repro-check` and `acceptance` checks before it closes. A sprint closes only
-when every story in it is finished, and progress counts finished stories per
-sprint.
+The task is the unit of work, and the active story is the focus. Each epic and
+story references three spec items — `user-flow`, `uat` and `wireframe` (write
+`Not applicable` for non-UI work) — so they supply both brief context and gate
+requirements. A story reaches done only with approved referenced specs, and the
+`close-story` action also requires its tasks to be done; a task needs approved
+`user-flow` and `uat` references (its own or its loop's) plus passing tests and
+an approved review; a bug also needs its `repro-check` and `acceptance` checks
+before it closes. In a pack v3, a task starts only inside exactly one live loop,
+and progress counts done tasks, bugs and fixes per story.

@@ -26,14 +26,9 @@ binary.
 
 | Pack | Shape | Statuses | Extra presets |
 |---|---|---|---|
-| `basic` | one stream | `todo → doing → done` | `milestone`, `idea` |
-| `flow` | continuous kanban | `backlog → ready → building → review → shipped` | `idea`, `story`, `epic` |
-| `scrum` | sprints | `todo → ready → doing → review → done` | `backlog`, `epic`, `sprint`, `story` |
+| `vibe` (default) | agent-oriented loops | `todo → doing → review → done` (spec docs: `draft → in_review → approved → superseded`) | `feature`, `epic`, `story`, `user-flow`, `uat`, `wireframe`, `plan-note`, `run` |
+| `scrum` | sprints | `todo → ready → doing → review → done` | `backlog`, `feature`, `epic`, `sprint`, `story` |
 | `waterfall` | phase gates | `planned → designing → building → testing → done` | `requirement`, `phase`, `deliverable` |
-| `video` | scenes and shots | `draft → storyboard → generating → review → approved → published` | `scene`, `shot`, `asset`, `review` |
-| `portfolio` | cross-project coordination | `slice`: `intake → planned → delegated → integrating → verified → released`; `release`: `planned → releasing → released` | `component`, `slice`, `release`, `contract` |
-| `adaptive-contract` | risk-tiered code changes | `intake → contracted → approved → building → verifying → review → done` | `change`, `contract`, `lesson` |
-| `project-canvas` | requirements to delivery | `requirement`: `draft → review → approved`; `ba-doc`: `draft → review → approved`; `deliverable`: `planned → review → approved`; `task`: `draft → doing → review → accepted` | `requirement`, `ba-doc`, `deliverable`, `run` |
 
 Every pack also declares `blocked` and `dropped`; the table lists the flow the
 team sees. Every built-in pack also declares the shared base presets: `goal`, `scope`, `task`, `bug`,
@@ -75,14 +70,11 @@ A `canvas` screen is accepted only when the pack declares a loop preset. The
 canvas block is validated against the pack and changes only the presentation
 digest; it cannot add a preset, workflow, status or action, and it is not
 approved.
-- `small` and `indie` are deprecated aliases for `basic` and `flow`. A store
-  that still says `pack: small` keeps working and keeps its approval;
-  `rail ops pack list` shows the canonical pack and marks it active.
-- There is no `agile` pack: agile is the umbrella, `flow` and `scrum` are its
-  two shapes.
+- The built-in catalog is exactly `vibe`, `scrum` and `waterfall`. Removed pack
+  names are refused; a store-local copy under `packs/<name>/` keeps working.
 - Statuses alone do not gate execution: `ready` maps to `not_started` and
   `review` maps to `active`. A pack can still close a status with
-  `execution: {review: {queue: false}}`, which `flow`, `scrum` and `video` do.
+  `execution: {review: {queue: false}}`, which `scrum` does.
   The top-level `execution` block covers only the default workflow: a named
   workflow that uses the status must declare the same flag itself, or items on
   it stay in the queue in review. Other hard gating comes from `depends_on`, the
@@ -127,7 +119,7 @@ policy: {stuck_hours: 24, measurement_min_runs: 10}
   preset, and teams add their own.
 - `execution` lets a status steer work, not just moves. `queue: false`
   removes an Item from `status.executable` and from `rail next`. An omitted flag
-  falls back to the category (workable → queued). `flow` and `scrum` mark
+  falls back to the category (workable → queued). `scrum` marks
   `review` as `queue: false`. The old `dispatch`, `merge` and `policy.retries`
   keys are refused with a hint to run `rail ops upgrade`.
 - Workflow quality rules name a charter gate, optionally `checks` and
@@ -310,50 +302,29 @@ declarative verbs. `rail ops pack validate --name scrum-ba` reports it valid, an
 `rail types` / `rail explain story` / `rail explain accept-po` show it to an
 agent without opening the YAML.
 
-## Multi-project portfolio
+## Several projects and child store checks
 
-The built-in `portfolio` pack coordinates several project repositories from one
-master `context-rail/` store without merging their stores:
+A child project keeps its own store and pack (`vibe`, `scrum` or `waterfall`, or
+a custom copy). A `store` check (`mode: "store"`, `store`, `item`, `category`)
+verifies that a committed item in the child store is in the declared category
+(typically `done`), binding the verdict to the child repo's committed `HEAD`
+and the child item's etag. It works both for git submodules inside a parent
+checkout and for sibling repos under the parent worktree's parent folder.
 
-- **Master pack shape.** `component` is the container (with a required `store`
-  field pointing to the child store), `slice` is the unit (`intake → planned →
-  delegated → integrating → verified → released`), `release` coordinates
-  cross-project landings (`planned → releasing → released`), and `contract`
-  captures shared interface notes. `focus.resolve` is `none` because multiple
-  components run concurrently.
-- **Roles.** `component-cto` is anchored on its own `component`, plans and moves
-  slices up to `integrating`, declares and runs `store` checks against its
-  child store, and files reports. `portfolio-lead` signs off `verified` through
-  `item_done` and ships `release` items through `release`.
-- **Child store checks.** A `store` check (`mode: "store"`, `store`, `item`,
-  `category`) verifies that a committed item in the child store is in the
-  declared category (typically `done`), binding the verdict to the child repo's
-  committed `HEAD` and the child item's etag. It works both for git submodules
-  inside the master checkout and for sibling repos under the master worktree's
-  parent folder.
-- **One local lead.** If the master store is local, run `rail --store <master>
-  bot enable lead-1 --role portfolio-lead --anchor project` once. The lead then
-  runs master commands directly; the CLI uses that store's local credential, so
+- **One local lead.** Run `rail --store <child> bot enable lead-1 --role lead
+  --anchor project` once. The CLI then uses that store's local credential, so
   no `--session-env` is needed.
-- **Per-store session variables.** For several agents or a remote master, pass
-  `--session-env NAME` (such as `--session-env RAIL_SESSION_PORTFOLIO`) before
-  the command when calling the master store from a child CTO session so the
-  child's `RAIL_SESSION` token and the master's token stay separate.
+- **Per-store session variables.** For several agents or a remote store, pass
+  `--session-env NAME` (such as `--session-env RAIL_SESSION_CHILD`) before the
+  command so each store's token stays separate.
 - **Child-side skill note.** Add a short `skill` note to each child store with
   `rail change add skill` and render it with `rail ops adapters render` so the
-  child CTO knows the master store path, its `component` slug, and
-  `--session-env RAIL_SESSION_PORTFOLIO`:
-
-  ```text
-  Master store: ../master/context-rail
-  Component: auth
-  Session flag: --session-env RAIL_SESSION_PORTFOLIO
-  ```
+  child knows the parent store path, its container slug and the session flag.
 
 ## Create, validate, switch
 
 ```powershell
-rail ops pack create --name my-team --from scrum   # copies the whole pack tree
+rail ops pack create --name my-team --from vibe    # copies the whole pack tree
 # edit packs/my-team/pack.yaml, profiles/, templates/
 rail ops pack validate --name my-team
 rail --actor human ops pack use --name my-team --expect <rail.yaml etag> \

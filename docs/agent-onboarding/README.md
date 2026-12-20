@@ -50,7 +50,7 @@ Everything else is a consequence.
 
 | Situation | Start here |
 |---|---|
-| A project has no `context-rail/` store | `rail init --pack basic`, then `references/playbooks.md` |
+| A project has no `context-rail/` store | `rail init` (default pack `vibe`), then `references/playbooks.md` |
 | A store exists but the agent is new | `rail overview`, `rail types`, `rail next`, `rail model` |
 | The store exists but approval is missing | `rail approve charter --confirm "APPROVE charter" --confirmer "<you>"` (a named lead signs; add `--actor human` for a human signature) |
 | Critical work waits for your consent | `rail consent <item> --on-behalf-of "<you>" --text "<your exact words>" --expect <etag>`; a named lead may record it, or use the Item sheet in `rail serve ui` |
@@ -71,7 +71,7 @@ python -m pip install context-rail      # Windows: py -m pip install context-rai
 From the project root:
 
 ```bash
-rail init --pack basic                  # resumable; supply the picture when asked
+rail init                               # resumable; default pack vibe; supply the picture when asked
 rail approve charter --confirm "APPROVE charter" --confirmer "Your Name"   # a named lead signs; add --actor human for a human signature
 rail change add goal "Ship the first slice"
 rail change add task "Write the first task" --rel part_of=ship-the-first-slice
@@ -102,14 +102,9 @@ protected picture.
 
 | Pack | Shape | Use when |
 |---|---|---|
-| `basic` | one stream: `todo → doing → done` | the smallest useful store, a solo project or a quick adoption |
-| `flow` | continuous kanban | work arrives continuously and there is no sprint |
-| `scrum` | sprints | you plan in sprints and want a start/close rhythm |
-| `waterfall` | phase gates | requirements, design, build, test and release are distinct phases |
-| `video` | scenes and shots | production work with shots, render records, assets and reviews |
-| `portfolio` | components and slices | cross-project coordination across child stores with `store` checks |
-| `adaptive-contract` | risk-tiered changes | proportional verification selected by contract risk |
-| `project-canvas` | requirements, BA documents, deliverables and tasks | reference gates between layers and a layered project canvas |
+| `vibe` (default) | agent-oriented flow: `feature` → `epic` → `story` → `task` / `bug`, spec docs `user-flow`, `uat` and `wireframe`, and loop recipes (`flow`, `uat-flow`, `fix`, `spike`) | agents plan and ship work in short loops with approved specs as context |
+| `scrum` | sprints: `feature`, `epic`, `sprint`, user stories, tasks and bugs | you plan in sprints and want a start/close rhythm |
+| `waterfall` | phase gates: `phase`, `deliverable`, tasks and bugs | requirements, design, build, test and release are distinct phases |
 
 Every pack also declares the shared base presets (`goal`, `scope`, `task`, `bug`,
 `risk`, `question`, `note`, `convention`, `code`, `decision`, `event`, `check`,
@@ -117,13 +112,13 @@ Every pack also declares the shared base presets (`goal`, `scope`, `task`, `bug`
 `review-result`). If none fits, copy one with `rail ops pack create` and edit
 the copy — never fork the engine.
 
-`project-canvas` links its layers with the `references` relation: a gate
+A custom pack can link its layers with the `references` relation: a gate
 requirement names a referenced preset and the states or category it must be
 in. A task's effective references also include those of the loop it runs in;
 changing a referenced item marks a gate snapshot stale. Onboarding seeds every
 gate the pack workflow names: custom gates start with all four flags false and
 enforce only their reference requirements, while standard gates keep their
-defaults. Its `surface.yaml` declares the layered canvas (`orientation`,
+defaults. A pack's `surface.yaml` may declare a layered canvas (`orientation`,
 `layers`, `show_references`, `show_loops`, `default_depth`, `metrics`), which is
 presentation only.
 
@@ -251,8 +246,7 @@ The rail is not a task list with extra steps. The same compiled model drives:
 
 An agent never parses `pack.yaml`, `rail.yaml` or the charter to infer the
 workflow. It asks the compiled surface. That is what keeps one agent correct
-across `basic`, `flow`, `scrum`, `waterfall`, `video`, `portfolio`,
-`adaptive-contract`, `project-canvas` and any custom pack.
+across `vibe`, `scrum`, `waterfall` and any custom pack.
 
 ## Non-negotiables
 

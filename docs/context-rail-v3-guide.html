@@ -904,22 +904,20 @@ the work needs; the brief reads only what it must.</code></pre>
         <div class="tcard">
           <span class="phase">Step 1 · 1 minute</span>
           <h3>Create the store</h3>
-          <pre><code>rail init --pack basic --scaffold</code></pre>
+          <pre><code>rail init --scaffold</code></pre>
           <p class="small" style="margin-top: 8px;">
-            Packs by workflow: <code>basic</code> (one stream), <code>flow</code>
-            (continuous kanban), <code>scrum</code> (sprints),
-            <code>waterfall</code> (phase gates), <code>video</code> (scenes and
-            shots), <code>portfolio</code> (cross-project coordination across
-            child stores), <code>adaptive-contract</code> (risk-tiered
-            changes with proportionate verification) and <code>project-canvas</code>
-            (requirements through BA documents to deliverables and tasks on a
-            layered canvas). <code>small</code> and <code>indie</code> still
-            resolve to <code>basic</code> and <code>flow</code> for existing
-            stores.
+            Packs by workflow: <code>vibe</code> (default; features, epics,
+            stories, tasks and bugs with reference-gated <code>user-flow</code>,
+            <code>uat</code> and <code>wireframe</code> specs and loop
+            recipes), <code>scrum</code> (sprints, features, epics, user
+            stories, tasks and bugs) and <code>waterfall</code> (phase gates).
+            A store-local <code>packs/&lt;name&gt;/</code> copy made with
+            <code>rail ops pack create</code> declares its own vocabulary; a
+            removed built-in pack name is refused.
             This walkthrough uses <code>--scaffold</code> so each step stays
-            visible; bare <code>rail init --pack basic</code> runs the full
-            resumable pipeline, including the picture offer, approval, agent
-            files and optional git drivers. A guided picture is
+            visible; bare <code>rail init</code> runs the full resumable
+            pipeline, including the picture offer, approval, agent files and
+            optional git drivers. A guided picture is
             <code>rail init --interview</code> or <code>--answers-file</code>;
             a CTO draft is <code>--draft-file</code>.
           </p>

@@ -1118,19 +1118,12 @@
           <div class="mcell mhead cat-done"><b>done</b><span>finished</span></div>
           <div class="mcell mhead cat-dropped"><b>dropped</b><span>abandoned</span></div>
 
-          <div class="mcell mrow">basic</div>
-          <div class="mcell cat-not_started"><span class="status-chip">todo</span></div>
-          <div class="mcell cat-active"><span class="status-chip">doing</span></div>
+          <div class="mcell mrow">vibe (default)</div>
+          <div class="mcell cat-not_started"><span class="status-chip">todo</span><span class="status-chip">ready</span><span class="status-chip">reported</span><span class="status-chip">draft</span><span class="status-chip">in_review</span></div>
+          <div class="mcell cat-active"><span class="status-chip">doing</span><span class="status-chip">review</span><span class="status-chip">fixing</span><span class="status-chip">verifying</span></div>
           <div class="mcell cat-blocked"><span class="status-chip">blocked</span></div>
-          <div class="mcell cat-done"><span class="status-chip">done</span></div>
-          <div class="mcell cat-dropped"><span class="status-chip">dropped</span></div>
-
-          <div class="mcell mrow">flow</div>
-          <div class="mcell cat-not_started"><span class="status-chip">backlog</span><span class="status-chip">ready</span></div>
-          <div class="mcell cat-active"><span class="status-chip">building</span><span class="status-chip">review</span></div>
-          <div class="mcell cat-blocked"><span class="status-chip">blocked</span></div>
-          <div class="mcell cat-done"><span class="status-chip">shipped</span></div>
-          <div class="mcell cat-dropped"><span class="status-chip">dropped</span></div>
+          <div class="mcell cat-done"><span class="status-chip">done</span><span class="status-chip">closed</span></div>
+          <div class="mcell cat-dropped"><span class="status-chip">dropped</span><span class="status-chip">approved</span><span class="status-chip">superseded</span></div>
 
           <div class="mcell mrow">scrum</div>
           <div class="mcell cat-not_started"><span class="status-chip">todo</span><span class="status-chip">ready</span></div>
@@ -1146,33 +1139,6 @@
           <div class="mcell cat-done"><span class="status-chip">done</span></div>
           <div class="mcell cat-dropped"><span class="status-chip">dropped</span></div>
 
-          <div class="mcell mrow">video</div>
-          <div class="mcell cat-not_started"><span class="status-chip">draft</span><span class="status-chip">ready</span></div>
-          <div class="mcell cat-active"><span class="status-chip">storyboard</span><span class="status-chip">generating</span><span class="status-chip">doing</span><span class="status-chip">review</span></div>
-          <div class="mcell cat-blocked"><span class="status-chip">blocked</span></div>
-          <div class="mcell cat-done"><span class="status-chip">approved</span><span class="status-chip">published</span><span class="status-chip">done</span></div>
-          <div class="mcell cat-dropped"><span class="status-chip">dropped</span></div>
-
-          <div class="mcell mrow">portfolio</div>
-          <div class="mcell cat-not_started"><span class="status-chip">proposed</span><span class="status-chip">intake</span><span class="status-chip">planned</span></div>
-          <div class="mcell cat-active"><span class="status-chip">running</span><span class="status-chip">delegated</span><span class="status-chip">integrating</span><span class="status-chip">releasing</span></div>
-          <div class="mcell cat-blocked"><span class="status-chip">blocked</span></div>
-          <div class="mcell cat-done"><span class="status-chip">verified</span><span class="status-chip">released</span><span class="status-chip">retired</span></div>
-          <div class="mcell cat-dropped"><span class="status-chip">dropped</span></div>
-
-          <div class="mcell mrow">adaptive-contract</div>
-          <div class="mcell cat-not_started"><span class="status-chip">intake</span><span class="status-chip">contracted</span><span class="status-chip">approved</span></div>
-          <div class="mcell cat-active"><span class="status-chip">building</span><span class="status-chip">verifying</span><span class="status-chip">review</span></div>
-          <div class="mcell cat-blocked"><span class="status-chip">blocked</span></div>
-          <div class="mcell cat-done"><span class="status-chip">done</span></div>
-          <div class="mcell cat-dropped"><span class="status-chip">dropped</span></div>
-
-          <div class="mcell mrow">project-canvas</div>
-          <div class="mcell cat-not_started"><span class="status-chip">draft</span><span class="status-chip">planned</span></div>
-          <div class="mcell cat-active"><span class="status-chip">review</span><span class="status-chip">approved</span><span class="status-chip">doing</span><span class="status-chip">verify</span></div>
-          <div class="mcell cat-blocked"><span class="status-chip">blocked</span></div>
-          <div class="mcell cat-done"><span class="status-chip">done</span><span class="status-chip">accepted</span></div>
-          <div class="mcell cat-dropped"><span class="status-chip">dropped</span></div>
         </div>
       </div>
 
@@ -1184,8 +1150,8 @@
         <article class="card"><span class="tag">structure</span><h3>Score</h3><p>Proven Checks over total Checks, summed over all descendants through <code>part_of</code>.</p></article>
       </div>
 
-      <p class="note"><b>Legacy names still resolve.</b> <code>small</code> is an alias for <code>basic</code> and <code>indie</code> for <code>flow</code>; an approved store keeps the pack name its approval recorded while reading the successor's resources.</p>
-      <p class="note"><b>Transitions are declared, not guessed.</b> In <code>basic</code>: <code>todo → doing | blocked | dropped</code>, <code>doing → blocked | done | dropped | todo</code>, <code>blocked → todo | doing | dropped</code>, <code>done → doing</code>, <code>dropped → todo</code>. Any other move is refused with the allowed list.</p>
+      <p class="note"><b>Three shipped packs.</b> The built-in catalog is exactly <code>vibe</code> (default), <code>scrum</code> and <code>waterfall</code>. <code>vibe</code> is the agent-oriented flow: <code>feature → epic → story → task / bug / fix</code>, with <code>user-flow</code>, <code>uat</code> and <code>wireframe</code> specs and pack v3 loop recipes. Removed pack names are refused; a store-local copy under <code>packs/&lt;name&gt;/</code> keeps working.</p>
+      <p class="note"><b>Transitions are declared, not guessed.</b> In <code>scrum</code>: <code>todo → ready | doing | dropped</code>, <code>doing → review | blocked | done | todo | dropped</code>, <code>review → doing | blocked | done | dropped</code>. Any other move is refused with the allowed list.</p>
     </div>
   </section>
 
@@ -1370,8 +1336,8 @@
           <div class="dot">02</div>
           <div class="body card">
             <div class="body-head"><span class="badge badge--any">any actor</span><h3>Create the skeleton</h3></div>
-            <pre class="cmd"><code>rail init --pack basic --scaffold</code></pre>
-            <p>Writes <code>context-rail/rail.yaml</code>, <code>.gitignore</code> and the pinned empty folders. Bare <code>rail init</code> instead runs the full resumable pipeline: skeleton, workspace seed, picture offer, approval, agent files and optional git drivers.</p>
+            <pre class="cmd"><code>rail init --scaffold</code></pre>
+            <p>Creates a store with the default <code>vibe</code> pack; pass <code>--pack scrum</code> or <code>--pack waterfall</code> to choose another. Writes <code>context-rail/rail.yaml</code>, <code>.gitignore</code> and the pinned empty folders. Bare <code>rail init</code> instead runs the full resumable pipeline: skeleton, workspace seed, picture offer, approval, agent files and optional git drivers.</p>
           </div>
         </article>
 

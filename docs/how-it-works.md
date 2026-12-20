@@ -176,55 +176,83 @@ parts:
 | **Queue** | what can start next? | `operating.queue` |
 | **Progress** | what counts as finished? | `operating.progress` |
 
-### Scrum: goal → scope → sprint → story
+### Vibe: feature → epic → story → task (default)
 
 ```text
-  goal ──▶ scope ──▶ sprint ──▶ story ──▶ task
-   why     what      when      unit      detail
+  goal → scope → feature → epic → story → task / bug
+   why    what     what     what     unit        detail
 ```
 
 - `goal` states the outcome; `scope` holds the prioritized `must/should/could/won't`;
-- the `sprint` is the **required** hierarchy: stories hang off it and the
-  plan groups by it;
+- `feature`, `epic` and `story` are optional hierarchy containers; a `task`,
+  `bug` or `fix` is the executable leaf;
+- each epic and story carries spec docs linked with `references`: `user-flow`,
+  `uat` and `wireframe` (write `Not applicable` for non-UI work); their own `doc`
+  workflow moves them
+  `draft → in_review → approved → superseded`, and an epic or story reaches
+  `done` only when the referenced specs are approved;
+- focus = the active story; an ambiguous focus is refused with candidates,
+  never guessed;
+- queue = tasks, bugs and fixes with a legal transition available;
+- progress = done-category tasks, bugs and fixes grouped by story;
+- pack v3 loops carry work through compiled recipes: `flow` (plan, test plan,
+  work, review), `uat-flow` (adds a human UAT step and the done gate), `fix` and
+  `spike`. A task starts only inside exactly one live loop, and its result,
+  candidate and review evidence must match the loop's current step.
+
+### Scrum: feature → epic → sprint → user story
+
+```text
+  goal → scope → feature → epic → sprint → user story → task / bug
+   why    what     what     what     when      unit             detail
+```
+
+- `goal` states the outcome; `scope` holds the prioritized `must/should/could/won't`;
+- `feature`, `epic` and `sprint` are optional hierarchy containers: a feature
+  groups epics, an epic groups sprints, and a sprint groups the stories and
+  tasks planned into it;
 - focus = the active sprint; an ambiguous focus is refused with candidates,
   never guessed;
-- a `story` is the board column unit; a story to `done` needs `item_done`;
-  a bug to `closed` additionally needs `repro-check` and `acceptance`;
+- a user story (`story`) is the board column unit; a story to `done` needs
+  `item_done`; a bug to `closed` additionally needs `repro-check` and
+  `acceptance`;
 - progress = done-category stories, grouped by sprint;
-- queue = stories, tasks and bugs with a legal transition available.
+- queue = user stories, tasks and bugs with a legal transition available.
 
 ### The same five parts, other domains
 
 ```text
-video      scene ──▶ shot ──▶ storyboard ──▶ generating ──▶ review ──▶ approved ──▶ published
-waterfall  phase ──▶ deliverable   (planned → designing → building → testing → done)
-flow       epic ──▶ story           (backlog → ready → building → review → shipped)
-basic      goal ──▶ task            (todo → doing → done)
-portfolio  component ──▶ slice     (intake → planned → delegated → integrating → verified → released)
-adaptive-contract  change          (intake → contracted → approved → building → verifying → review → done)
-project-canvas  goal ──▶ requirement ──▶ BA document ──▶ deliverable ──▶ task
+vibe       feature → epic → story → task / bug / fix
+scrum      feature → epic → sprint → user story → task / bug
+waterfall  phase → deliverable   (planned → designing → building → testing → done)
 ```
 
-| | scrum | waterfall | video | flow | basic | portfolio | adaptive-contract | project-canvas |
-|---|---|---|---|---|---|---|---|---|
-| Container | sprint (required) | phase (required) | scene (required) | epic (optional) | goal (optional) | component (required) | goal (optional) | requirement, deliverable (optional) |
-| Unit | story | deliverable | shot | story | task | slice | standard-change | task |
-| Focus | active sprint | active phase | active scene | continuous | continuous | none (concurrent) | continuous | active requirement |
-| Queue | story·task·bug | deliverable·task·bug | shot | story·task·bug | task·bug | slice·release | trivial·standard·critical change | task, bug, fix |
-| Progress | done / sprint | done / phase | `approved` / scene | done / epic | done / goal | done / component | done / goal | done / requirement |
-| Gate | `item_done` (bugfix adds `repro-check`+`acceptance`) | `item_done` | `item_done` | `item_done` (default) | `item_done` (default) | `item_done` + `release` (`store` checks) | `item_done` (critical adds `smoke`) | `g1` on `requirement` approved requires referenced `goal` approved; `g2` on `ba-doc` approved requires `requirement` approved; `g3` on `deliverable` approved requires `ba-doc` approved; `g4` on task `review` requires `ba-doc` approved; `item_done` on `accepted` requires `deliverable` approved |
+| | vibe | scrum | waterfall |
+|---|---|---|---|
+| Container | feature, epic, story (optional) | feature, epic, sprint (optional) | phase (required) |
+| Unit | task (leaves: task, bug, fix) | user story | deliverable |
+| Focus | active story | active sprint | active phase |
+| Queue | task, bug, fix | story, task, bug | deliverable, task, bug |
+| Progress | done / story | done / sprint | done / phase |
+| Gate | `item_done` plus approved `user-flow`, `uat`, `wireframe` references | `item_done` (bugfix adds `repro-check`+`acceptance`) | `item_done` |
+
+In `vibe`, a story or epic reaches `done` only when its referenced `user-flow`,
+`uat` and `wireframe` specs are `approved`; a task needs approved `user-flow`
+and `uat` references (its own or its loop's), and a bugfix adds `repro-check`
+and `acceptance` checks.
 
 Every move into a done-category status needs the charter's `item_done` gate
 (or `scope_done` for a scope entry), whether or not the workflow names it.
-Ideas stay off the queue in `basic` and `flow`; they wait in the Ideas
-catalog until someone turns one into a task or story. In `scrum`, a story
-that is not planned yet waits in a `backlog` container
+In `scrum`, a story that is not planned yet waits in a `backlog` container
 (`--rel part_of=<backlog>`) and joins a sprint with `rail change link`.
 
-In video, `render` runs are **execution records** on the approved shot, not a
-status or an item of their own: they show up in the progress view and the
-ledger, and are never merged with workflow completion. Context Rail does not
-run the render. Whoever does reports each attempt with
+A pack may declare another domain the same way: copy one with
+`rail ops pack create` and declare its own containers, unit and workflow. For
+example, a custom video-production pack can model a `scene` container with
+`shot` units and record `render` attempts as **execution records** on the
+approved shot, not as a status or an item of their own: they show up in the
+progress view and the ledger, and are never merged with workflow completion.
+Context Rail does not run the render. Whoever does reports each attempt with
 `rail work execution <shot> --action render --state running`, then
 `--state succeeded --output <file>` or `--state failed --error "<why>"`. A new
 attempt can start only from the action's declared status (`approved`), and only
@@ -437,8 +465,8 @@ symbols and call edges under the store's local directory, one snapshot per git
 commit. Nothing is written to the store, reads never start a process, and a
 missing snapshot degrades to file-level answers with one line saying so.
 `rail.yaml` `code_graph` (`builtin`, `graphify`, `gitnexus` or `none`) wins
-over the pack's `policy.code_graph`, which wins over the default `builtin`; the
-video pack ships `none`.
+over the pack's `policy.code_graph`, which wins over the default `builtin`; a pack may set
+`policy.code_graph: none`.
 
 `builtin` is the zero-install provider. `graphify` uses Graphify's code-only
 graph (`uv tool install "graphifyy>=0.9.100,<0.10"`, Apache-2.0) and `gitnexus`
@@ -530,9 +558,9 @@ alone and listed under `customized` with its difference from the pack. Existing
 that still has a `source_path` field is moved into `anchors` by
 `rail --actor human ops upgrade`.
 
-## Upgrading an existing video store
+## Upgrading a store from the retired video pack
 
-The video pack no longer has a `render` item type, and the `queued`,
+The retired `video` pack no longer ships and has no `render` item type, and the `queued`,
 `running`, `succeeded` and `failed` statuses are gone: a render attempt is an
 execution record on the approved shot. A store made before that change keeps
 reading, but `rail ops doctor` reports `unknown_preset`, `unknown_status` and
@@ -767,7 +795,7 @@ subset:
 
 ```yaml
 delegation:
-  to: portfolio-lead
+  to: sprint-lead
   actions: [ops upgrade, ops adapters render]   # omit actions for all operational actions
 ```
 
@@ -786,8 +814,8 @@ root CTO), then approve the edited charter:
 
 ```bash
 rail show charter                       # copy doc.etag
-rail ops delegate portfolio-lead \
-  --expect <charter-etag> --confirm "DELEGATE portfolio-lead"
+rail ops delegate sprint-lead \
+  --expect <charter-etag> --confirm "DELEGATE sprint-lead"
 rail approve charter --confirm "APPROVE charter" --confirmer "<you>"
 ```
 
@@ -803,7 +831,7 @@ point at `rail ops pack use`.
 To opt a pack into role mode, write a draft with starter roles and select it:
 
 ```bash
-rail ops pack create --name mine --from scrum --roles
+rail ops pack create --name mine --from vibe --roles
 rail ops pack use --name mine --expect <rail-yaml-etag> \
   --confirm "USE PACK mine"
 ```
@@ -816,38 +844,20 @@ can then be granted; after that, a lead may grant only the roles its own
 
 ## Several projects
 
-When several repositories need to land together, run one master store with the
-`portfolio` pack (`rail init --pack portfolio`) and keep each child project in
-its own repo and `context-rail/` store. The master store tracks cross-project
-`component`, `slice`, `release`, and `contract` notes, while each child keeps
-its own pack, workflow, and history — whether the child repos are git submodules
-inside the master checkout or sibling folders next to it, and whether or not a
-child uses roles.
-
-The human grants each project's CTO a `component-cto` bot anchored on its
-`component`. That bot plans and moves its own slices up to `integrating`,
-declares and runs `store` checks bound to the child's committed items, and files
-reports; `portfolio-lead` verifies slices through `item_done` and ships each
-`release` through `release`.
-
-For one local agent working in both stores, bind each store once and skip the
-environment variables:
+When several repositories need to land together, each child project keeps its
+own repo and `context-rail/` store with its own pack, workflow, and history -
+whether the child repos are git submodules inside the master checkout or
+sibling folders next to it, and whether or not a child uses roles. A child's
+committed item category can be proven from its own store with a `store` check,
+without writing the child store or running git on reads. Bind each store once
+with `rail bot enable`, or give each store its own session variable with
+`--session-env NAME` so a child CTO keeps its child token in `RAIL_SESSION` and
+its master token in a named variable such as `RAIL_SESSION_CHILD`:
 
 ```powershell
 rail --store child/context-rail bot enable cto-1 --role lead --anchor project
-rail --store master/context-rail bot enable auth-cto --role component-cto --anchor auth
+rail --store master/context-rail bot enable master-1 --role lead --anchor project
 rail --store ../master/context-rail next
-```
-
-Each store's CLI call uses that store's local credential. For several agents or
-a remote environment, give each store its own session variable with
-`--session-env NAME` so a child CTO keeps its child token in `RAIL_SESSION` and
-its master token in a named variable such as `RAIL_SESSION_PORTFOLIO`:
-
-```powershell
-$env:RAIL_SESSION = (rail --store child/context-rail bot open cto-1 --print-env | ConvertFrom-Json).value.token
-$env:RAIL_SESSION_PORTFOLIO = (rail --store master/context-rail bot open auth-cto --print-env | ConvertFrom-Json).value.token
-rail --store ../master/context-rail --session-env RAIL_SESSION_PORTFOLIO next
 ```
 
 ## Layout
@@ -858,7 +868,7 @@ rail --store ../master/context-rail --session-env RAIL_SESSION_PORTFOLIO next
 | `src/context_rail/store/` | the only write path + SQLite cache |
 | `src/context_rail/gateway/` | tool table, permissions, envelope |
 | `src/context_rail/model/` | compiler, placement, operating model |
-| `src/context_rail/packs/` | `basic`, `flow`, `scrum`, `waterfall`, `video`, `portfolio`, `adaptive-contract`, `project-canvas` |
+| `src/context_rail/packs/` | `vibe`, `scrum`, `waterfall` (plus a store-local `packs/<name>/` copy) |
 | `web/` | React shell; built into `ui/static` and served by `rail serve ui` |
 | `docs/agent-onboarding/` | portable onboarding kit for any harness |
 | `skills/` | operator skills (`context-rail*`) for agent skill directories |

@@ -106,8 +106,8 @@ Record proportionately:
   the brief, and records the answer as the accountable producer. The rail never
   launches an agent and cannot see inside a harness's tool calls.
 - Use the `task` preset for research, not `question`: a lead's `can.move` names
-  the presets it can close (the portfolio lead's: `component, slice, release,
-  task, bug, fix`), so a question cannot be closed by that lead.
+  the presets it can close (the lead's: `feature, epic, sprint, story, task,
+  bug, fix`), so a question cannot be closed by that lead.
 - `work result` is the report step; `work report` is optional findings for triage.
 
 ## Modeled loops and the task step

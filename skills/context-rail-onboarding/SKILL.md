@@ -29,7 +29,7 @@ Then use one of three entry points:
 
 | What you found | Do |
 |---|---|
-| No store | `rail init --pack basic` |
+| No store | `rail init` (default pack `vibe`; pass `--pack scrum` or `--pack waterfall` to choose) |
 | A store, no approval | `rail --actor human approve charter --confirm "APPROVE charter" --confirmer "<you>"` |
 | A store, approved | `rail overview`, then `rail types` and `rail next` |
 | A store you do not understand | `rail model`, `rail types`, `rail ops pack show --name <pack>` |
@@ -52,10 +52,11 @@ then runs the stages that are missing:
 | Git drivers | `.gitattributes` and clone-local merge drivers | offered only in a git checkout |
 
 ```powershell
-rail init --pack basic                  # full pipeline
-rail init --pack scrum --dry-run        # print the stage plan, write nothing
-rail init --pack basic --scaffold       # skeleton only, for scripts
-rail init --pack basic --solo --interview  # one human owns the project
+rail init                               # full pipeline, default pack vibe
+rail init --pack scrum                  # the same pipeline on another built-in pack
+rail init --dry-run                     # print the stage plan, write nothing
+rail init --scaffold                    # skeleton only, for scripts
+rail init --solo --interview            # one human owns the project
 ```
 
 Useful flags: `--dir DIR`, `--root NAME`, `--no-approve`, `--no-git-drivers`,
@@ -218,14 +219,18 @@ The rail does not require a codebase. Use it for docs, research, operations or a
 content pipeline:
 
 ```powershell
-rail init --pack flow
+rail init
 rail change add goal "Publish the handbook"
+rail change add backlog "Product backlog"
+rail change add story "Draft chapter one" --rel part_of=product-backlog
 rail change add note "Audience notes" --rel part_of=publish-the-handbook
-rail change add task "Draft chapter one" --rel part_of=publish-the-handbook
 ```
 
-`flow` is continuous kanban; `basic` is one stream; `video` models scenes and
-shots. If none fits, copy a pack and edit it — never fork the engine.
+`vibe` (default) flows `feature → epic → story → task`, carries approved
+`user-flow`/`uat`/`wireframe` specs into role briefs, and runs loops through
+compiled recipes; `scrum` plans work in sprints with user stories; `waterfall`
+runs ordered phases with deliverables. If none fits, copy a pack and edit it -
+never fork the engine.
 
 ## Refusals during onboarding
 

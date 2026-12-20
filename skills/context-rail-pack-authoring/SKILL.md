@@ -18,7 +18,7 @@ pack and the layout; you never edit engine code to add a document type.
 - The folder layout has to change.
 - A new agent role, template or worker skill is needed.
 
-If the project fits `basic`, `flow`, `scrum`, `waterfall` or `project-canvas`, copy one with
+If the project fits `vibe`, `scrum` or `waterfall`, copy one with
 `rail ops pack create` and adjust it rather than starting from nothing.
 
 ## Pack anatomy
@@ -338,7 +338,7 @@ operating:
 Generate a starting role block from an existing pack:
 
 ```bash
-rail ops pack create --name mine --from scrum --roles
+rail ops pack create --name mine --from vibe --roles
 ```
 
 `--roles` upgrades the draft to operating version 2 and writes starter roles
@@ -525,7 +525,7 @@ only what the title segment renders.
 
 ## Validation loop
 
-1. `rail ops pack create --name my-team --from scrum` — copy a working tree.
+1. `rail ops pack create --name my-team --from vibe` — copy a working tree.
 2. Edit `pack.yaml`, `templates/`, `profiles/` and `layout.yaml`.
 3. `rail ops pack validate --name my-team` — a read-only report: missing
    required presets, missing templates, bad placement, engine presets without

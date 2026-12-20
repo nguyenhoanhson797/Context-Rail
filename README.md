@@ -70,12 +70,15 @@ rebuilds it from the files.
 
 ## What you can build with it
 
-- **Risk-routed changes without test overhead.** The built-in
-  `adaptive-contract` pack classifies work as `trivial`, `standard` or
-  `critical`. Trivial work gets a build and typecheck; standard work runs the
-  existing checks; critical work adds a few boundary, failure-path and smoke
-  tests, and a human records approval before the build starts. Lessons are short
-  and structural changes are proposed, never auto-applied.
+- **Three shipped shapes, one engine.** The built-in `vibe` pack (default) is
+  the agent-oriented flow: `feature → epic → story → task / bug`, with per-epic/story
+  `user-flow`, `uat` and `wireframe` spec docs as reference-gated context and
+  loop recipes (`flow`, `uat-flow`, `fix`, `spike`) for plan, work, review and
+  gates. The built-in `scrum` pack models `feature → epic → sprint` with user
+  stories, tasks and bugs; a sprint is the focus, stories are the unit, and
+  progress counts finished stories per sprint. The built-in `waterfall` pack
+  models ordered phases and deliverables with stage-exit evidence. All three use
+  the same primitives, engine and commands.
 - **Separated builder and reviewer.** A role binds an agent to one project or
   container, with a declared reach and workspace. Role mode uses a bot session
   (or one local credential bound with `rail bot enable`); `seat` is the old
@@ -103,18 +106,12 @@ rebuilds it from the files.
   Plan with one model, implement with another, review with a third. Each
   candidate and result can record the model and harness that produced it; the
   rail stores those facts and never chooses a model for you.
-- **Non-coding state machines.** The built-in `video` pack runs
-  `scene → shot → storyboard → generating → review → approved → published`.
-  Copy a pack with `rail ops pack create` and declare your own vocabulary for
-  research, legal drafting, publishing or any other staged process.
-- **Several repositories, one queue.** The `portfolio` pack coordinates child
-  stores: a master slice is gated on a child's committed, proven item, without
-  writing the child store or running git on reads.
-- **Requirements traced to delivery.** The `project-canvas` pack links
-  requirement, BA document, deliverable and task layers with the `references`
-  relation and workflow `requires` gates. A declarative `canvas` block in
-  `surface.yaml` draws the layers, reference edges, gates and loop steps; its
-  settings are presentation only and keep approval.
+- **Any staged process.** Copy a pack with `rail ops pack create` and declare
+  your own vocabulary for non-coding state machines: research, legal drafting,
+  video production, publishing or any other staged process. Workflows can
+  require referenced items of a declared preset before a move passes, and a
+  declarative `canvas` block in `surface.yaml` draws layers, reference edges,
+  gates and loop steps; its settings are presentation only and keep approval.
 
 ## Try it in 5 minutes
 
@@ -123,7 +120,7 @@ You need Python 3.11+ and git.
 ```bash
 python -m pip install context-rail     # Windows: py -m pip install context-rail
 cd your-project
-rail init --pack basic                 # creates context-rail/ and asks about the project
+rail init                              # creates context-rail/ (default pack vibe) and asks about the project
 rail change add task "Write the first task"
 rail overview                          # progress, focus, blockers and the next eligible work
 rail serve ui                         # the local web view
@@ -204,19 +201,14 @@ Start with a built-in pack, or copy one into your store and make it yours:
 
 | Pack | Designed for | How work flows |
 |---|---|---|
-| `basic` | Getting started, small projects | todo → doing → done |
-| `flow` | Continuous delivery, no sprints | backlog → ready → building → review → shipped |
-| `scrum` | Teams working in sprints | goal → scope → sprint → story → task |
+| `vibe` (default) | Agents shipping in short loops | feature → epic → story → task / bug, with `user-flow`, `uat` and `wireframe` specs and loop recipes |
+| `scrum` | Teams working in sprints | feature → epic → sprint → user story → task / bug |
 | `waterfall` | Projects with distinct phases | planned → designing → building → testing → done |
-| `video` | Video and content production | scene → shot: storyboard → generating → review → approved → published |
-| `portfolio` | Several projects coordinated from one master store | component → slice, gated by child store checks |
-| `adaptive-contract` | Risk-aware code changes without test overhead | classify trivial, standard or critical → contract → build → proportionate checks → lesson |
-| `project-canvas` | Projects traced from requirements through BA documents to deliverables and tasks | requirement → BA document → deliverable → task, with reference gates and a layered project canvas |
 
 Want your own words or steps?
 
 ```bash
-rail ops pack create --name <name> --from basic
+rail ops pack create --name <name> --from vibe
 ```
 
 Edit the copy, then switch with `rail ops pack use` (human-only, or attested

@@ -48,7 +48,7 @@ charter may also delegate named operational actions to one lead:
 
 ```yaml
 delegation:
-  to: portfolio-lead
+  to: sprint-lead
   actions: [ops upgrade, ops adapters render, ops rollback]
 ```
 
@@ -104,9 +104,9 @@ it.
 ## Packs, digests and reapproval
 
 ```powershell
-rail ops pack validate --name scrum    # compile the operating model + surface, never refuses
-rail ops pack show --name scrum        # operating block or "neutral", three digests, approval
-rail ops pack create --name team --from scrum
+rail ops pack validate --name vibe     # compile the operating model + surface, never refuses
+rail ops pack show --name vibe         # operating block or "neutral", three digests, approval
+rail ops pack create --name team --from vibe
 ```
 
 Switching packs is a human operation, but an agent may run it attested with
@@ -126,8 +126,8 @@ rail ops pack use --name ui-loop --expect <rail.yaml etag> --approved-by "<human
   package built-in reports `approval_mismatch`; inspect and reapprove:
 
 ```powershell
-rail ops pack show --name scrum
-rail --actor human approve pack:scrum --confirm "APPROVE pack:scrum" --confirmer <you>
+rail ops pack show --name vibe
+rail --actor human approve pack:vibe --confirm "APPROVE pack:vibe" --confirmer <you>
 rail --actor human approve charter --confirm "APPROVE charter" --confirmer <you>
 ```
 
