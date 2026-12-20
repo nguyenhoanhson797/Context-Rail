@@ -17,11 +17,7 @@ def _builtin_root(name: str) -> Any | None:
 
 
 def pack_root(store: Path, name: str) -> Any | None:
-    """The store-local pack directory, else the built-in one.
-
-    A deprecated alias resolves to the installed pack that replaced it, so a
-    store on the old name keeps every read working.
-    """
+    """The store-local pack directory, else the built-in one."""
     check_pack_name(name)
     local = Path(store) / "packs" / name
     if (local / "pack.yaml").is_file():
