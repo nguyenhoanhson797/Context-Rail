@@ -39,16 +39,20 @@ def test_a_code_pack_defaults_to_builtin(tmp_path: Path) -> None:
     store = init_store(tmp_path)
 
     assert load_manifest(store).code_graph is None
-    assert _resolved(store, "basic") == ("builtin", "default")
+    assert _resolved(store, "scrum") == ("builtin", "default")
 
 
-def test_the_video_pack_defaults_to_none(tmp_path: Path) -> None:
-    store = init_store(tmp_path, "video")
-    assert _resolved(store, "video") == ("none", "pack")
+def test_a_pack_policy_defaults_code_graph_to_none(tmp_path: Path) -> None:
+    store = init_store(tmp_path)
+    document = _pack_document("scrum")
+    document["name"] = "offpack"
+    document["policy"]["code_graph"] = "none"
+    write_pack(store, "offpack", document)
+    assert _resolved(store, "offpack") == ("none", "pack")
 
     _set_manifest_key(store, "builtin")
 
-    assert _resolved(store, "video") == ("builtin", "rail.yaml")
+    assert _resolved(store, "offpack") == ("builtin", "rail.yaml")
 
 
 @pytest.mark.parametrize(
@@ -75,7 +79,7 @@ def test_a_pack_policy_value_outside_builtin_or_none_is_refused(
     tmp_path: Path, value: Any
 ) -> None:
     store = init_store(tmp_path)
-    document = _pack_document("video")
+    document = _pack_document("scrum")
     document["name"] = "custom"
     document["policy"]["code_graph"] = value
     write_pack(store, "custom", document)
@@ -88,10 +92,14 @@ def test_a_pack_policy_value_outside_builtin_or_none_is_refused(
 
 def test_a_child_pack_inherits_the_base_default(tmp_path: Path) -> None:
     store = init_store(tmp_path)
-    document = _pack_document("video")
+    base = _pack_document("scrum")
+    base["name"] = "offbase"
+    base["policy"]["code_graph"] = "none"
+    write_pack(store, "offbase", base)
+    document = _pack_document("scrum")
     document["name"] = "child"
-    document["extends"] = "video"
-    document["policy"].pop("code_graph")
+    document["extends"] = "offbase"
+    document["policy"].pop("code_graph", None)
     write_pack(store, "child", document)
 
     assert load_pack("child", store).policy["code_graph"] == "none"
@@ -138,13 +146,13 @@ def test_the_key_is_part_of_the_approval_on_both_paths(approved_store: Path) -> 
     context = Context(
         store=approved_store,
         manifest=load_manifest(approved_store),
-        pack=load_pack("basic", approved_store),
+        pack=load_pack("scrum", approved_store),
         actor="human",
     )
     try:
-        with_key = _manifest_hash(context, "scrum")
+        with_key = _manifest_hash(context, "waterfall")
         context.manifest = _without_key(context.manifest)
-        without_key = _manifest_hash(context, "scrum")
+        without_key = _manifest_hash(context, "waterfall")
     finally:
         context.close()
     assert with_key != without_key

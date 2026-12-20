@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from importlib import resources
-from importlib import resources
 from pathlib import Path
 
 import yaml
@@ -12,10 +11,10 @@ from context_rail.gateway.gateway import invoke
 from helpers import copy_pack_templates, init_store, record_inventory, write_pack
 
 
-def _basic_document() -> dict:
+def _scrum_document() -> dict:
     text = (
         resources.files("context_rail")
-        .joinpath("packs", "basic", "pack.yaml")
+        .joinpath("packs", "scrum", "pack.yaml")
         .read_text(encoding="utf-8")
     )
     return yaml.safe_load(text)
@@ -23,7 +22,7 @@ def _basic_document() -> dict:
 
 def test_pack_validate_refuses_a_missing_required_preset(tmp_path: Path) -> None:
     store = init_store(tmp_path)
-    document = _basic_document()
+    document = _scrum_document()
     document["name"] = "slim"
     del document["presets"]["decision"]
     write_pack(store, "slim", document)
@@ -38,11 +37,9 @@ def test_pack_validate_refuses_a_missing_required_preset(tmp_path: Path) -> None
 
 def test_pack_validate_reports_an_invalid_workflow(tmp_path: Path) -> None:
     store = init_store(tmp_path)
-    document = _basic_document()
+    document = _scrum_document()
     document["name"] = "broken"
-    document["workflows"] = {
-        "sprint": {"initial": "ghost", "transitions": {}},
-    }
+    document["workflows"]["sprint"] = {"initial": "ghost", "transitions": {}}
     write_pack(store, "broken", document)
 
     result = invoke("pack validate", {"name": "broken"}, store=store, actor="human")
@@ -55,26 +52,19 @@ def test_pack_validate_reports_an_invalid_workflow(tmp_path: Path) -> None:
 
 def test_pack_validate_accepts_a_named_workflow(tmp_path: Path) -> None:
     store = init_store(tmp_path)
-    document = _basic_document()
+    document = _scrum_document()
     document["name"] = "twoways"
-    document["workflows"] = {
-        "bugfix": {
-            "initial": "todo",
-            "transitions": {"todo": ["done"], "done": ["todo"]},
-            "quality": {"done": {"gate": "item_done", "checks": ["acceptance"]}},
-        }
-    }
-    document["presets"]["bug"] = {
-        "primitive": "item",
-        "tags": ["bug"],
-        "workflow": "bugfix",
+    document["workflows"]["bugfix"] = {
+        "initial": "todo",
+        "transitions": {"todo": ["done"], "done": ["todo"]},
+        "quality": {"done": {"gate": "item_done", "checks": ["acceptance"]}},
     }
     write_pack(store, "twoways", document)
     copy_pack_templates(store, "twoways")
     for tpl in ("result", "review-result"):
         src = (
             resources.files("context_rail")
-            .joinpath("packs", "basic", "templates", f"{tpl}.md")
+            .joinpath("packs", "scrum", "templates", f"{tpl}.md")
             .read_text(encoding="utf-8")
         )
         (store / "packs" / "twoways" / "templates" / f"{tpl}.md").write_text(
@@ -82,7 +72,7 @@ def test_pack_validate_accepts_a_named_workflow(tmp_path: Path) -> None:
         )
     layout_src = (
         resources.files("context_rail")
-        .joinpath("packs", "basic", "layout.yaml")
+        .joinpath("packs", "scrum", "layout.yaml")
         .read_text(encoding="utf-8")
     )
     (store / "packs" / "twoways" / "layout.yaml").write_text(
@@ -101,16 +91,13 @@ def test_pack_validate_reports_a_gate_the_charter_does_not_declare(
     from context_rail.core.util import dump_frontmatter
 
     store = init_store(tmp_path)
-    document = _basic_document()
+    document = _scrum_document()
     document["name"] = "gated"
-    document["workflows"] = {
-        "bugfix": {
-            "initial": "todo",
-            "transitions": {"todo": ["done"], "done": []},
-            "quality": {"done": {"gate": "bug_done", "checks": ["repro-check"]}},
-        }
+    document["workflows"]["bugfix"] = {
+        "initial": "todo",
+        "transitions": {"todo": ["done"], "done": []},
+        "quality": {"done": {"gate": "bug_done", "checks": ["repro-check"]}},
     }
-    document["presets"]["bug"]["workflow"] = "bugfix"
     write_pack(store, "gated", document)
     copy_pack_templates(store, "gated")
     charter = {
@@ -143,7 +130,7 @@ def test_pack_validate_refuses_a_preset_template_that_does_not_exist(
     tmp_path: Path,
 ) -> None:
     store = init_store(tmp_path)
-    document = _basic_document()
+    document = _scrum_document()
     document["name"] = "slim"
     document["presets"]["task"]["template"] = "templates/missing.md"
     write_pack(store, "slim", document)
@@ -161,7 +148,7 @@ def test_pack_use_refuses_a_target_that_cannot_serve_the_manifest(
     tmp_path: Path,
 ) -> None:
     store = init_store(tmp_path)
-    document = _basic_document()
+    document = _scrum_document()
     document["name"] = "slim"
     del document["presets"]["decision"]
     write_pack(store, "slim", document)
@@ -185,7 +172,7 @@ def test_pack_use_refuses_a_target_that_cannot_serve_the_manifest(
 
 def test_pack_use_dry_run_refuses_the_same_target(tmp_path: Path) -> None:
     store = init_store(tmp_path)
-    document = _basic_document()
+    document = _scrum_document()
     document["name"] = "slim"
     del document["presets"]["decision"]
     write_pack(store, "slim", document)
@@ -208,11 +195,17 @@ def test_pack_use_dry_run_refuses_the_same_target(tmp_path: Path) -> None:
 
 def test_add_refuses_a_template_the_active_pack_does_not_ship(tmp_path: Path) -> None:
     store = init_store(tmp_path)
-    document = _basic_document()
+    document = _scrum_document()
     document["presets"]["task"]["template"] = "templates/missing.md"
-    write_pack(store, "basic", document)
+    write_pack(store, "scrum", document)
+    assert invoke("add", {"preset": "sprint", "title": "Sprint 1"}, store=store, actor="cto")["ok"]
 
-    result = invoke("add", {"preset": "task", "title": "Task"}, store=store, actor="cto")
+    result = invoke(
+        "add",
+        {"preset": "task", "title": "Task", "rel": ["part_of=sprint-1"]},
+        store=store,
+        actor="cto",
+    )
 
     assert result["ok"] is False
     assert result["error"]["code"] == "VALIDATION_FAILED"
@@ -250,13 +243,17 @@ def test_add_accepts_a_declared_value_and_an_undeclared_field(tmp_path: Path) ->
 
 def test_add_applies_a_preset_default(tmp_path: Path) -> None:
     store = init_store(tmp_path)
-    document = _basic_document()
+    document = _scrum_document()
     document["presets"]["task"]["required"] = ["area"]
     document["presets"]["task"]["defaults"] = {"area": "general"}
-    write_pack(store, "basic", document)
+    write_pack(store, "scrum", document)
+    _add_sprint(store)
 
     created = invoke(
-        "add", {"preset": "task", "title": "Defaulted"}, store=store, actor="cto"
+        "add",
+        {"preset": "task", "title": "Defaulted", "rel": ["part_of=sprint-1"]},
+        store=store,
+        actor="cto",
     )
 
     assert created["ok"] is True, created
@@ -266,12 +263,16 @@ def test_add_applies_a_preset_default(tmp_path: Path) -> None:
 
 def test_add_refuses_a_missing_required_field(tmp_path: Path) -> None:
     store = init_store(tmp_path)
-    document = _basic_document()
+    document = _scrum_document()
     document["presets"]["task"]["required"] = ["area"]
-    write_pack(store, "basic", document)
+    write_pack(store, "scrum", document)
+    _add_sprint(store)
 
     result = invoke(
-        "add", {"preset": "task", "title": "No area"}, store=store, actor="cto"
+        "add",
+        {"preset": "task", "title": "No area", "rel": ["part_of=sprint-1"]},
+        store=store,
+        actor="cto",
     )
 
     assert result["ok"] is False
@@ -282,12 +283,16 @@ def test_add_refuses_a_missing_required_field(tmp_path: Path) -> None:
 
 def test_update_revalidates_the_merged_metadata(tmp_path: Path) -> None:
     store = init_store(tmp_path)
-    document = _basic_document()
+    document = _scrum_document()
     document["presets"]["task"]["required"] = ["area"]
     document["presets"]["task"]["defaults"] = {"area": "general"}
-    write_pack(store, "basic", document)
+    write_pack(store, "scrum", document)
+    _add_sprint(store)
     created = invoke(
-        "add", {"preset": "task", "title": "Merged"}, store=store, actor="cto"
+        "add",
+        {"preset": "task", "title": "Merged", "rel": ["part_of=sprint-1"]},
+        store=store,
+        actor="cto",
     )
     assert created["ok"] is True, created
 
@@ -352,11 +357,11 @@ def test_the_engine_names_one_default_pack() -> None:
     assert from_param.default == DEFAULT_PACK
 
 
-def test_the_builtin_profile_fallback_uses_the_default_pack() -> None:
-    from context_rail.core.defaults import DEFAULT_PACK
-    from context_rail.model.cto import load_builtin_profile, load_pack_profile
 
-    assert load_builtin_profile("cto") == load_pack_profile(DEFAULT_PACK, "cto")
+
+def _add_sprint(store: Path) -> None:
+    added = invoke("add", {"preset": "sprint", "title": "Sprint 1"}, store=store, actor="cto")
+    assert added["ok"], added
 
 
 def _manifest_etag(store: Path) -> str:

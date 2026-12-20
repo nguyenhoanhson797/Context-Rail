@@ -301,8 +301,8 @@ def test_a_partial_surface_keeps_neutral_defaults_for_the_rest(
 
 
 def test_the_built_in_pack_is_the_fallback_surface(tmp_path: Path) -> None:
-    pack = load_pack("scrum", tmp_path)
-    presentation = load_presentation("scrum", tmp_path, pack)
+    pack = load_pack("vibe", tmp_path)
+    presentation = load_presentation("vibe", tmp_path, pack)
 
     assert presentation.labels["story"].one == "Story"
 

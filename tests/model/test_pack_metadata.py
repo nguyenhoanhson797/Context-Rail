@@ -16,7 +16,7 @@ from context_rail.model.metadata import ENGINE_PRESETS, prepare_fields
 from context_rail.model.pack import load_pack
 
 BASE: dict[str, Any] = {
-    "name": "basic",
+    "name": "vibe",
     "version": 1,
     "statuses": {"todo": "not_started", "done": "done"},
     "initial": "todo",
@@ -43,14 +43,14 @@ BASE: dict[str, Any] = {
 def _store(tmp_path: Path, preset: dict[str, Any]) -> Path:
     payload = copy.deepcopy(BASE)
     payload["presets"]["task"].update(preset)
-    path = tmp_path / "packs" / "basic" / "pack.yaml"
+    path = tmp_path / "packs" / "vibe" / "pack.yaml"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(yaml.safe_dump(payload, sort_keys=False), encoding="utf-8")
     return tmp_path
 
 
 def _pack(tmp_path: Path, preset: dict[str, Any]) -> Any:
-    return load_pack("basic", _store(tmp_path, preset))
+    return load_pack("vibe", _store(tmp_path, preset))
 
 
 def _refused(tmp_path: Path, preset: dict[str, Any]) -> ModelError:

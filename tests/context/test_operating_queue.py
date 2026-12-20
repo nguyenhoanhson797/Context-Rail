@@ -15,7 +15,7 @@ from context_rail.model.compiler import load_project
 from context_rail.model.manifest import load_manifest
 from context_rail.model.operating import QueuePolicy
 from context_rail.model.pack import load_pack
-from helpers import init_store
+from helpers import approve_store, init_store
 
 
 def _context(store: Path, pack: str, actor: str = "cto") -> Context:
@@ -84,8 +84,8 @@ def test_each_pack_returns_its_own_queue(
     operating_video_store: SimpleNamespace,
     operating_waterfall_store: SimpleNamespace,
 ) -> None:
-    video = resolve_queue(
-        _context(operating_video_store.store, "video"),
+    scrum = resolve_queue(
+        _context(operating_video_store.store, "scrum"),
         operating_video_store.model,
         "cto",
     )
@@ -95,7 +95,7 @@ def test_each_pack_returns_its_own_queue(
         "cto",
     )
 
-    assert set(_slugs(video)) == {
+    assert set(_slugs(scrum)) == {
         operating_video_store.shot,
         operating_video_store.second_shot,
     }
@@ -106,21 +106,21 @@ def test_each_pack_returns_its_own_queue(
 
 
 def test_require_action_omits_an_item_with_no_actor_action(
-    operating_video_store: SimpleNamespace,
+    operating_waterfall_store: SimpleNamespace,
 ) -> None:
-    model = operating_video_store.model
+    model = operating_waterfall_store.model
     policy = replace(
         model.operating.queue,
-        presets=("shot", "asset"),
+        presets=("deliverable", "phase"),
         require="action",
     )
     model = replace(model, operating=replace(model.operating, queue=policy))
-    ctx = _context(operating_video_store.store, "video")
+    ctx = _context(operating_waterfall_store.store, "waterfall")
 
     view = resolve_queue(ctx, model, "cto")
 
-    assert operating_video_store.shot in _slugs(view)
-    assert operating_video_store.asset not in _slugs(view)
+    assert operating_waterfall_store.next_phase in _slugs(view)
+    assert operating_waterfall_store.deliverable not in _slugs(view)
     assert view.omitted >= 1
 
 
@@ -178,7 +178,7 @@ def test_focus_only_without_a_focus_returns_nothing(
 def test_queue_order_is_total_across_mapping_order(
     operating_video_store: SimpleNamespace,
 ) -> None:
-    ctx = _context(operating_video_store.store, "video")
+    ctx = _context(operating_video_store.store, "scrum")
 
     first = resolve_queue(ctx, operating_video_store.model, "cto")
     reordered = replace(
@@ -196,9 +196,30 @@ def test_queue_order_is_total_across_mapping_order(
     assert _slugs(first) == _slugs(second)
 
 
-def _task(store: Path, title: str) -> str:
+def _sprint_focus(store: Path) -> str:
+    approve_store(store)
     added = invoke(
-        "add", {"preset": "task", "title": title}, store=store, actor="cto"
+        "add", {"preset": "sprint", "title": "Sprint 1"}, store=store, actor="cto"
+    )
+    assert is_ok(added), added
+    sprint = added["value"]["slug"]
+    shown = invoke("show", {"slug": sprint}, store=store, actor="cto")
+    moved = invoke(
+        "move",
+        {"slug": sprint, "status": "doing", "expect": shown["value"]["doc"]["etag"]},
+        store=store,
+        actor="cto",
+    )
+    assert is_ok(moved), moved
+    return sprint
+
+
+def _task(store: Path, title: str, sprint: str) -> str:
+    added = invoke(
+        "add",
+        {"preset": "task", "title": title, "rel": [f"part_of={sprint}"]},
+        store=store,
+        actor="cto",
     )
     assert is_ok(added), added
     return added["value"]["slug"]
@@ -222,12 +243,13 @@ def _depends(store: Path, source: str, target: str) -> None:
 
 def test_queue_excludes_open_dependencies_and_reports_them(tmp_path: Path) -> None:
     store = init_store(tmp_path)
-    _task(store, "Blocker task")
-    _task(store, "Blocked task")
+    sprint = _sprint_focus(store)
+    _task(store, "Blocker task", sprint)
+    _task(store, "Blocked task", sprint)
     _depends(store, "blocked-task", "blocker-task")
-    ctx = _context(store, "basic")
+    ctx = _context(store, "scrum")
 
-    view = resolve_queue(ctx, load_project("basic", store), "cto")
+    view = resolve_queue(ctx, load_project("scrum", store), "cto")
 
     assert _slugs(view) == ["blocker-task"]
     assert view.blocked == {"blocked-task": "depends_on:blocker-task"}
@@ -235,13 +257,14 @@ def test_queue_excludes_open_dependencies_and_reports_them(tmp_path: Path) -> No
 
 def test_queue_excludes_dependency_cycles_and_reports_them(tmp_path: Path) -> None:
     store = init_store(tmp_path)
-    _task(store, "One task")
-    _task(store, "Two task")
+    sprint = _sprint_focus(store)
+    _task(store, "One task", sprint)
+    _task(store, "Two task", sprint)
     _depends(store, "one-task", "two-task")
     _depends(store, "two-task", "one-task")
-    ctx = _context(store, "basic")
+    ctx = _context(store, "scrum")
 
-    view = resolve_queue(ctx, load_project("basic", store), "cto")
+    view = resolve_queue(ctx, load_project("scrum", store), "cto")
 
     assert _slugs(view) == []
     assert view.blocked == {"one-task": "cycle", "two-task": "cycle"}
@@ -249,8 +272,9 @@ def test_queue_excludes_dependency_cycles_and_reports_them(tmp_path: Path) -> No
 
 def test_a_finished_dependency_does_not_block_the_queue(tmp_path: Path) -> None:
     store = init_store(tmp_path)
-    _task(store, "Blocker task")
-    _task(store, "Blocked task")
+    sprint = _sprint_focus(store)
+    _task(store, "Blocker task", sprint)
+    _task(store, "Blocked task", sprint)
     _depends(store, "blocked-task", "blocker-task")
     path = store / "items" / "task" / "blocker-task.md"
     path.write_text(
@@ -258,9 +282,9 @@ def test_a_finished_dependency_does_not_block_the_queue(tmp_path: Path) -> None:
         encoding="utf-8",
         newline="\n",
     )
-    ctx = _context(store, "basic")
+    ctx = _context(store, "scrum")
 
-    view = resolve_queue(ctx, load_project("basic", store), "cto")
+    view = resolve_queue(ctx, load_project("scrum", store), "cto")
 
     assert _slugs(view) == ["blocked-task"]
     assert view.blocked == {}
@@ -268,15 +292,16 @@ def test_a_finished_dependency_does_not_block_the_queue(tmp_path: Path) -> None:
 
 def test_a_dependency_outside_the_queue_presets_still_blocks(tmp_path: Path) -> None:
     store = init_store(tmp_path)
-    _task(store, "Blocked task")
+    sprint = _sprint_focus(store)
+    _task(store, "Blocked task", sprint)
     risk = invoke(
         "add", {"preset": "risk", "title": "Risk item"}, store=store, actor="cto"
     )
     assert is_ok(risk), risk
     _depends(store, "blocked-task", risk["value"]["slug"])
-    ctx = _context(store, "basic")
+    ctx = _context(store, "scrum")
 
-    view = resolve_queue(ctx, load_project("basic", store), "cto")
+    view = resolve_queue(ctx, load_project("scrum", store), "cto")
 
     assert _slugs(view) == []
     assert view.blocked == {"blocked-task": "depends_on:risk-item"}

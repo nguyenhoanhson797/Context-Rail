@@ -22,7 +22,7 @@ def _args(tmp_path: Path) -> dict[str, Any]:
     return {
         "dir": str(tmp_path),
         "root": "context-rail",
-        "pack": "basic",
+        "pack": "scrum",
         "key": None,
         "interview": False,
         "answers_file": None,

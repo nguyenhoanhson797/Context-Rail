@@ -123,7 +123,7 @@ def test_a_broken_manifest_fails_the_same_way(
         manifest = store / "rail.yaml"
         manifest.write_text(
             manifest.read_text(encoding="utf-8").replace(
-                "pack: basic", "pack: nosuchpack"
+                "pack: scrum", "pack: nosuchpack"
             ),
             encoding="utf-8",
             newline="\n",

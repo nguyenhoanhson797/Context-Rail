@@ -15,7 +15,6 @@ from helpers import init_store, write_pack
 _SCREEN_TITLES = {
     "scrum": ("Sprint board", "Sprints"),
     "waterfall": ("Deliverables", "Phases"),
-    "video": ("Shots", "Scenes"),
 }
 
 
@@ -24,7 +23,6 @@ _SCREEN_TITLES = {
     [
         ("operating_scrum_store", "scrum"),
         ("operating_waterfall_store", "waterfall"),
-        ("operating_video_store", "video"),
     ],
 )
 def test_the_snapshot_labels_and_screens_match_the_model(
@@ -48,7 +46,6 @@ def test_the_snapshot_labels_and_screens_match_the_model(
     [
         ("operating_scrum_store", "item_done"),
         ("operating_waterfall_store", "item_done"),
-        ("operating_video_store", "item_done"),
     ],
 )
 def test_the_pack_screen_has_every_gate(
@@ -74,10 +71,7 @@ def test_the_pack_screen_has_every_gate(
     ("pack", "board_preset", "plan_preset"),
     [
         ("scrum", "story", "sprint"),
-        ("video", "shot", "scene"),
         ("waterfall", "deliverable", "phase"),
-        ("flow", "story", "epic"),
-        ("basic", "task", "goal"),
     ],
 )
 def test_a_screen_pins_its_population_and_grouping(
@@ -97,9 +91,6 @@ def test_a_screen_pins_its_population_and_grouping(
     [
         ("scrum", "Summary"),
         ("waterfall", "Summary"),
-        ("video", "Production"),
-        ("flow", "Summary"),
-        ("basic", "Summary"),
     ],
 )
 def test_the_summary_screen_carries_the_pack_title(tmp_path, pack: str, title: str) -> None:
@@ -121,36 +112,22 @@ def test_declared_actions_expose_their_preconditions(
     assert actions["file-bug"]["on"] == "*"
 
 
-def test_only_the_video_pack_declares_execution(
-    operating_video_store: SimpleNamespace,
+def test_only_the_execution_pack_declares_execution(
+    operating_execution_store: SimpleNamespace,
     operating_scrum_store: SimpleNamespace,
+    operating_waterfall_store: SimpleNamespace,
 ) -> None:
-    video = api.context_document(operating_video_store.store)
-    assert video["operating"]["execution"]["actions"] == ["render"]
-    assert any(action["name"] == "render" for action in video["operating"]["actions"])
+    studio = api.context_document(operating_execution_store.store)
+    assert studio["operating"]["execution"]["actions"] == ["render"]
+    assert any(action["name"] == "render" for action in studio["operating"]["actions"])
 
-    scrum = api.context_document(operating_scrum_store.store)
-    assert scrum["operating"]["execution"]["actions"] == []
-
-
-@pytest.mark.parametrize("pack", ["flow", "basic"])
-def test_the_absence_packs_have_no_gate_execution_or_focus(
-    tmp_path, pack: str
-) -> None:
-    store = init_store(tmp_path / pack, pack)
-    document = api.context_document(store)
-    operating = document["operating"]
-
-    assert all(not (workflow.get("quality") or {}) for workflow in document["workflows"])
-    assert operating["execution"]["actions"] == []
-    assert operating["focus_policy"] is None
-    assert any(level["required"] is False for level in operating["hierarchy"])
+    for case in (operating_scrum_store, operating_waterfall_store):
+        assert api.context_document(case.store)["operating"]["execution"]["actions"] == []
 
 
 @pytest.mark.parametrize(
     ("fixture", "ordered"),
     [
-        ("operating_video_store", True),
         ("operating_waterfall_store", True),
         ("operating_scrum_store", False),
     ],
@@ -172,17 +149,17 @@ def test_a_label_only_change_relabels_the_ui(
     document = copy.deepcopy(
         yaml.safe_load(
             resources.files("context_rail")
-            .joinpath("packs", "video", "pack.yaml")
+            .joinpath("packs", "scrum", "pack.yaml")
             .read_text(encoding="utf-8")
         )
     )
-    write_pack(store, "video", document)
-    surface = store / "packs" / "video" / "surface.yaml"
+    write_pack(store, "scrum", document)
+    surface = store / "packs" / "scrum" / "surface.yaml"
     surface.write_text(
         yaml.safe_dump(
             {
                 "version": 1,
-                "labels": {"shot": {"one": "Take", "many": "Takes"}},
+                "labels": {"story": {"one": "Take", "many": "Takes"}},
                 "screens": [{"id": "board", "kind": "board", "title": "Takes"}],
             },
             sort_keys=False,
@@ -194,7 +171,7 @@ def test_a_label_only_change_relabels_the_ui(
     before = api.context_document(store)
     changed = {
         "version": 1,
-        "labels": {"shot": {"one": "Angle", "many": "Angles"}},
+        "labels": {"story": {"one": "Angle", "many": "Angles"}},
         "screens": [{"id": "board", "kind": "board", "title": "Angles"}],
     }
     surface.write_text(
@@ -202,8 +179,8 @@ def test_a_label_only_change_relabels_the_ui(
     )
     after = api.context_document(store)
 
-    assert before["operating"]["labels"]["shot"]["one"] == "Take"
-    assert after["operating"]["labels"]["shot"]["one"] == "Angle"
+    assert before["operating"]["labels"]["story"]["one"] == "Take"
+    assert after["operating"]["labels"]["story"]["one"] == "Angle"
     assert before["digests"]["semantic"] == after["digests"]["semantic"]
     assert before["digests"]["presentation"] != after["digests"]["presentation"]
 
@@ -242,7 +219,7 @@ def test_ui_snapshot_filters_relations_and_phase_by_reach_and_pins_human_channel
     o1_doc = next(item for item in doc["tasks"] if item["id"] == role_store.o1)
     assert role_store.b1 not in (o1_doc["relations"].get("depends_on") or [])
 
-    legacy = init_store(store.parent / "legacy-ui", "basic")
+    legacy = init_store(store.parent / "legacy-ui", "scrum")
     monkeypatch.setenv("RAIL_ACTOR", "worker-env")
     with human_channel():
         opened = api._open(legacy)

@@ -24,7 +24,7 @@ LARGE_WARM_READ_MS = 1000
 )
 def test_brief_status_digest_warm_reads(tmp_path, n: int, warm_ms: int) -> None:
     store = make_store(tmp_path, n)
-    pack = load_pack("basic", store)
+    pack = load_pack("scrum", store)
     ix = Index.open(store, pack)
     try:
         start = time.perf_counter()
@@ -52,7 +52,7 @@ def test_brief_status_digest_warm_reads(tmp_path, n: int, warm_ms: int) -> None:
 )
 def test_work_brief_warm_read(tmp_path, n: int, warm_ms: int) -> None:
     store = make_store(tmp_path, n)
-    ix = Index.open(store, load_pack("basic", store))
+    ix = Index.open(store, load_pack("scrum", store))
     try:
         ix.sync()
         (slug,) = ix.conn.execute(
@@ -81,7 +81,7 @@ def test_result_enabled_hot_item_and_cto_brief_stay_under_warm_budgets(tmp_path)
         large_selected_bytes=262144,
         with_reviews=True,
     )
-    pack = load_pack("basic", store)
+    pack = load_pack("scrum", store)
     ix = Index.open(store, pack)
     try:
         start = time.perf_counter()

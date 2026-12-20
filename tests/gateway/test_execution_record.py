@@ -8,7 +8,6 @@ from typing import Any
 
 from context_rail.core.result import is_ok
 from context_rail.gateway.gateway import invoke
-from context_rail.model.cto import load_pack_profile
 from context_rail.model.pack import load_pack
 from context_rail.store import query
 from context_rail.store.index import Index
@@ -29,12 +28,11 @@ def _move(store: Path, slug: str, status: str) -> None:
     assert is_ok(result), result
 
 
-def _approved_shot(video: SimpleNamespace) -> str:
-    for status in ("storyboard", "generating", "review"):
-        _move(video.store, video.shot, status)
-    record_result_for_test(video.store, video.shot)
-    _move(video.store, video.shot, "approved")
-    return video.shot
+def _approved_shot(case: SimpleNamespace) -> str:
+    for status in ("doing", "review"):
+        _move(case.store, case.shot, status)
+    _move(case.store, case.shot, "approved")
+    return case.shot
 
 
 def _record(store: Path, target: str, state: str, **extra: Any) -> dict[str, Any]:
@@ -43,7 +41,7 @@ def _record(store: Path, target: str, state: str, **extra: Any) -> dict[str, Any
 
 
 def _latest(store: Path, target: str) -> dict[str, Any]:
-    index = Index.open(store, load_pack("video", store))
+    index = Index.open(store, load_pack("studio", store))
     try:
         index.sync()
         found = query.execution_latest(index, actions=("render",), targets=(target,))
@@ -55,10 +53,10 @@ def _latest(store: Path, target: str) -> dict[str, Any]:
 
 
 def test_a_render_runs_then_succeeds_as_one_attempt(
-    operating_video_store: SimpleNamespace,
+    operating_execution_store: SimpleNamespace,
 ) -> None:
-    store = operating_video_store.store
-    shot = _approved_shot(operating_video_store)
+    store = operating_execution_store.store
+    shot = _approved_shot(operating_execution_store)
 
     started = _record(store, shot, "running")
     assert is_ok(started), started
@@ -76,10 +74,10 @@ def test_a_render_runs_then_succeeds_as_one_attempt(
 
 
 def test_a_failed_attempt_is_followed_by_a_new_one(
-    operating_video_store: SimpleNamespace,
+    operating_execution_store: SimpleNamespace,
 ) -> None:
-    store = operating_video_store.store
-    shot = _approved_shot(operating_video_store)
+    store = operating_execution_store.store
+    shot = _approved_shot(operating_execution_store)
 
     assert is_ok(_record(store, shot, "running"))
     failed = _record(store, shot, "failed", error="the encoder stopped")
@@ -96,10 +94,10 @@ def test_a_failed_attempt_is_followed_by_a_new_one(
 
 
 def test_a_terminal_state_with_no_open_attempt_records_its_own(
-    operating_video_store: SimpleNamespace,
+    operating_execution_store: SimpleNamespace,
 ) -> None:
-    store = operating_video_store.store
-    shot = _approved_shot(operating_video_store)
+    store = operating_execution_store.store
+    shot = _approved_shot(operating_execution_store)
 
     result = _record(store, shot, "succeeded")
     assert is_ok(result), result
@@ -108,10 +106,10 @@ def test_a_terminal_state_with_no_open_attempt_records_its_own(
 
 
 def test_a_recorded_render_clears_the_missing_execution_finding(
-    operating_video_store: SimpleNamespace,
+    operating_execution_store: SimpleNamespace,
 ) -> None:
-    store = operating_video_store.store
-    shot = _approved_shot(operating_video_store)
+    store = operating_execution_store.store
+    shot = _approved_shot(operating_execution_store)
 
     def codes() -> set[str]:
         report = invoke("doctor", {}, store=store, actor="human")["value"]
@@ -123,10 +121,10 @@ def test_a_recorded_render_clears_the_missing_execution_finding(
 
 
 def test_an_undeclared_action_is_refused(
-    operating_video_store: SimpleNamespace,
+    operating_execution_store: SimpleNamespace,
 ) -> None:
-    store = operating_video_store.store
-    shot = _approved_shot(operating_video_store)
+    store = operating_execution_store.store
+    shot = _approved_shot(operating_execution_store)
 
     result = invoke(
         "execution record",
@@ -139,37 +137,30 @@ def test_an_undeclared_action_is_refused(
 
 
 def test_the_target_must_be_the_actions_preset(
-    operating_video_store: SimpleNamespace,
+    operating_execution_store: SimpleNamespace,
 ) -> None:
-    store = operating_video_store.store
+    store = operating_execution_store.store
 
-    result = _record(store, operating_video_store.scene, "running")
+    result = _record(store, operating_execution_store.scene, "running")
     assert result["error"]["code"] == "VALIDATION_FAILED"
 
 
 def test_a_new_attempt_starts_only_from_the_actions_declared_status(
-    operating_video_store: SimpleNamespace,
+    operating_execution_store: SimpleNamespace,
 ) -> None:
-    store = operating_video_store.store
+    store = operating_execution_store.store
 
-    result = _record(store, operating_video_store.shot, "running")
+    result = _record(store, operating_execution_store.shot, "running")
     assert result["error"]["code"] == "INVALID_STATE"
     assert "approved" in result["error"]["message"]
 
 
 def test_an_unknown_state_and_an_unknown_target_are_refused(
-    operating_video_store: SimpleNamespace,
+    operating_execution_store: SimpleNamespace,
 ) -> None:
-    store = operating_video_store.store
-    shot = _approved_shot(operating_video_store)
+    store = operating_execution_store.store
+    shot = _approved_shot(operating_execution_store)
 
     assert _record(store, shot, "paused")["error"]["code"] == "VALIDATION_FAILED"
     assert _record(store, "no-such-shot", "running")["error"]["code"] == "NOT_FOUND"
 
-
-def test_only_the_cto_profile_may_record_an_execution() -> None:
-    allowed = {
-        role: "execution record" in load_pack_profile("video", role).allowed_methods
-        for role in ("cto", "implementer", "reviewer")
-    }
-    assert allowed == {"cto": True, "implementer": False, "reviewer": False}

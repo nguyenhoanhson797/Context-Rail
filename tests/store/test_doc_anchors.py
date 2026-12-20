@@ -76,16 +76,16 @@ def test_doctor_reports_invalid_anchors(leaf_item: SimpleNamespace) -> None:
 
 def test_a_preset_cannot_declare_a_field_named_anchors(tmp_path: Path) -> None:
     pack = yaml.safe_load(
-        (Path(__import__("context_rail").__file__).parent / "packs" / "basic" / "pack.yaml").read_text(
+        (Path(__import__("context_rail").__file__).parent / "packs" / "scrum" / "pack.yaml").read_text(
             encoding="utf-8"
         )
     )
     pack["presets"]["task"]["required"] = ["anchors"]
-    target = tmp_path / "packs" / "basic" / "pack.yaml"
+    target = tmp_path / "packs" / "scrum" / "pack.yaml"
     target.parent.mkdir(parents=True)
     target.write_text(yaml.safe_dump(pack, sort_keys=False), encoding="utf-8")
 
     with pytest.raises(ModelError) as refused:
-        load_pack("basic", tmp_path)
+        load_pack("scrum", tmp_path)
 
     assert "anchors" in refused.value.message

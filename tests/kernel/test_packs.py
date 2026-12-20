@@ -9,20 +9,19 @@ def _packs(tmp_path):
     store = init_store(tmp_path)
     return {
         name: load_pack(name, store)
-        for name in ("basic", "flow", "scrum", "waterfall")
+        for name in ("scrum", "waterfall")
     }
 
 
 def test_same_name_and_unique_target_map_automatically(tmp_path) -> None:
     packs = _packs(tmp_path)
-    used = frozenset({"backlog", "building", "blocked", "shipped", "dropped"})
-    result = plan_status_map(packs["flow"], packs["basic"], used, {})
+    used = frozenset({"ready", "blocked", "done", "dropped"})
+    result = plan_status_map(packs["scrum"], packs["waterfall"], used, {})
     assert result.problems == ()
     assert result.mapping == {
-        "backlog": "todo",
-        "building": "doing",
+        "ready": "planned",
         "blocked": "blocked",
-        "shipped": "done",
+        "done": "done",
         "dropped": "dropped",
     }
 
@@ -30,34 +29,42 @@ def test_same_name_and_unique_target_map_automatically(tmp_path) -> None:
 def test_a_same_name_status_is_kept_even_when_the_category_has_others(tmp_path) -> None:
     packs = _packs(tmp_path)
     result = plan_status_map(
-        packs["scrum"], packs["flow"], frozenset({"ready", "review"}), {}
+        packs["scrum"], packs["scrum"], frozenset({"doing", "review"}), {}
     )
     assert result.problems == ()
-    assert result.mapping == {"ready": "ready", "review": "review"}
+    assert result.mapping == {"doing": "doing", "review": "review"}
 
 
 def test_ambiguous_category_needs_an_explicit_map(tmp_path) -> None:
     packs = _packs(tmp_path)
-    flow_to_scrum = plan_status_map(packs["flow"], packs["scrum"], frozenset({"building"}), {})
-    assert flow_to_scrum.problems == (("ambiguous", "building"),)
-    explicit = plan_status_map(
-        packs["flow"], packs["scrum"], frozenset({"building"}), {"building": "doing"}
+    scrum_to_waterfall = plan_status_map(
+        packs["scrum"], packs["waterfall"], frozenset({"doing"}), {}
     )
-    assert explicit.problems == () and explicit.mapping == {"building": "doing"}
+    assert scrum_to_waterfall.problems == (("ambiguous", "doing"),)
+    explicit = plan_status_map(
+        packs["scrum"],
+        packs["waterfall"],
+        frozenset({"doing"}),
+        {"doing": "building"},
+    )
+    assert explicit.problems == () and explicit.mapping == {"doing": "building"}
 
 
 def test_cross_category_and_unknown_maps_refuse(tmp_path) -> None:
     packs = _packs(tmp_path)
     cross = plan_status_map(
-        packs["scrum"], packs["flow"], frozenset({"doing"}), {"doing": "shipped"}
+        packs["scrum"], packs["waterfall"], frozenset({"doing"}), {"doing": "done"}
     )
     assert ("cross_category", "doing") in cross.problems
     unknown_target = plan_status_map(
-        packs["scrum"], packs["flow"], frozenset({"doing"}), {"doing": "nosuch"}
+        packs["scrum"], packs["waterfall"], frozenset({"doing"}), {"doing": "nosuch"}
     )
     assert ("unknown_target", "doing") in unknown_target.problems
     unknown_source = plan_status_map(
-        packs["scrum"], packs["flow"], frozenset({"doing"}), {"zzz": "building"}
+        packs["scrum"],
+        packs["waterfall"],
+        frozenset({"doing"}),
+        {"zzz": "building"},
     )
     assert ("unknown_source", "zzz") in unknown_source.problems
 

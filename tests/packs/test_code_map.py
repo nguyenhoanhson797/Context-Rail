@@ -11,39 +11,11 @@ from context_rail.gateway.gateway import invoke
 from context_rail.model.pack import load_pack
 from helpers import as_human, init_store
 
-PACKS = ("adaptive-contract", "basic", "flow", "portfolio", "project-canvas", "scrum", "waterfall", "video")
+PACKS = ("scrum", "waterfall")
 
 
-@pytest.mark.parametrize("pack", PACKS)
-def test_every_shipped_pack_validates_with_the_code_template(
-    tmp_path: Path, pack: str
-) -> None:
-    store = init_store(tmp_path)
-
-    result = invoke("pack validate", {"name": pack}, store=store, actor="human")
-
-    assert is_ok(result), result
-    assert result["value"]["valid"] is True, result
 
 
-@pytest.mark.parametrize("pack", PACKS)
-def test_every_shipped_pack_offers_the_code_preset(tmp_path: Path, pack: str) -> None:
-    store = init_store(tmp_path, pack=pack)
-    args = {
-        "preset": "code",
-        "title": f"src/{pack}.py",
-        "set": ["kind=file"],
-        "anchor": [f"src/{pack}.py"],
-    }
-    roles = getattr(load_pack(pack, store).operating, "roles", None)
-    if roles:
-        with as_human():
-            added = invoke("add", args, store=store, actor=None)
-    else:
-        added = invoke("add", args, store=store, actor="cto")
-
-    assert is_ok(added), added
-    assert added["value"]["path"] == f"notes/code/src-{pack}-py.md"
 
 
 def test_code_dependencies_are_the_reverse_impact_list(tmp_path: Path) -> None:

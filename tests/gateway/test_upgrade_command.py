@@ -48,9 +48,9 @@ def test_upgrade_renames_dispatch_flag_and_drops_merge_and_retries(approved_stor
 
     assert is_ok(_upgrade(approved_store, confirm=PHRASE))
 
-    pack = yaml.safe_load((approved_store / "packs/basic/pack.yaml").read_text(encoding="utf-8"))
+    pack = yaml.safe_load((approved_store / "packs/scrum/pack.yaml").read_text(encoding="utf-8"))
     assert "retries" not in pack["policy"]
-    assert pack["execution"] == {"doing": {"queue": False}}
+    assert pack["execution"] == {"review": {"queue": False}, "doing": {"queue": False}}
 
 
 def test_upgrade_pins_reviewer_different_model_when_absent(approved_store: Path) -> None:

@@ -59,7 +59,7 @@ def test_bare_init_resumes_the_store_pack_without_naming_it(
 ) -> None:
     created = invoke(
         "init",
-        {"dir": str(tmp_path), "pack": "flow", "scaffold": True},
+        {"dir": str(tmp_path), "pack": "waterfall", "scaffold": True},
         actor="human",
     )
     assert is_ok(created), created
@@ -68,7 +68,7 @@ def test_bare_init_resumes_the_store_pack_without_naming_it(
     result = invoke("init", {"dir": str(tmp_path)}, actor="human")
 
     assert is_ok(result), result
-    assert result["value"]["pack"] == "flow"
+    assert result["value"]["pack"] == "waterfall"
     assert result["value"]["stages"]["skeleton"]["state"] == "unchanged"
 
 

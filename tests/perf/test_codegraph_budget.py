@@ -25,7 +25,7 @@ def test_code_targets_are_fast_on_a_large_graph(tmp_path) -> None:
     context = Context(
         store=store,
         manifest=load_manifest(store),
-        pack=load_pack("basic", store),
+        pack=load_pack("scrum", store),
         actor="cto",
     )
     target = "src/m42.py:f3"

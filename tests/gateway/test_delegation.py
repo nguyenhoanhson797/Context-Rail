@@ -87,6 +87,7 @@ def test_init_writes_a_delegation_from_the_answers(
         {
             "dir": str(tmp_path),
             "answers_file": str(answers_path),
+            "pack": "scrum",
             "confirm": "APPROVE charter",
             "confirmer": "Ada",
         },

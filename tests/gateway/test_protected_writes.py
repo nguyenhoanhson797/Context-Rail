@@ -593,6 +593,7 @@ def test_doctor_reports_approval_missing_then_mismatch(
             {
                 "dir": str(tmp_path / "unapproved"),
                 "answers_file": str(answers),
+                "pack": "scrum",
                 "confirm": "APPROVE charter",
             },
             actor="human",

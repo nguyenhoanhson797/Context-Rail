@@ -26,7 +26,7 @@ _REPO_SRC = Path(__file__).resolve().parents[2] / "src"
 )
 def test_read_and_rebuild_budgets(tmp_path, n, warm_ms, cold_s):
     store = make_store(tmp_path, n)
-    pack = load_pack("basic", store)
+    pack = load_pack("scrum", store)
     start = time.perf_counter()
     ix = Index.open(store, pack)
     try:
@@ -61,7 +61,7 @@ def test_init_dry_run_is_a_cold_start(tmp_path):
 @pytest.mark.perf
 def test_single_write_budget(tmp_path):
     store = make_store(tmp_path, 1000)
-    pack = load_pack("basic", store)
+    pack = load_pack("scrum", store)
     warm = Index.open(store, pack)
     try:
         warm.sync()
@@ -96,7 +96,7 @@ def _structural_add(store: Path, title: str) -> None:
 @pytest.mark.perf
 def test_a_structural_write_still_meets_the_single_write_budget(tmp_path):
     store = _structural_store(tmp_path, 1000)
-    warm = Index.open(store, load_pack("basic", store))
+    warm = Index.open(store, load_pack("scrum", store))
     try:
         warm.sync()
     finally:
@@ -110,7 +110,7 @@ def test_a_structural_write_still_meets_the_single_write_budget(tmp_path):
 @pytest.mark.slow
 def test_a_ten_thousand_document_structural_add_stays_under_two_seconds(tmp_path):
     store = _structural_store(tmp_path, 10000)
-    warm = Index.open(store, load_pack("basic", store))
+    warm = Index.open(store, load_pack("scrum", store))
     try:
         warm.sync()
     finally:

@@ -23,14 +23,14 @@ _SURFACE = {
 }
 
 
-def _builtin_document(name: str = "basic") -> dict:
+def _builtin_document(name: str = "scrum") -> dict:
     text = resources.files("context_rail").joinpath(
         "packs", name, "pack.yaml"
     ).read_text(encoding="utf-8")
     return copy.deepcopy(yaml.safe_load(text))
 
 
-def _write_surface(store: Path, name: str = "basic") -> None:
+def _write_surface(store: Path, name: str = "scrum") -> None:
     path = store / "packs" / name / "surface.yaml"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
@@ -39,13 +39,13 @@ def _write_surface(store: Path, name: str = "basic") -> None:
 
 
 def _local_approved(tmp_path: Path, answers: Path) -> Path:
-    """An approved store whose active pack is a store-local v2 pack."""
+    """An approved store whose active pack is a store-local pack."""
     store = tmp_path / "context-rail"
-    write_pack(store, "basic", _builtin_document())
+    write_pack(store, "scrum", _builtin_document())
     layout_text = resources.files("context_rail").joinpath(
-        "packs", "basic", "layout.yaml"
+        "packs", "scrum", "layout.yaml"
     ).read_text(encoding="utf-8")
-    (store / "packs" / "basic" / "layout.yaml").write_text(
+    (store / "packs" / "scrum" / "layout.yaml").write_text(
         layout_text, encoding="utf-8", newline="\n"
     )
     _write_surface(store)
@@ -54,6 +54,7 @@ def _local_approved(tmp_path: Path, answers: Path) -> Path:
         {
             "dir": str(tmp_path),
             "answers_file": str(answers),
+            "pack": "scrum",
             "confirm": "APPROVE charter",
         },
         actor="human",
@@ -87,7 +88,7 @@ def test_an_operating_change_invalidates_the_charter_approval(
     store = _local_approved(tmp_path, answers)
     document = _builtin_document()
     document["operating"]["queue"]["presets"] = ["task"]
-    write_pack(store, "basic", document)
+    write_pack(store, "scrum", document)
 
     assert _approval(store)["state"] == "mismatch"
 
@@ -97,8 +98,8 @@ def test_a_transition_change_invalidates_the_charter_approval(
 ) -> None:
     store = _local_approved(tmp_path, answers)
     document = _builtin_document()
-    document["transitions"]["todo"] = ["doing"]
-    write_pack(store, "basic", document)
+    document["transitions"]["todo"] = ["ready", "dropped"]
+    write_pack(store, "scrum", document)
 
     assert _approval(store)["state"] == "mismatch"
 
@@ -123,7 +124,7 @@ def test_reapproving_a_semantic_change_restores_approval(
     store = _local_approved(tmp_path, answers)
     document = _builtin_document()
     document["operating"]["queue"]["presets"] = ["task"]
-    write_pack(store, "basic", document)
+    write_pack(store, "scrum", document)
     assert _approval(store)["state"] == "mismatch"
 
     approved = approve_picture(store)
@@ -133,12 +134,15 @@ def test_reapproving_a_semantic_change_restores_approval(
 
 
 def test_a_v1_pack_hashes_exactly_as_it_did_before_operating(tmp_path: Path) -> None:
-    document = _builtin_document()
+    document = _builtin_document("scrum")
     document["version"] = 1
     document.pop("operating", None)
     document.pop("results", None)
-    write_pack(tmp_path, "basic", document)
-    pack = load_pack("basic", tmp_path)
+    for workflow in document.get("workflows", {}).values():
+        if isinstance(workflow, dict):
+            workflow.pop("results", None)
+    write_pack(tmp_path, "scrum", document)
+    pack = load_pack("scrum", tmp_path)
 
     payload = asdict(pack)
     payload.pop("operating", None)
@@ -147,6 +151,9 @@ def test_a_v1_pack_hashes_exactly_as_it_did_before_operating(tmp_path: Path) -> 
     payload.pop("_template_packs", None)
     for wf in payload.get("workflows", {}).values():
         wf.pop("results", None)
+        for rule in wf.get("quality", {}).values():
+            if isinstance(rule, dict) and not rule.get("requires"):
+                rule.pop("requires", None)
     for action in payload.get("actions", {}).values():
         if action["requires"]["consent"] is False:
             action["requires"].pop("consent")
@@ -160,15 +167,15 @@ def test_the_presentation_digest_is_not_the_approval_target(
     tmp_path: Path, answers: Path
 ) -> None:
     store = _local_approved(tmp_path, answers)
-    before = invoke("pack show", {"name": "basic"}, store=store, actor="human")
+    before = invoke("pack show", {"name": "scrum"}, store=store, actor="human")
     _write_surface(store)
     changed = _SURFACE | {
         "labels": {"task": {"one": "Errand", "many": "Errands"}}
     }
-    (store / "packs" / "basic" / "surface.yaml").write_text(
+    (store / "packs" / "scrum" / "surface.yaml").write_text(
         yaml.safe_dump(changed, sort_keys=False), encoding="utf-8", newline="\n"
     )
-    after = invoke("pack show", {"name": "basic"}, store=store, actor="human")
+    after = invoke("pack show", {"name": "scrum"}, store=store, actor="human")
 
     assert before["value"]["semantic_digest"] == after["value"]["semantic_digest"]
     assert (

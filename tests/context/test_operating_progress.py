@@ -98,24 +98,29 @@ def test_waterfall_groups_follow_the_declared_order(
 
 
 def test_a_project_without_a_hierarchy_has_one_wide_group(tmp_path: Path) -> None:
-    store = init_store(tmp_path / "plain")
-    write_pack(
-        store,
-        "plain",
-        {
-            "name": "plain",
-            "version": 1,
-            "statuses": {"todo": "not_started", "done": "done", "dropped": "dropped"},
-            "initial": "todo",
-            "transitions": {"todo": ["done", "dropped"], "done": [], "dropped": []},
-            "presets": {
-                "task": {"primitive": "item", "tags": ["task"]},
-                "note": {"primitive": "note", "tags": []},
-            },
-            "policy": {"stuck_hours": 24},
+    document = {
+        "name": "plain",
+        "version": 1,
+        "statuses": {"todo": "not_started", "done": "done", "dropped": "dropped"},
+        "initial": "todo",
+        "transitions": {"todo": ["done", "dropped"], "done": [], "dropped": []},
+        "presets": {
+            "goal": {"primitive": "item", "tags": ["goal"], "container": True},
+            "task": {"primitive": "item", "tags": ["task"]},
+            "note": {"primitive": "note", "tags": []},
+            "decision": {"primitive": "record", "tags": ["decision"]},
+            "check": {"primitive": "check", "tags": []},
+            "charter": {"primitive": "policy", "tags": []},
+            "vision": {"primitive": "note", "tags": []},
+            "wont": {"primitive": "note", "tags": []},
+            "scope": {"primitive": "item", "tags": ["scope"], "container": True},
+            "skill": {"primitive": "note", "tags": []},
+            "cto": {"primitive": "actor", "tags": []},
+            "profile": {"primitive": "actor", "tags": []},
         },
-    )
-    copy_pack_templates(store, "plain")
+        "policy": {"stuck_hours": 24},
+    }
+    store = init_pack_store(tmp_path / "plain", document)
     _add(store, "task", "One")
     _add(store, "task", "Two")
     ctx = _context(store, "plain")
@@ -145,10 +150,9 @@ def test_a_mixed_workflow_pack_uses_per_preset_states(tmp_path: Path) -> None:
     assert view.by_category["done"] == 2
 
 
-def _approve_video_shot(store: Path, slug: str) -> None:
-    for status in ("storyboard", "generating", "review"):
+def _approve_shot(store: Path, slug: str) -> None:
+    for status in ("doing", "review"):
         _move(store, slug, status)
-    record_result_for_test(store, slug, actor="cto")
     _move(store, slug, "approved")
 
 
@@ -186,21 +190,21 @@ def _execution(
 
 
 def test_execution_progress_is_separate_from_workflow_progress(
-    operating_video_store: SimpleNamespace,
+    operating_execution_store: SimpleNamespace,
 ) -> None:
-    store = operating_video_store.store
-    _approve_video_shot(store, operating_video_store.shot)
+    store = operating_execution_store.store
+    _approve_shot(store, operating_execution_store.shot)
     _execution(
         store,
         "01JEXECUTION0000000000001",
-        operating_video_store.shot,
+        operating_execution_store.shot,
         state="succeeded",
         attempt=1,
         at="2026-11-04T10:04:12Z",
     )
-    first = _context(store, "video")
+    first = _context(store, "studio")
     try:
-        view = resolve_progress(first, operating_video_store.model)
+        view = resolve_progress(first, operating_execution_store.model)
     finally:
         first.close()
 
@@ -211,14 +215,14 @@ def test_execution_progress_is_separate_from_workflow_progress(
     _execution(
         store,
         "01JEXECUTION0000000000002",
-        operating_video_store.shot,
+        operating_execution_store.shot,
         state="failed",
         attempt=2,
         at="2026-11-04T10:10:00Z",
     )
-    second = _context(store, "video")
+    second = _context(store, "studio")
     try:
-        after = resolve_progress(second, operating_video_store.model)
+        after = resolve_progress(second, operating_execution_store.model)
     finally:
         second.close()
 

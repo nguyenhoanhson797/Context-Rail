@@ -44,7 +44,7 @@ def _doc(
 
 @contextmanager
 def _synced(store: Path) -> Iterator[Index]:
-    index = Index.open(store, load_pack("basic", store))
+    index = Index.open(store, load_pack("scrum", store))
     index.sync()
     try:
         yield index

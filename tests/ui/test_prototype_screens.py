@@ -41,7 +41,7 @@ def test_the_route_renders_a_page_not_a_redirect(route: str) -> None:
 def test_the_screen_never_names_a_pack(route: str) -> None:
     _component, module = SCREENS[route]
     body = (WEB / "pages" / f"{module}.tsx").read_text(encoding="utf-8")
-    for name in ("scrum", "waterfall", "video"):
+    for name in ("scrum", "waterfall"):
         assert not re.search(rf"['\"]{name}['\"]", body), f"{module}: {name}"
 
 

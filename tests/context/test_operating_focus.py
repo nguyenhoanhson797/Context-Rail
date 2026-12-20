@@ -107,13 +107,13 @@ def test_two_active_containers_are_an_ambiguous_refusal(
 
 
 def test_first_picks_the_ordered_container_and_records_it(
-    operating_video_store: SimpleNamespace,
+    operating_waterfall_store: SimpleNamespace,
 ) -> None:
-    store = operating_video_store.store
-    earlier = _add(store, "scene", "Prologue", set=["sequence=0"])
-    _move(store, earlier, "storyboard")
-    model = _with_first(operating_video_store.model, resolve="first")
-    ctx = _context(store, "video")
+    store = operating_waterfall_store.store
+    earlier = _add(store, "phase", "Prologue", set=["sequence=0"])
+    _move(store, earlier, "designing")
+    model = _with_first(operating_waterfall_store.model, resolve="first")
+    ctx = _context(store, "waterfall")
 
     resolved = resolve_focus(ctx, model)
 
@@ -127,7 +127,7 @@ def test_explicit_never_picks_implicitly(
     operating_video_store: SimpleNamespace,
 ) -> None:
     model = _with_first(operating_video_store.model, resolve="explicit")
-    ctx = _context(operating_video_store.store, "video")
+    ctx = _context(operating_video_store.store, "scrum")
 
     implicit = resolve_focus(ctx, model)
     chosen = resolve_focus(ctx, model, into=operating_video_store.scene)
@@ -145,7 +145,7 @@ def test_none_never_resolves_a_focus(
     operating_video_store: SimpleNamespace,
 ) -> None:
     model = _with_first(operating_video_store.model, resolve="none")
-    ctx = _context(operating_video_store.store, "video")
+    ctx = _context(operating_video_store.store, "scrum")
 
     resolved = resolve_focus(ctx, model)
 
@@ -156,7 +156,7 @@ def test_none_never_resolves_a_focus(
 def test_into_refuses_a_wrong_preset_and_an_unrelated_item(
     operating_video_store: SimpleNamespace,
 ) -> None:
-    ctx = _context(operating_video_store.store, "video")
+    ctx = _context(operating_video_store.store, "scrum")
     model = operating_video_store.model
 
     with pytest.raises(OperatingError) as wrong:
@@ -239,10 +239,10 @@ def test_the_unit_and_hierarchy_follow_the_pack(
     )
 
     assert scrum_unit is not None and scrum_unit.preset == "story"
-    assert scrum_unit.label == "Story"
+    assert scrum_unit.label == "User story"
     assert waterfall_unit is not None and waterfall_unit.preset == "deliverable"
-    assert [group.preset for group in scrum_groups] == ["sprint"]
-    assert scrum_groups[0].label == "Sprints"
+    assert [group.preset for group in scrum_groups] == ["feature", "epic", "sprint"]
+    assert scrum_groups[2].label == "Sprints"
     assert [group.preset for group in waterfall_groups] == ["phase"]
     assert [row.slug for row in waterfall_groups[0].items] == [
         operating_waterfall_store.phase,
@@ -253,13 +253,13 @@ def test_the_unit_and_hierarchy_follow_the_pack(
 def test_containers_with_equal_order_field_preserve_creation_sequence_in_same_second(
     tmp_path: Path,
 ) -> None:
-    store = init_store(tmp_path / "video", "video")
+    store = init_store(tmp_path / "waterfall", "waterfall")
     # Alphabetical slugs ("alpha" < "zeta") intentionally invert creation order ("zeta" first),
     # and the second record-id / rowid intentionally differs from alphabetical order:
     # create "alpha" first or rewrite rowid/doc.created vs slug so rowid fallback (1, rowid)
     # disagrees with doc.created ULID (0, record_slug) when with_seq=False!
-    first = _add(store, "scene", "Alpha", set=["sequence=1"])
-    second = _add(store, "scene", "Zeta", set=["sequence=1"])
+    first = _add(store, "phase", "Alpha", set=["sequence=1"])
+    second = _add(store, "phase", "Zeta", set=["sequence=1"])
     first_doc = invoke("show", {"slug": first}, store=store, actor="cto")["value"]["doc"]
     second_doc = invoke("show", {"slug": second}, store=store, actor="cto")["value"]["doc"]
     for doc_path in (first_doc["path"], second_doc["path"]):
@@ -273,7 +273,7 @@ def test_containers_with_equal_order_field_preserve_creation_sequence_in_same_se
     # Force "zeta" to have an earlier doc.created record slug than "alpha",
     # so true creation-sequence order is [second ("zeta"), first ("alpha")],
     # whereas with_seq=False falls back to (1, rowid) where "alpha" < "zeta".
-    ctx_init = _context(store, "video")
+    ctx_init = _context(store, "waterfall")
     try:
         rows = ctx_init.index.conn.execute(
             "SELECT r.dst, d.path FROM relations r JOIN docs d ON d.path = r.src_path "
@@ -298,9 +298,9 @@ def test_containers_with_equal_order_field_preserve_creation_sequence_in_same_se
     from context_rail.context.operating import resolve_progress
     from context_rail.model.compiler import compile_project
 
-    pack = load_pack("video", store)
+    pack = load_pack("waterfall", store)
     model = compile_project(pack, pack.operating)
-    ctx = _context(store, "video")
+    ctx = _context(store, "waterfall")
     preset_rows: dict[Any, list[Any]] = {}
 
     groups = resolve_hierarchy(ctx, model, preset_rows=preset_rows)
@@ -312,4 +312,3 @@ def test_containers_with_equal_order_field_preserve_creation_sequence_in_same_se
     assert [child["slug"] for child in progress.children] == [second, first]
     assert [row["slug"] for row in status["value"]["groups"][0]["items"]] == [second, first]
     assert [row["slug"] for row in status["value"]["progress"]["children"]] == [second, first]
-

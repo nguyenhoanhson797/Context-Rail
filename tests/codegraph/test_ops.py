@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import yaml
-from helpers import git, init_store, install_fake_codegraph, run_git
+from helpers import git, init_store, install_fake_codegraph, run_git, write_pack
 
 from context_rail.gateway.gateway import invoke
 from context_rail.runner.codegraph import builtin
@@ -210,8 +210,17 @@ def test_none_reports_disabled_from_rail_yaml(git_approved_store: SimpleNamespac
     assert not has_snapshot(store, _head(root))
 
 
-def test_a_video_store_is_off_by_the_pack_default(tmp_path: Path) -> None:
-    store = init_store(tmp_path / "video", "video")
+def test_a_pack_default_can_turn_code_graph_off(tmp_path: Path) -> None:
+    from importlib import resources
+
+    store = init_store(tmp_path / "video", "scrum")
+    document = yaml.safe_load(
+        resources.files("context_rail")
+        .joinpath("packs", "scrum", "pack.yaml")
+        .read_text(encoding="utf-8")
+    )
+    document["policy"]["code_graph"] = "none"
+    write_pack(store, "scrum", document)
     run_git(store.parent, "init")
     run_git(store.parent, "add", "-A")
     run_git(store.parent, "commit", "-m", "video")

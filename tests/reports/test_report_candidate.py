@@ -133,7 +133,7 @@ def test_triage_doubles_the_weight_of_a_rejected_candidate(
     second_tip = record_candidate(leaf_item, "VALUE = 3\n")
     notes_file = tmp_path / "reject-review.md"
     notes_file.write_text(
-        "## Summary\nRejected.\n\n## Findings\nFails review.\n\n## Evidence\nCheck.\n\n## Verdict\nReject.\n",
+        "## Summary\nRejected.\n\n## Acceptance assessment\nFails review.\n\n## Design assessment\nFlawed.\n\n## Evidence\nCheck.\n\n## Open issues\nNone.\n\n## Verdict\nReject.\n",
         encoding="utf-8",
         newline="\n",
     )

@@ -217,7 +217,7 @@ def test_review_approve_records_verdict_bound_to_candidate(
     assert data["verdict"] == "approve"
     assert data["findings"] == [] and data["evidence"] == []
     assert data["implementation_run"] is None
-    index = Index.open(leaf_item.store, load_pack("basic", leaf_item.store))
+    index = Index.open(leaf_item.store, load_pack("scrum", leaf_item.store))
     try:
         index.sync()
         found = query.review_for(index, tip)
@@ -231,7 +231,7 @@ def test_review_reject_records_verdict(leaf_item: SimpleNamespace, tmp_path: Pat
     candidate(leaf_item, model="model-a")
     notes = tmp_path / "notes.md"
     notes.write_text(
-        "## Summary\nRejected.\n\n## Findings\nThe loop never ends.\n\n## Evidence\nReviewed diff.\n\n## Verdict\nReject.\n",
+        "## Summary\nRejected.\n\n## Acceptance assessment\nFails.\n\n## Design assessment\nFlawed.\n\n## Evidence\nReviewed diff.\n\n## Open issues\nThe loop never ends.\n\n## Verdict\nReject.\n",
         encoding="utf-8",
     )
 
@@ -479,7 +479,7 @@ def test_legacy_review_record_still_projects(tmp_path: Path) -> None:
         at="2026-10-28T01:00:00Z",
     )
 
-    index = Index.open(store, load_pack("basic", store))
+    index = Index.open(store, load_pack("scrum", store))
     try:
         index.sync()
         old = query.review_for(index, "a" * 40)

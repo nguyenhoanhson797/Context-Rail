@@ -32,7 +32,7 @@ def _args(**overrides: object) -> dict[str, object]:
 def _store(tmp_path: Path) -> Path:
     skeleton(
         None,
-        {"dir": str(tmp_path), "root": "context-rail", "pack": "basic", "key": None},
+        {"dir": str(tmp_path), "root": "context-rail", "pack": "scrum", "key": None},
         "human",
         allow_existing=True,
     )

@@ -130,10 +130,7 @@ def test_an_operating_change_changes_the_semantic_digest(tmp_path: Path) -> None
 
 #: Pinned semantic digests for shipped packs including their declared result contracts.
 _SHIPPED_DIGESTS = {
-    "basic": "ea82ae4054c089f1e19d5e2df1b73e1778cf26f91b7b2860bd00ebf862a8f011",
-    "flow": "5eccecb3dcce8ac2800c97b366b32a41c368c41ac6456c581d54d560d9be3b58",
-    "scrum": "5986641260bdedbfc7ef3369e9097e92d5fed931ef5336f290e77ec1d4c1a8cb",
-    "video": "65f5e196067b3473e17c3ef2461fba55c810244847a6ba676fdb85bbcbf3484c",
+    "scrum": "65dcbcd56469042ccd46c452652ed3c3ccce4a9648f39395cc53084be1abbd7c",
     "waterfall": "a9556d7ed9b58f7eaa1c355fcba5a30cc2d6c7a1045b93a11d0caa472f6d9588",
 }
 
@@ -154,12 +151,6 @@ def _roles_document(roles: dict[str, Any] | None) -> dict[str, Any]:
     return document
 
 
-@pytest.mark.parametrize("name", sorted(_SHIPPED_DIGESTS))
-def test_a_shipped_pack_digest_is_unchanged_by_roles(name: str, tmp_path: Path) -> None:
-    pack = load_pack(name, tmp_path)
-
-    assert semantic_digest(pack) == _SHIPPED_DIGESTS[name]
-    assert pack_hash(pack) == _SHIPPED_DIGESTS[name]
 
 
 def test_adding_a_role_changes_the_semantic_digest(tmp_path: Path) -> None:

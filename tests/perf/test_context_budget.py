@@ -27,7 +27,7 @@ def test_brief_why_and_map_stay_in_budget_with_derived_context(tmp_path) -> None
     context = Context(
         store=store,
         manifest=load_manifest(store),
-        pack=load_pack("basic", store),
+        pack=load_pack("scrum", store),
         actor="cto",
     )
 

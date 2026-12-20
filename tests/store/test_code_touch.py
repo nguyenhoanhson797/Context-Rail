@@ -15,7 +15,7 @@ from context_rail.store.location import index_path
 
 
 def _synced(store: Path) -> Index:
-    index = Index.open(store, load_pack("basic", store))
+    index = Index.open(store, load_pack("scrum", store))
     index.sync()
     return index
 

@@ -151,7 +151,7 @@ def test_unsafe_targets_are_refused(given: str) -> None:
 
 
 def test_slugs_and_special_targets_are_never_code_targets() -> None:
-    for slug in ("t0", "fix-login-bug", "charter", "pack:basic", "feature-a"):
+    for slug in ("t0", "fix-login-bug", "charter", "pack:scrum", "feature-a"):
         assert not looks_like_code_target(slug), slug
     for target in ("src/app.py", "app.py", "app.py:total", "src\\app.py", "lib/x"):
         assert looks_like_code_target(target), target
@@ -228,7 +228,7 @@ def test_why_context_follows_the_callers_read_reach(code_store: SimpleNamespace)
         def can_read(self, slug: str, *, path: str, preset: str | None) -> bool:
             return slug not in self.hidden
 
-    index = Index.open(code_store.store, load_pack("basic", code_store.store))
+    index = Index.open(code_store.store, load_pack("scrum", code_store.store))
     index.sync()
     try:
         def context_of(hidden: set[str]) -> list[str]:

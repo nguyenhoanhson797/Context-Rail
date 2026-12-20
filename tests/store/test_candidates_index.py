@@ -16,7 +16,7 @@ SHA_B = "b" * 40
 
 
 def _synced(store: Path) -> Index:
-    index = Index.open(store, load_pack("basic", store))
+    index = Index.open(store, load_pack("scrum", store))
     index.sync()
     return index
 

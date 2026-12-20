@@ -20,9 +20,10 @@ def test_basic_pack_transitions(basic_pack):
 
 @pytest.mark.parametrize(
     ("current", "target"),
-    [("todo", "doing"), ("todo", "blocked"), ("todo", "dropped"), ("doing", "blocked"),
-     ("doing", "done"), ("doing", "todo"), ("blocked", "todo"), ("blocked", "doing"),
-     ("done", "doing"), ("dropped", "todo")],
+    [("todo", "ready"), ("todo", "doing"), ("todo", "dropped"), ("ready", "doing"),
+     ("ready", "todo"), ("doing", "review"), ("doing", "blocked"), ("doing", "done"),
+     ("doing", "todo"), ("review", "doing"), ("review", "done"), ("blocked", "doing"),
+     ("blocked", "review"), ("done", "doing"), ("dropped", "todo")],
 )
 def test_declared_transitions_are_allowed(basic_pack, current, target):
     assert check_transition(_default(basic_pack), current, target) is None

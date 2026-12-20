@@ -7,7 +7,7 @@ from pathlib import Path
 from context_rail.core.result import is_ok
 from context_rail.gateway.gateway import invoke
 from context_rail.ui import api
-from helpers import init_store
+from helpers import init_pack_store, workflow_pack_document
 
 
 def _etag(store: Path, slug: str) -> str:
@@ -17,10 +17,29 @@ def _etag(store: Path, slug: str) -> str:
 def test_the_ui_sees_the_consent_precondition_and_the_recorded_words(
     tmp_path: Path,
 ) -> None:
-    store = init_store(tmp_path, pack="adaptive-contract")
+    document = workflow_pack_document("consent")
+    document["version"] = 2
+    document["actions"] = {
+        "contract-critical": {
+            "on": "task",
+            "from": ["todo"],
+            "tool": "change move",
+            "args": {"slug": "{item}", "status": "doing", "expect": "{etag}"},
+            "use_when": "a critical task needs a contract before work",
+        },
+        "approve-critical": {
+            "on": "task",
+            "from": ["doing"],
+            "tool": "change move",
+            "args": {"slug": "{item}", "status": "done", "expect": "{etag}"},
+            "requires": {"consent": True},
+            "use_when": "a contracted task is approved",
+        },
+    }
+    store = init_pack_store(tmp_path, document)
     added = invoke(
         "add",
-        {"preset": "critical-change", "title": "Rotate the signing key"},
+        {"preset": "task", "title": "Rotate the signing key"},
         store=store,
         actor="cto",
     )

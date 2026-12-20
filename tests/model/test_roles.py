@@ -143,9 +143,114 @@ _ROLES: dict[str, Any] = {
 }
 
 
+_ROLE_PACK: dict[str, Any] = {
+    "name": "role-fixture",
+    "version": 2,
+    "statuses": {
+        "draft": "not_started",
+        "ready": "not_started",
+        "storyboard": "active",
+        "generating": "active",
+        "doing": "active",
+        "review": "active",
+        "approved": "done",
+        "published": "done",
+        "done": "done",
+        "blocked": "blocked",
+        "dropped": "dropped",
+    },
+    "initial": "draft",
+    "transitions": {
+        "draft": ["doing", "dropped"],
+        "doing": ["review", "blocked", "dropped"],
+        "review": ["done", "doing", "blocked", "dropped"],
+        "done": ["doing"],
+        "blocked": ["doing", "dropped"],
+        "dropped": ["draft"],
+    },
+    "workflows": {
+        "scene": {
+            "initial": "draft",
+            "transitions": {
+                "draft": ["storyboard", "dropped"],
+                "storyboard": ["generating", "review", "blocked", "dropped"],
+                "generating": ["review", "blocked", "dropped"],
+                "review": ["approved", "generating", "blocked", "dropped"],
+                "approved": ["published"],
+                "published": [],
+                "blocked": ["storyboard", "generating", "review", "dropped"],
+                "dropped": ["draft"],
+            },
+        },
+        "shot": {
+            "initial": "draft",
+            "transitions": {
+                "draft": ["storyboard", "dropped"],
+                "storyboard": ["generating", "draft", "dropped"],
+                "generating": ["review", "blocked", "dropped"],
+                "review": ["approved", "generating", "blocked", "dropped"],
+                "approved": ["published", "generating"],
+                "published": ["generating"],
+                "blocked": ["generating", "review", "dropped"],
+                "dropped": ["draft"],
+            },
+        },
+    },
+    "presets": {
+        "goal": {"primitive": "item", "tags": ["goal"], "container": True},
+        "scope": {"primitive": "item", "tags": ["scope"], "container": True},
+        "scene": {
+            "primitive": "item",
+            "tags": ["scene"],
+            "container": True,
+            "workflow": "scene",
+        },
+        "shot": {
+            "primitive": "item",
+            "tags": ["shot"],
+            "container": False,
+            "workflow": "shot",
+            "fields": {"model": ["standard", "hero"], "duration": ["short", "long"]},
+        },
+        "task": {"primitive": "item", "tags": ["task"], "container": False},
+        "note": {"primitive": "note", "tags": []},
+        "convention": {"primitive": "note", "tags": ["convention"]},
+        "decision": {"primitive": "record", "tags": ["decision"]},
+        "event": {"primitive": "record", "tags": ["event"]},
+        "check": {"primitive": "check", "tags": []},
+        "charter": {"primitive": "policy", "tags": []},
+        "vision": {"primitive": "note", "tags": []},
+        "wont": {"primitive": "note", "tags": []},
+        "skill": {"primitive": "note", "tags": []},
+        "cto": {"primitive": "actor", "tags": []},
+        "profile": {"primitive": "actor", "tags": []},
+    },
+    "policy": {"stuck_hours": 24},
+    "actions": {
+        "generate": {
+            "on": "shot",
+            "from": ["storyboard"],
+            "tool": "change move",
+            "args": {"slug": "{item}", "status": "generating", "expect": "{etag}"},
+            "use_when": "a storyboarded shot is ready to generate",
+        },
+        "render": {
+            "on": "shot",
+            "from": ["approved"],
+            "tool": "next",
+            "args": {"item": "{item}"},
+            "use_when": "an approved shot needs its final render",
+            "version": 1,
+        },
+    },
+}
+
+
 @pytest.fixture(scope="module")
 def pack(tmp_path_factory: pytest.TempPathFactory) -> Pack:
-    return load_pack("video", tmp_path_factory.mktemp("store"))
+    store = tmp_path_factory.mktemp("store")
+    write_pack(store, "role-fixture", copy.deepcopy(_ROLE_PACK))
+    return load_pack("role-fixture", store)
 
 
 def _roles(*mutations: tuple[str, object]) -> dict[str, Any]:

@@ -189,6 +189,19 @@ def test_declared_checks_are_doctor_clean_without_a_title(
     git_approved_store: Any, tmp_path: Path
 ) -> None:
     store = git_approved_store.store
+    sprint = invoke("add", {"preset": "sprint", "title": "Sprint one"}, store=store, actor="cto")
+    assert is_ok(sprint), sprint
+    started = invoke(
+        "move",
+        {
+            "slug": sprint["value"]["slug"],
+            "status": "doing",
+            "expect": sprint["value"]["etag"],
+        },
+        store=store,
+        actor="cto",
+    )
+    assert is_ok(started), started
     payloads: dict[str, dict[str, Any]] = {
         "smoke": {
             "schema": 1,
@@ -435,6 +448,14 @@ def test_relocate_after_placement_change_is_doctor_clean(store_factory) -> None:
 
 def test_rename_leaves_doctor_clean_with_historical_records(store_with_links: Path) -> None:
     store = store_with_links
+    sprint = invoke("add", {"preset": "sprint", "title": "Sprint one"}, store=store, actor="cto")
+    assert is_ok(sprint), sprint
+    sprint_path = store / sprint["value"]["path"]
+    sprint_path.write_text(
+        sprint_path.read_text(encoding="utf-8").replace("status: todo", "status: doing", 1),
+        encoding="utf-8",
+        newline="\n",
+    )
     decided = invoke(
         "add",
         {"preset": "decision", "title": "Use auth", "rel": ["about=auth"]},
@@ -855,7 +876,7 @@ def test_doctor_repair_checks_permission_before_replaying_intents(
     ctx = Context(
         store=store,
         manifest=load_manifest(store),
-        pack=load_pack("basic", store),
+        pack=load_pack("scrum", store),
         actor="reviewer",
     )
     try:

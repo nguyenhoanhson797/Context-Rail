@@ -106,7 +106,16 @@ def test_done_refused_until_candidate_content_is_in_checkout(
     record_result_for_test(store, leaf_item.slug, actor="dev", commit=tip)
     notes_file = tmp_path / "review.md"
     notes_file.write_text(
-        result_body(("Summary", "Findings", "Evidence", "Verdict")),
+        result_body(
+            (
+                "Summary",
+                "Acceptance assessment",
+                "Design assessment",
+                "Evidence",
+                "Open issues",
+                "Verdict",
+            )
+        ),
         encoding="utf-8",
         newline="\n",
     )

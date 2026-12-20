@@ -20,7 +20,7 @@ STORE = "context-rail"
 
 
 def _answers(tmp_path: Path, answers: Path, *, actor: str = "human", confirm: str | None = "APPROVE charter") -> dict[str, Any]:
-    params: dict[str, Any] = {"dir": str(tmp_path), "answers_file": str(answers)}
+    params: dict[str, Any] = {"dir": str(tmp_path), "answers_file": str(answers), "pack": "scrum"}
     if confirm is not None:
         params["confirm"] = confirm
     return invoke("init", params, actor=actor)
@@ -57,7 +57,9 @@ def _store_files(store: Path) -> dict[str, bytes]:
 
 
 def _init_scaffold(tmp_path: Path) -> Path:
-    created = invoke("init", {"dir": str(tmp_path), "scaffold": True}, actor="human")
+    created = invoke(
+        "init", {"dir": str(tmp_path), "pack": "scrum", "scaffold": True}, actor="human"
+    )
     assert is_ok(created), created
     return tmp_path / STORE
 
@@ -117,6 +119,7 @@ def test_answers_file_runs_the_agents_stage_and_honours_the_harness(
         {
             "dir": str(tmp_path),
             "answers_file": str(answers),
+            "pack": "scrum",
             "confirm": "APPROVE charter",
             "harness": ["agents"],
         },
@@ -138,6 +141,7 @@ def test_answers_file_with_a_confirmer_approves_the_charter(
         {
             "dir": str(tmp_path),
             "answers_file": str(answers),
+            "pack": "scrum",
             "confirm": "APPROVE charter",
             "confirmer": "Dogfood Human",
         },
@@ -160,6 +164,7 @@ def test_solo_answers_file_reports_skipped_approval(
         {
             "dir": str(tmp_path),
             "answers_file": str(answers),
+            "pack": "scrum",
             "confirm": "APPROVE charter",
             "solo": True,
         },
@@ -272,7 +277,7 @@ def test_shipped_profiles_are_materialized_without_runtime_fields(
     assert profiles["value"]["total"] == 2
     assert invoke("find", {"preset": "cto"}, store=store)["value"]["total"] == 1
     skills = invoke("find", {"preset": "skill"}, store=store)
-    assert skills["value"]["total"] == 5
+    assert skills["value"]["total"] == 6
 
 
 def test_materialized_profiles_are_well_formed_store_documents(
@@ -535,6 +540,7 @@ def test_a_replayed_init_does_not_read_the_answers_file(
     args = {
         "dir": str(tmp_path),
         "answers_file": str(answers),
+        "pack": "scrum",
         "confirm": "APPROVE charter",
         "key": "k-init-answers",
     }

@@ -29,7 +29,7 @@ def test_human_tools_refuse_an_unnamed_actor(
     monkeypatch.delenv("RAIL_ACTOR", raising=False)
     calls = (
         ("approve", _approve_args(unapproved_store), unapproved_store),
-        ("pack use", {"name": "flow", "expect": "0" * 16}, unapproved_store),
+        ("pack use", {"name": "waterfall", "expect": "0" * 16}, unapproved_store),
         (
             "migrate",
             {"source": str(tmp_path / "legacy"), "dir": str(tmp_path / "migrated")},

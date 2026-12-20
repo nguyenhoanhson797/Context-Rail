@@ -591,7 +591,7 @@ def test_parse_result_adoption_strict() -> None:
     valid = parse_result_adoption(
         {
             "schema": 1,
-            "pack": "basic",
+            "pack": "scrum",
             "workflows": ["default", "sprint"],
             "historical_done": [
                 {
@@ -608,7 +608,7 @@ def test_parse_result_adoption_strict() -> None:
         parse_result_adoption(
             {
                 "schema": 1,
-                "pack": "basic",
+                "pack": "scrum",
                 "workflows": ["sprint", "sprint"],
                 "historical_done": [],
             }
@@ -617,7 +617,7 @@ def test_parse_result_adoption_strict() -> None:
         parse_result_adoption(
             {
                 "schema": 1,
-                "pack": "basic",
+                "pack": "scrum",
                 "workflows": [],
                 "historical_done": [],
             }

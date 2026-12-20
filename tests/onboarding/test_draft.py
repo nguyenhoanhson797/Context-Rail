@@ -15,7 +15,11 @@ STORE = "context-rail"
 
 
 def _draft(tmp_path: Path, draft: Path, *, actor: str) -> dict[str, Any]:
-    return invoke("init", {"dir": str(tmp_path), "draft_file": str(draft)}, actor=actor)
+    return invoke(
+        "init",
+        {"dir": str(tmp_path), "draft_file": str(draft), "pack": "scrum"},
+        actor=actor,
+    )
 
 
 def _written_kinds(store: Path) -> list[str]:
@@ -62,6 +66,7 @@ def test_cto_cannot_adopt_an_answers_file(tmp_path: Path, answers: Path) -> None
         params: dict[str, Any] = {
             "dir": str(tmp_path),
             "answers_file": str(answers),
+            "pack": "scrum",
         }
         if confirm is not None:
             params["confirm"] = confirm

@@ -30,7 +30,7 @@ def _args(tmp_path: Path) -> dict[str, object]:
     return {
         "dir": str(tmp_path),
         "root": "context-rail",
-        "pack": "basic",
+        "pack": "scrum",
         "key": None,
     }
 
@@ -99,6 +99,6 @@ def test_an_unresolvable_pin_is_refused_at_seeding(
         r"but no pack or engine skill is named [a-z-]+"
     )
     with pytest.raises(WriteRefused, match=pattern) as refused:
-        agent_ops(store, manifest, "basic")
+        agent_ops(store, manifest, "scrum")
 
     assert refused.value.code == "INTEGRATION_FAILURE"

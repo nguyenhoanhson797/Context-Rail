@@ -103,7 +103,7 @@ def test_a_document_outside_the_callers_reach_is_left_out(
     from context_rail.model.pack import load_pack
     from context_rail.store.index import Index
 
-    index = Index.open(leaf_item.store, load_pack("basic", leaf_item.store))
+    index = Index.open(leaf_item.store, load_pack("scrum", leaf_item.store))
     index.sync()
 
     class Reach:

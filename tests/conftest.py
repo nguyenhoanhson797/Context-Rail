@@ -38,6 +38,8 @@ from helpers import (
     approve_store,
     as_human,
     compiled_model,
+    execution_pack_document,
+    init_pack_store,
     init_result_store,
     init_store,
     require_git_identity,
@@ -137,8 +139,8 @@ def daemon_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def basic_pack(tmp_path: Path) -> Pack:
-    """The built-in ``basic`` pack, loaded for an empty store."""
-    return load_pack("basic", tmp_path)
+    """The built-in ``scrum`` pack, loaded for an empty store."""
+    return load_pack("scrum", tmp_path)
 
 
 @pytest.fixture
@@ -153,7 +155,7 @@ def store_factory(tmp_path: Path) -> Callable[..., Path]:
 
 
 def _indexed(store: Path) -> SimpleNamespace:
-    pack = load_pack("basic", store)
+    pack = load_pack("scrum", store)
     index = Index.open(store, pack)
     index.sync()
     return SimpleNamespace(store=store, ix=index, pack=pack)
@@ -317,7 +319,7 @@ The login test suite passes.
         about=("charter",),
     )
 
-    pack = load_pack("basic", store)
+    pack = load_pack("scrum", store)
     index = Index.open(store, pack)
     index.sync()
     try:
@@ -434,7 +436,12 @@ def triage_store_human_target(tmp_path: Path, answers: Path) -> SimpleNamespace:
     """Two reports whose cluster asks for a change to the approved charter."""
     result = invoke(
         "init",
-        {"dir": str(tmp_path), "answers_file": str(answers), "confirm": "APPROVE charter"},
+        {
+            "dir": str(tmp_path),
+            "answers_file": str(answers),
+            "pack": "scrum",
+            "confirm": "APPROVE charter",
+        },
         actor="human",
     )
     assert is_ok(result), result
@@ -637,7 +644,7 @@ def indexed_store_with_duplicate(
 def store_with_links(tmp_path: Path) -> Path:
     """An initialized store holding goal ``auth`` and tasks t1-t3 linked to it."""
     created = invoke(
-        "init", {"dir": str(tmp_path), "scaffold": True}, actor="human"
+        "init", {"dir": str(tmp_path), "pack": "scrum", "scaffold": True}, actor="human"
     )
     assert is_ok(created), created
     store = Path(created["value"]["store"])
@@ -734,7 +741,7 @@ def git_index_repo(tmp_path: Path, index_version: str) -> SimpleNamespace:
 
 PICTURE_ANSWERS: dict[str, Any] = {
     "schema": 1,
-    "pack": "basic",
+    "pack": "scrum",
     "goal": {
         "title": "Ship invoicing",
         "body": "Small teams send invoices without keeping a spreadsheet.",
@@ -876,7 +883,12 @@ def _approved_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
     answers = _write_answers(root / "answers.json", picture_answers_payload())
     result = invoke(
         "init",
-        {"dir": str(root), "answers_file": str(answers), "confirm": "APPROVE charter"},
+        {
+            "dir": str(root),
+            "answers_file": str(answers),
+            "pack": "scrum",
+            "confirm": "APPROVE charter",
+        },
         actor="human",
     )
     assert is_ok(result), result
@@ -1070,7 +1082,12 @@ def unapproved_store(tmp_path: Path, answers: Path) -> Path:
     """A store whose picture exists but the human has not approved yet."""
     result = invoke(
         "init",
-        {"dir": str(tmp_path), "answers_file": str(answers), "confirm": "APPROVE charter"},
+        {
+            "dir": str(tmp_path),
+            "answers_file": str(answers),
+            "pack": "scrum",
+            "confirm": "APPROVE charter",
+        },
         actor="human",
     )
     assert is_ok(result), result
@@ -1142,6 +1159,7 @@ def build_leaf_item(
     args: dict[str, Any] = {
         "dir": str(project),
         "answers_file": str(answers),
+        "pack": "scrum",
         "confirm": "APPROVE charter",
     }
     if root is not None:
@@ -1438,7 +1456,12 @@ def _digest_template(tmp_path_factory: pytest.TempPathFactory) -> SimpleNamespac
     answers = _write_answers(root / "digest-answers.json", picture)
     started = invoke(
         "init",
-        {"dir": str(root), "answers_file": str(answers), "confirm": "APPROVE charter"},
+        {
+            "dir": str(root),
+            "answers_file": str(answers),
+            "pack": "scrum",
+            "confirm": "APPROVE charter",
+        },
         actor="human",
     )
     assert is_ok(started), started
@@ -1562,7 +1585,7 @@ def inject_fault() -> Iterator[Callable[..., None]]:
 def measure_store(tmp_path: Path) -> Iterator[SimpleNamespace]:
     """A fresh small-pack store with an open, synced index for measurement."""
     store = init_store(tmp_path)
-    pack = load_pack("basic", store)
+    pack = load_pack("scrum", store)
     index = Index.open(store, pack)
     index.sync()
     try:
@@ -1697,7 +1720,12 @@ def two_clones(tmp_path: Path, picture_answers: dict[str, Any]) -> SimpleNamespa
     root.mkdir()
     started = invoke(
         "init",
-        {"dir": str(root), "answers_file": str(answers), "confirm": "APPROVE charter"},
+        {
+            "dir": str(root),
+            "answers_file": str(answers),
+            "pack": "scrum",
+            "confirm": "APPROVE charter",
+        },
         actor="human",
     )
     assert is_ok(started), started
@@ -1967,31 +1995,51 @@ def operating_waterfall_store(tmp_path: Path) -> SimpleNamespace:
 
 @pytest.fixture
 def operating_video_store(tmp_path: Path) -> SimpleNamespace:
-    """A video store with an active scene, shots and an asset."""
-    store = _onboarded_store(tmp_path / "video", "video", edit=_no_done_gate)
-    scene = _slug(_created(store, "scene", "Act one", set=["sequence=1"]))
+    """A scrum store with an active sprint, two stories and an unrelated question.
+
+    The attribute names date from the retired video pack; consumers now use
+    scrum vocabulary: ``scene`` is the active sprint, ``shot`` and
+    ``second_shot`` are stories in it, and ``asset`` is a standalone question.
+    """
+    store = _onboarded_store(tmp_path / "video", "scrum", edit=_no_done_gate)
+    scene = _slug(_created(store, "sprint", "Sprint one"))
     shot = _slug(
         _created(
             store,
-            "shot",
-            "Opening shot",
+            "story",
+            "Opening story",
             rel=[f"part_of={scene}"],
-            set=["model=hero", "duration=short"],
+            set=["priority=must"],
         )
     )
     second_shot = _slug(
-        _created(store, "shot", "Close up", rel=[f"part_of={scene}"])
+        _created(store, "story", "Close up story", rel=[f"part_of={scene}"])
     )
-    asset = _slug(_created(store, "asset", "Hero plate"))
-    _move(store, scene, "storyboard")
+    asset = _slug(_created(store, "question", "Hero question"))
+    _move(store, scene, "doing")
     return SimpleNamespace(
         store=store,
-        pack="video",
-        model=compiled_model(store, "video"),
+        pack="scrum",
+        model=compiled_model(store, "scrum"),
         scene=scene,
         shot=shot,
         second_shot=second_shot,
         asset=asset,
+    )
+
+
+@pytest.fixture
+def operating_execution_store(tmp_path: Path) -> SimpleNamespace:
+    """A studio store whose pack declares one execution action on a shot."""
+    store = init_pack_store(tmp_path / "execution", execution_pack_document())
+    scene = _slug(_created(store, "scene", "Studio"))
+    shot = _slug(_created(store, "shot", "Opening shot", rel=[f"part_of={scene}"]))
+    return SimpleNamespace(
+        store=store,
+        pack="studio",
+        model=compiled_model(store, "studio"),
+        scene=scene,
+        shot=shot,
     )
 
 

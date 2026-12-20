@@ -37,9 +37,9 @@ def make_store(
     lead and one level lead on the first goal. The seats are written as
     records, so opening the index folds them like any other store.
 
-    ``with_results=True`` uses the shipped ``basic`` pack and writes valid
+    ``with_results=True`` uses the shipped ``scrum`` pack and writes valid
     Markdown producer result records for done tasks; ``with_results=False``
-    writes a minimal local ``basic`` pack without ``results``.
+    writes a minimal local ``scrum`` pack without ``results``.
 
     ``hot_attempts`` writes ``hot_attempts`` prior attempts on ``t0`` (with the
     newest selected attempt optionally sized to ``large_selected_bytes``) and
@@ -53,10 +53,10 @@ def make_store(
     store = Path(root) / "context-rail"
     store.mkdir(parents=True, exist_ok=True)
     if with_results:
-        _, manifest_data = initial_manifest("basic", store)
+        _, manifest_data = initial_manifest("scrum", store)
     else:
-        manifest_data = DEFAULT_MANIFEST
-        _write_contractless_basic(store)
+        manifest_data = {**DEFAULT_MANIFEST, "pack": "scrum"}
+        _write_contractless_scrum(store)
     (store / "rail.yaml").write_text(
         yaml.safe_dump(manifest_data, sort_keys=False), encoding="utf-8", newline="\n"
     )
@@ -93,7 +93,7 @@ def make_store(
     from context_rail.store.results import item_content_digest
 
     compiled_result = (
-        load_project("basic", store).results.get("default")
+        load_project("scrum", store).results.get("default")
         if with_results
         else None
     )
@@ -153,9 +153,9 @@ def make_store(
     if with_results and roles:
         import context_rail
 
-        local = store / "packs" / "basic"
+        local = store / "packs" / "scrum"
         if not local.exists():
-            shutil.copytree(Path(context_rail.__file__).parent / "packs" / "basic", local)
+            shutil.copytree(Path(context_rail.__file__).parent / "packs" / "scrum", local)
     if roles:
         _write_roles(store)
     return store
@@ -270,15 +270,21 @@ def add_anchored_rules(store: Path, rules: int, *, globs: int = 200) -> None:
         )
 
 
-def _write_contractless_basic(store: Path) -> None:
-    """Install a minimal local ``basic`` pack without ``results``."""
+def _write_contractless_scrum(store: Path) -> None:
+    """Install a minimal local ``scrum`` pack without ``results``."""
     import context_rail
 
-    local = store / "packs" / "basic"
+    local = store / "packs" / "scrum"
     local.mkdir(parents=True, exist_ok=True)
-    pack_path = Path(context_rail.__file__).parent / "packs" / "basic" / "pack.yaml"
+    pack_path = Path(context_rail.__file__).parent / "packs" / "scrum" / "pack.yaml"
     document = yaml.safe_load(pack_path.read_text(encoding="utf-8"))
     document.pop("results", None)
+    for workflow in document.get("workflows", {}).values():
+        if isinstance(workflow, dict):
+            workflow.pop("results", None)
+    operating = document.get("operating")
+    if isinstance(operating, dict):
+        operating.pop("focus", None)
     (local / "pack.yaml").write_text(
         yaml.safe_dump(document, sort_keys=False), encoding="utf-8", newline="\n"
     )
@@ -314,7 +320,7 @@ def _write_result(
     if item_digest is None:
         item_digest = item_content_digest(store, f"items/task/{slug}.md")
     if contract_digest is None:
-        compiled = load_project("basic", store).results.get("default")
+        compiled = load_project("scrum", store).results.get("default")
         contract_digest = compiled.produce.digest if compiled is not None else "0" * 64
     stamp = f"2026-10-28T{attempt // 3600:02d}:{(attempt % 3600) // 60:02d}:{attempt % 60:02d}Z"
     payload = {
@@ -428,13 +434,16 @@ def _write_roles(store: Path) -> None:
     from context_rail.model.pack import load_pack
     from context_rail.model.starter import starter_roles
 
-    local = store / "packs" / "basic"
+    local = store / "packs" / "scrum"
     if not local.exists():
-        shutil.copytree(Path(context_rail.__file__).parent / "packs" / "basic", local)
-    pack = load_pack("basic", store)
+        shutil.copytree(Path(context_rail.__file__).parent / "packs" / "scrum", local)
+    pack = load_pack("scrum", store)
     document = yaml.safe_load((local / "pack.yaml").read_text(encoding="utf-8"))
     document["operating"]["version"] = 2
-    document["operating"]["roles"] = starter_roles(pack)
+    roles = starter_roles(pack)
+    if "goal-lead" not in roles:
+        roles["goal-lead"] = {**roles["sprint-lead"], "anchor": {"level": "goal"}}
+    document["operating"]["roles"] = roles
     (local / "pack.yaml").write_text(
         yaml.safe_dump(document, sort_keys=False), encoding="utf-8", newline="\n"
     )

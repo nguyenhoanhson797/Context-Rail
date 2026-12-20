@@ -14,7 +14,7 @@ PARITY_CASES = {
     "show": ({"slug": "login"}, "cto"),
     "add": ({"preset": "task", "title": "Parity Task"}, "cto"),
     "pack list": ({}, "human"),
-    "pack use": ({"name": "indie", "expect": "0" * 16}, "cto"),
+    "pack use": ({"name": "waterfall", "expect": "0" * 16}, "cto"),
     "measure versions": ({"target_class": "skill", "target": "workspace/skills/test-first.md", "before": 1, "after": 2}, "cto"),
     "rollback": ({"target_class": "skill", "target": "workspace/skills/test-first.md", "version": 1, "expect": "0" * 16}, "cto"),
     "sync": ({"install": True}, "cto"),
@@ -56,7 +56,7 @@ def test_serve_over_a_live_connection_is_refused(tmp_path, fixed_clock) -> None:
 
 def test_default_actor_is_cto_and_human_only_is_denied(tmp_path, fixed_clock) -> None:
     store = twin_stores(tmp_path, fixed_clock).b
-    result = mcp_call(store, "pack use", {"name": "indie", "expect": "0" * 16, "confirm": "USE PACK indie"})
+    result = mcp_call(store, "pack use", {"name": "waterfall", "expect": "0" * 16, "confirm": "USE PACK waterfall"})
     assert result["is_error"] is True
     assert result["structured"]["error"]["code"] == "PERMISSION_DENIED"
 

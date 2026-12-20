@@ -21,7 +21,7 @@ from helpers import init_store, write_record
 
 @contextlib.contextmanager
 def opened(store: Path) -> Iterator[Index]:
-    index = Index.open(store, load_pack("basic", store))
+    index = Index.open(store, load_pack("scrum", store))
     try:
         index.sync()
         yield index

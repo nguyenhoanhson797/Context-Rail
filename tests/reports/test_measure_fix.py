@@ -63,15 +63,16 @@ def _add_fix(store: Path, *reports: str) -> dict[str, Any]:
 def _close(store: Path, slug: str, *, status: str = "done") -> str:
     """Move the fix to ``status`` and return the id of that status record."""
     current = invoke("show", {"slug": slug}, store=store, actor="cto")["value"]["doc"]
-    if current["status"] == "todo":
-        moved = invoke(
-            "move",
-            {"slug": slug, "status": "doing", "expect": current["etag"]},
-            store=store,
-            actor="cto",
-        )
-        assert moved["ok"] is True, moved
-        current = invoke("show", {"slug": slug}, store=store, actor="cto")["value"]["doc"]
+    if current["status"] == "planned":
+        for step in ("designing", "building", "testing"):
+            moved = invoke(
+                "move",
+                {"slug": slug, "status": step, "expect": current["etag"]},
+                store=store,
+                actor="cto",
+            )
+            assert moved["ok"] is True, moved
+            current = invoke("show", {"slug": slug}, store=store, actor="cto")["value"]["doc"]
     if status == "done":
         record_result_for_test(store, slug, actor="cto")
     moved = invoke(
@@ -100,7 +101,7 @@ def _measure(store: Path, slug: str, **extra: Any) -> dict[str, Any]:
 def test_the_boundary_is_the_newest_done_status_record(
     tmp_path: Path,
 ) -> None:
-    store = init_store(tmp_path)
+    store = init_store(tmp_path, "waterfall")
     approve_store(store)
     report = _report(store, "01JREPORT0000000000000101")
     fix = _add_fix(store, report)
@@ -115,7 +116,7 @@ def test_the_boundary_is_the_newest_done_status_record(
 
 
 def test_reports_before_and_at_the_boundary_are_excluded(tmp_path: Path) -> None:
-    store = init_store(tmp_path)
+    store = init_store(tmp_path, "waterfall")
     approve_store(store)
     early = _report(store, "01JREPORT0000000000000102")
     fix = _add_fix(store, early)
@@ -144,7 +145,7 @@ def test_reports_before_and_at_the_boundary_are_excluded(tmp_path: Path) -> None
 
 
 def test_a_status_unknown_to_the_active_pack_is_inconclusive(tmp_path: Path) -> None:
-    store = init_store(tmp_path)
+    store = init_store(tmp_path, "waterfall")
     approve_store(store)
     report = _report(store, "01JREPORT0000000000000105")
     fix = _add_fix(store, report)
@@ -166,12 +167,12 @@ def test_a_status_unknown_to_the_active_pack_is_inconclusive(tmp_path: Path) -> 
 
 
 def test_a_fix_no_longer_done_is_inconclusive(tmp_path: Path) -> None:
-    store = init_store(tmp_path)
+    store = init_store(tmp_path, "waterfall")
     approve_store(store)
     report = _report(store, "01JREPORT0000000000000107")
     fix = _add_fix(store, report)
     boundary = _close(store, fix["slug"])
-    _close(store, fix["slug"], status="doing")
+    _close(store, fix["slug"], status="building")
 
     measured = _measure(store, fix["slug"])
 

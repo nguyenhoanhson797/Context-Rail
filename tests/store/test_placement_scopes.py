@@ -101,7 +101,7 @@ def _init(tmp_path: Path, *, roles: bool = False, answers: Path | None = None) -
         templates.mkdir(parents=True, exist_ok=True)
         for entry in (
             resources.files("context_rail")
-            .joinpath("packs/basic/templates")
+            .joinpath("packs/scrum/templates")
             .iterdir()
         ):
             if entry.is_file():
@@ -128,6 +128,7 @@ def _init(tmp_path: Path, *, roles: bool = False, answers: Path | None = None) -
         {
             "dir": str(tmp_path),
             "answers_file": str(answers),
+            "pack": "scrum",
             "no_approve": True,
             "confirm": "APPROVE charter",
         },
@@ -137,12 +138,12 @@ def _init(tmp_path: Path, *, roles: bool = False, answers: Path | None = None) -
     import context_rail
     import shutil
 
-    local = store / "packs" / "basic"
-    shutil.copytree(Path(context_rail.__file__).parent / "packs" / "basic", local)
+    local = store / "packs" / "scrum"
+    shutil.copytree(Path(context_rail.__file__).parent / "packs" / "scrum", local)
     document = yaml.safe_load((local / "pack.yaml").read_text(encoding="utf-8"))
     document["operating"] = {
         "version": 2,
-        "roles": starter_roles(load_pack("basic", store)),
+        "roles": starter_roles(load_pack("scrum", store)),
     }
     document["presets"].update(copy.deepcopy(BOT_PRESETS))
     (local / "pack.yaml").write_text(
@@ -371,7 +372,7 @@ def test_a_revoke_keeps_the_bot_folder_and_the_task_folder(
     assert (store / "bots" / "alice").is_dir()
     assert (store / "tasks" / story["slug"]).is_dir()
 
-    pack = load_pack("basic", store)
+    pack = load_pack("scrum", store)
     index = Index.open(store, pack)
     try:
         index.sync()

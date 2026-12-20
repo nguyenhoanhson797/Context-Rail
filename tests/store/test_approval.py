@@ -22,8 +22,8 @@ from context_rail.store.approval import (
 )
 from helpers import touch_doc
 
-PACK_KEY = "@pack/basic/policy"
-PACK_DIGEST = "@pack/basic"
+PACK_KEY = "@pack/scrum/policy"
+PACK_DIGEST = "@pack/scrum"
 MUST = "project/send-invoice.md"
 PROTECTED_PATHS = (
     "charter.md",
@@ -40,7 +40,7 @@ def _context(store: Path) -> Context:
     return Context(
         store=store,
         manifest=load_manifest(store),
-        pack=load_pack("basic", store),
+        pack=load_pack("scrum", store),
         actor="human",
     )
 
@@ -102,7 +102,7 @@ def test_approve_records_semantic_hashes_of_the_protected_set(
         )
         assert hashes[rel] == expected, rel
         assert len(hashes[rel]) == 64 and hashes[rel] == hashes[rel].lower()
-    policy = load_pack("basic", approved_store).policy
+    policy = load_pack("scrum", approved_store).policy
     policy_bytes = yaml.safe_dump(policy, sort_keys=True).encode("utf-8")
     assert hashes[PACK_KEY] == semantic_hash(policy_bytes, format="yaml")
 
@@ -116,7 +116,7 @@ def test_approve_records_semantic_hashes_of_the_protected_set(
 def test_approve_result_names_the_record_target_and_hashes(
     tmp_path: Path, answers: Path
 ) -> None:
-    assert is_ok(invoke("init", {"dir": str(tmp_path), "answers_file": str(answers), "confirm": "APPROVE charter"}, actor="human"))
+    assert is_ok(invoke("init", {"dir": str(tmp_path), "answers_file": str(answers), "pack": "scrum", "confirm": "APPROVE charter"}, actor="human"))
     store = tmp_path / "context-rail"
 
     result = invoke(
@@ -149,7 +149,7 @@ def test_approve_result_names_the_record_target_and_hashes(
 def test_approve_refuses_a_wrong_phrase_and_records_nothing(
     tmp_path: Path, answers: Path
 ) -> None:
-    assert is_ok(invoke("init", {"dir": str(tmp_path), "answers_file": str(answers), "confirm": "APPROVE charter"}, actor="human"))
+    assert is_ok(invoke("init", {"dir": str(tmp_path), "answers_file": str(answers), "pack": "scrum", "confirm": "APPROVE charter"}, actor="human"))
     store = tmp_path / "context-rail"
 
     for phrase in ("approve charter", "APPROVE  charter", ""):
@@ -361,17 +361,17 @@ def test_approving_a_pack_candidate_uses_the_planned_pack(
 ) -> None:
     result = invoke(
         "approve",
-        {"target": "pack:basic", "confirm": "APPROVE pack:basic", "confirmer": "Val"},
+        {"target": "pack:scrum", "confirm": "APPROVE pack:scrum", "confirmer": "Val"},
         store=approved_store,
         actor="human",
     )
 
     assert is_ok(result), result
-    assert "@pack/basic/policy" in result["value"]["hashes"]
-    shown = _show(approved_store, "pack:basic")
-    assert shown["target"] == "pack:basic"
+    assert "@pack/scrum/policy" in result["value"]["hashes"]
+    shown = _show(approved_store, "pack:scrum")
+    assert shown["target"] == "pack:scrum"
     assert shown["approval"]["state"] == "approved"
-    assert shown["phrase"] == "APPROVE pack:basic"
+    assert shown["phrase"] == "APPROVE pack:scrum"
     assert _state(approved_store)["state"] == "approved"
 
 
@@ -382,7 +382,7 @@ def test_an_older_approval_is_not_crowded_out_by_newer_other_targets(
 
     pack = invoke(
         "approve",
-        {"target": "pack:basic", "confirm": "APPROVE pack:basic", "confirmer": "Val"},
+        {"target": "pack:scrum", "confirm": "APPROVE pack:scrum", "confirmer": "Val"},
         store=approved_store,
         actor="human",
     )
@@ -390,7 +390,7 @@ def test_an_older_approval_is_not_crowded_out_by_newer_other_targets(
     context = _context(approved_store)
     try:
         newest = approval_records(context.index, limit=1)
-        assert [record["target"] for record in newest] == ["pack:basic"]
+        assert [record["target"] for record in newest] == ["pack:scrum"]
         charter = approval_records(context.index, limit=1, target="charter")
         assert [record["target"] for record in charter] == ["charter"]
     finally:
@@ -446,7 +446,7 @@ def test_semantic_hash_refuses_a_guess() -> None:
 
 
 def test_snapshot_digest_covers_the_whole_map() -> None:
-    hashes = {"b.md": "1" * 64, "a.md": "2" * 64, "@pack/basic/policy": "3" * 64}
+    hashes = {"b.md": "1" * 64, "a.md": "2" * 64, "@pack/scrum/policy": "3" * 64}
     expected = sha256_hex(
         json.dumps(hashes, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode(
             "utf-8"
@@ -496,7 +496,7 @@ def test_an_escaping_protected_path_reads_nothing_outside(
     "tool,args",
     [
         ("show", {"slug": "charter"}),
-        ("pack show", {"name": "basic"}),
+        ("pack show", {"name": "scrum"}),
         ("status", {}),
         ("digest", {}),
         ("cto brief", {}),
@@ -531,12 +531,12 @@ def test_a_scoped_pack_approval_covers_only_the_pack(approved_store: Path) -> No
     from importlib import resources
 
     store = approved_store
-    source = resources.files("context_rail").joinpath("packs", "basic", "pack.yaml")
+    source = resources.files("context_rail").joinpath("packs", "scrum", "pack.yaml")
     text = source.read_text(encoding="utf-8").replace(
-        "todo: [doing, blocked, dropped]",
-        "todo: [doing, dropped]",
+        "todo: [ready, doing, dropped]",
+        "todo: [ready, dropped]",
     )
-    local = store / "packs" / "basic" / "pack.yaml"
+    local = store / "packs" / "scrum" / "pack.yaml"
     local.parent.mkdir(parents=True, exist_ok=True)
     local.write_text(text, encoding="utf-8", newline="\n")
 
@@ -561,7 +561,7 @@ def test_a_scoped_pack_approval_covers_only_the_pack(approved_store: Path) -> No
     context = Context(
         store=store,
         manifest=load_manifest(store),
-        pack=load_pack("basic", store),
+        pack=load_pack("scrum", store),
         actor="human",
     )
     state = approval_state(context, "constitution")
@@ -576,7 +576,7 @@ def test_a_scoped_pack_approval_covers_only_the_pack(approved_store: Path) -> No
     context = Context(
         store=store,
         manifest=load_manifest(store),
-        pack=load_pack("basic", store),
+        pack=load_pack("scrum", store),
         actor="human",
     )
     drifted = approval_state(context, "constitution")
@@ -588,19 +588,19 @@ def test_a_pack_change_flips_the_charter_approval(approved_store: Path) -> None:
     from importlib import resources
 
     store = approved_store
-    source = resources.files("context_rail").joinpath("packs", "basic", "pack.yaml")
+    source = resources.files("context_rail").joinpath("packs", "scrum", "pack.yaml")
     text = source.read_text(encoding="utf-8").replace(
-        "todo: [doing, blocked, dropped]",
-        "todo: [doing, dropped]",
+        "todo: [ready, doing, dropped]",
+        "todo: [ready, dropped]",
     )
-    local = store / "packs" / "basic" / "pack.yaml"
+    local = store / "packs" / "scrum" / "pack.yaml"
     local.parent.mkdir(parents=True, exist_ok=True)
     local.write_text(text, encoding="utf-8", newline="\n")
 
     context = Context(
         store=store,
         manifest=load_manifest(store),
-        pack=load_pack("basic", store),
+        pack=load_pack("scrum", store),
         actor="human",
     )
 
@@ -634,12 +634,12 @@ def test_a_scoped_approval_does_not_witness_unreviewed_charter_drift(
     from importlib import resources
 
     store = approved_store
-    source = resources.files("context_rail").joinpath("packs", "basic", "pack.yaml")
+    source = resources.files("context_rail").joinpath("packs", "scrum", "pack.yaml")
     text = source.read_text(encoding="utf-8").replace(
-        "todo: [doing, blocked, dropped]",
-        "todo: [doing, dropped]",
+        "todo: [ready, doing, dropped]",
+        "todo: [ready, dropped]",
     )
-    local = store / "packs" / "basic" / "pack.yaml"
+    local = store / "packs" / "scrum" / "pack.yaml"
     local.parent.mkdir(parents=True, exist_ok=True)
     local.write_text(text, encoding="utf-8", newline="\n")
     charter = store / "charter.md"

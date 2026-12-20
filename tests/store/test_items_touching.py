@@ -29,7 +29,7 @@ def _synced(tmp_path: Path) -> Index:
             at=at,
             files_changed=files,
         )
-    index = Index.open(store, load_pack("basic", store))
+    index = Index.open(store, load_pack("scrum", store))
     index.sync()
     return index
 

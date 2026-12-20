@@ -37,7 +37,28 @@ def test_an_ambiguous_status_names_the_item_and_its_workflow(tmp_path: Path) -> 
     assert invoke("add", {"preset": "task", "title": "A task"}, store=store)["ok"]
     assert invoke("add", {"preset": "bug", "title": "A bug"}, store=store)["ok"]
 
-    refused = _switch(store, "flow", [])
+    target = workflow_pack_document("ambiguous")
+    target["statuses"] = {
+        "queued": "not_started",
+        "waiting": "not_started",
+        "active": "active",
+        "finished": "done",
+    }
+    target["initial"] = "queued"
+    target["transitions"] = {"queued": ["finished"], "finished": []}
+    target["workflows"] = {
+        "sprint": {
+            "initial": "queued",
+            "transitions": {"queued": ["active"], "active": ["finished"], "finished": []},
+        },
+        "bugfix": {
+            "initial": "queued",
+            "transitions": {"queued": ["active"], "active": ["finished"], "finished": []},
+        },
+    }
+    write_pack(store, "ambiguous", target)
+
+    refused = _switch(store, "ambiguous", [])
 
     assert refused["ok"] is False
     assert refused["error"]["code"] == "VALIDATION_FAILED"
@@ -207,72 +228,13 @@ def test_a_status_outside_the_target_workflow_refuses(tmp_path: Path) -> None:
     assert ["workflow_status", "a-task"] in refused["error"]["details"]["problems"]
 
 
-@pytest.mark.parametrize(
-    "pack_name",
-    ["basic", "flow", "scrum", "waterfall", "video", "portfolio"],
-)
-def test_migration_succeeds_across_all_six_shipped_layouts_for_v1_and_v2(
-    pack_name: str,
-    legacy_v1_store: Path,
-    legacy_v2_store: Path,
-    tmp_path: Path,
-) -> None:
-    pack = load_pack(pack_name, tmp_path / "none")
-    manifest, _ = initial_manifest(pack_name, tmp_path / "none")
-    assert migration_needs_graph(manifest, pack) is False
-
-    for label, source in (("v1", legacy_v1_store), ("v2", legacy_v2_store)):
-        dry_dir = tmp_path / f"{pack_name}-{label}-dry"
-        dry = invoke(
-            "migrate",
-            {
-                "source": str(source),
-                "dir": str(dry_dir),
-                "pack": pack_name,
-                "dry_run": True,
-            },
-            actor="human",
-        )
-        assert dry["ok"] is True, dry
-        assert dry["value"]["pack"] == pack_name
-        assert dry["value"]["written"] == []
-        assert not dry_dir.exists()
-
-        target_dir = tmp_path / f"{pack_name}-{label}-real"
-        real = invoke(
-            "migrate",
-            {
-                "source": str(source),
-                "dir": str(target_dir),
-                "pack": pack_name,
-            },
-            actor="human",
-        )
-        assert real["ok"] is True, real
-        store = target_dir / "context-rail"
-        assert (store / "rail.yaml").is_file()
-        if label == "v2":
-            assert (store / "records/2026-01/01JLEGACYEVENT00000000001.json").is_file()
-            assert (store / "records/2026-01/01JLEGACYEVENT00000000002.json").is_file()
-        if pack_name == "portfolio":
-            from context_rail.gateway.execution import human_channel
-
-            with human_channel():
-                report = invoke("doctor", {}, store=store)
-        else:
-            report = invoke("doctor", {}, store=store, actor="human")
-        assert report["ok"] is True, report
-        codes = {issue["code"] for issue in report["value"]["issues"]}
-        assert "parse_error" not in codes
-        assert "record_tampered" not in codes
-        assert "gate_bypassed" not in codes
 
 
 def test_migration_needs_graph_refuses_structural_protocol_record_but_ignores_unused_result_artifacts(
     tmp_path: Path,
 ) -> None:
-    pack = load_pack("basic", tmp_path / "none")
-    manifest, data = initial_manifest("basic", tmp_path / "none")
+    pack = load_pack("scrum", tmp_path / "none")
+    manifest, data = initial_manifest("scrum", tmp_path / "none")
     assert migration_needs_graph(manifest, pack) is False
 
     # Structural event placement (e.g. {kind} token, which is structural) must be refused.

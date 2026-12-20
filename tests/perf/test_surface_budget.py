@@ -19,7 +19,7 @@ def _context(tmp_path) -> Context:
     return Context(
         store=store,
         manifest=load_manifest(store),
-        pack=load_pack("basic", store),
+        pack=load_pack("scrum", store),
         actor="cto",
     )
 
@@ -54,7 +54,7 @@ def test_the_surface_views_with_result_contracts_stay_fast_and_bounded(tmp_path)
     context = Context(
         store=store,
         manifest=load_manifest(store),
-        pack=load_pack("basic", store),
+        pack=load_pack("scrum", store),
         actor="cto",
     )
     try:

@@ -33,6 +33,7 @@ RECORD_KEYS = {"id", "primitive", "preset", "kind", "at", "actor", "about", "dat
 
 
 def _init(tmp_path: Path, *, approve: bool = True, **args: Any) -> Path:
+    args.setdefault("pack", "scrum")
     result = invoke(
         "init", {"dir": str(tmp_path), "scaffold": True, **args}, actor="human"
     )
@@ -128,14 +129,30 @@ def test_init_writes_manifest_folders_and_gitignore(tmp_path):
     manifest = load_yaml((store / "rail.yaml").read_text(encoding="utf-8"))
     assert manifest == {
         "schema": DEFAULT_MANIFEST["schema"],
-        "pack": "basic",
+        "pack": "vibe",
         "placement": DEFAULT_MANIFEST["placement"],
         "presets": {
             **DEFAULT_MANIFEST["presets"],
             "result": "records/results/{field:workflow_name}/{about.slug}/{id}.md",
-            "review-result": "records/result-reviews/{field:workflow_name}/{about.slug}/{id}.md",
+            "review-result": "records/reviews/{field:workflow_name}/{about.slug}/{id}.md",
+            "bug-result": "records/results/bug-result/{field:workflow_name}/{about.slug}/{id}.md",
+            "bug-review": "records/reviews/bug-review/{field:workflow_name}/{about.slug}/{id}.md",
+            "user-flow": "specs/user-flow/{slug}.md",
+            "uat": "specs/uat/{slug}.md",
+            "wireframe": "specs/wireframe/{slug}.md",
+            "plan-note": "notes/plans/{slug}.md",
         },
         "loop": DEFAULT_MANIFEST["loop"],
+        "bot": {
+            "bot-profile": "bots/{bot}/profile.md",
+            "bot-memory": "bots/{bot}/journal/{slug}.md",
+            "bot-handoff": "bots/{bot}/inbox/{slug}.md",
+        },
+        "task": {
+            "bot-brief": "tasks/{about.slug}/brief.md",
+            "bot-memory": "tasks/{about.slug}/memory/{slug}.md",
+            "bot-handoff": "tasks/{about.slug}/handoffs/{slug}.md",
+        },
     }
     for rel in (
         "items",
@@ -211,7 +228,11 @@ def test_keyed_init_replays_instead_of_refusing(tmp_path):
 
 def test_add_move_show_roundtrip(tmp_path):
     assert is_ok(
-        invoke("init", {"dir": str(tmp_path), "scaffold": True}, actor="human")
+        invoke(
+            "init",
+            {"dir": str(tmp_path), "pack": "scrum", "scaffold": True},
+            actor="human",
+        )
     )
     approve_store(tmp_path / "context-rail")
     r = invoke(
@@ -618,7 +639,7 @@ def test_move_records_status_changed(tmp_path):
         "from_category": "not_started",
         "to_category": "active",
         "resolution": None,
-        "workflow": "default",
+        "workflow": "sprint",
     }
 
     record_result_for_test(store, "login-page")
@@ -642,7 +663,7 @@ def test_move_records_status_changed(tmp_path):
         "from_category": "active",
         "to_category": "done",
         "resolution": "mitigated",
-        "workflow": "default",
+        "workflow": "sprint",
     }
 
 

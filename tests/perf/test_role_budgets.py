@@ -124,7 +124,7 @@ def test_reach_resolution_is_under_100_ms_for_a_1000_doc_subtree(
     tmp_path: Path,
 ) -> None:
     store = make_store(tmp_path, 1000, roles=True)
-    pack = load_pack("basic", store)
+    pack = load_pack("scrum", store)
     context = Context(
         store=store,
         manifest=load_manifest(store),

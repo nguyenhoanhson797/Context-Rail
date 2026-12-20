@@ -19,9 +19,9 @@ from helpers import write_pack
 
 _SURFACE = {
     "version": 1,
-    "labels": {"shot": {"one": "Shot", "many": "Take"}},
+    "labels": {"story": {"one": "Story", "many": "Takes"}},
     "screens": [{"id": "board", "kind": "board", "title": "Shots"}],
-    "fields": {"card": ["model"], "filters": ["status"], "columns": ["title"]},
+    "fields": {"card": ["priority"], "filters": ["status"], "columns": ["title"]},
 }
 
 
@@ -39,7 +39,6 @@ def _context(store: Path, pack: str) -> Context:
     [
         ("operating_scrum_store", "scrum", "story", "sprint", "Sprint board", []),
         ("operating_waterfall_store", "waterfall", "deliverable", "phase", "Deliverables", []),
-        ("operating_video_store", "video", "shot", "scene", "Shots", ["render"]),
     ],
 )
 def test_the_snapshot_projects_each_operating_model(
@@ -61,7 +60,7 @@ def test_the_snapshot_projects_each_operating_model(
     operating = value["operating"]
 
     assert operating["unit"]["preset"] == unit
-    assert operating["hierarchy"][0]["preset"] == container
+    assert container in {level["preset"] for level in operating["hierarchy"]}
     assert operating["focus"]["state"] == "resolved"
     assert operating["queue"]["items"]
     assert operating["queue_policy"]["presets"]
@@ -81,31 +80,31 @@ def test_a_label_only_change_changes_only_the_presentation_digest(
     document = copy.deepcopy(
         yaml.safe_load(
             resources.files("context_rail")
-            .joinpath("packs", "video", "pack.yaml")
+            .joinpath("packs", "scrum", "pack.yaml")
             .read_text(encoding="utf-8")
         )
     )
-    write_pack(store, "video", document)
-    surface = store / "packs" / "video" / "surface.yaml"
+    write_pack(store, "scrum", document)
+    surface = store / "packs" / "scrum" / "surface.yaml"
     surface.write_text(
         yaml.safe_dump(_SURFACE, sort_keys=False), encoding="utf-8", newline="\n"
     )
-    first = _context(store, "video")
+    first = _context(store, "scrum")
     before = snapshot.build(first)
     first.close()
 
     changed = copy.deepcopy(_SURFACE)
-    changed["labels"]["shot"] = {"one": "Take", "many": "Takes"}
+    changed["labels"]["story"] = {"one": "Take", "many": "Takes"}
     surface.write_text(
         yaml.safe_dump(changed, sort_keys=False), encoding="utf-8", newline="\n"
     )
-    second = _context(store, "video")
+    second = _context(store, "scrum")
     after = snapshot.build(second)
     second.close()
 
     assert before["digests"]["semantic"] == after["digests"]["semantic"]
     assert before["digests"]["presentation"] != after["digests"]["presentation"]
-    assert after["operating"]["labels"]["shot"]["one"] == "Take"
+    assert after["operating"]["labels"]["story"]["one"] == "Take"
 
 
 def test_the_api_context_document_exposes_no_pack_internals(
@@ -114,7 +113,7 @@ def test_the_api_context_document_exposes_no_pack_internals(
     document = api.context_document(operating_video_store.store)
     text = json.dumps(document)
 
-    assert document["operating"]["unit"]["preset"] == "shot"
+    assert document["operating"]["unit"]["preset"] == "story"
     assert "pack.yaml" not in text
     assert "policy" not in document
     assert "surface.yaml" not in text

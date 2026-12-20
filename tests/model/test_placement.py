@@ -30,7 +30,7 @@ from context_rail.model.placement import (
 )
 
 PACK: dict[str, Any] = {
-    "name": "basic",
+    "name": "scrum",
     "version": 1,
     "statuses": {"todo": "not_started", "done": "done"},
     "initial": "todo",
@@ -55,7 +55,7 @@ PACK: dict[str, Any] = {
 
 
 def _store(tmp_path: Path) -> Path:
-    path = tmp_path / "packs" / "basic" / "pack.yaml"
+    path = tmp_path / "packs" / "scrum" / "pack.yaml"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(yaml.safe_dump(PACK, sort_keys=False), encoding="utf-8")
     return tmp_path

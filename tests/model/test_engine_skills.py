@@ -43,7 +43,7 @@ def test_a_pack_skill_overrides_an_engine_skill_of_the_same_name(
     text = "---\nname: lean-testing\n---\n### Pack version\n"
     monkeypatch.setattr(cto, "load_pack_skills", lambda pack: {"lean-testing": text})
 
-    assert load_skill_sources("basic")["lean-testing"] == text
+    assert load_skill_sources("scrum")["lean-testing"] == text
 
 
 def test_engine_skill_commands_resolve() -> None:

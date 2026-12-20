@@ -12,7 +12,7 @@ def test_probe_an_empty_project(tmp_path: Path) -> None:
     found = probe(tmp_path, tmp_path / "context-rail")
 
     assert found["store"]["exists"] is False
-    assert found["store"]["pack"] == "basic"
+    assert found["store"]["pack"] == "vibe"
     assert found["store"]["error"] is None
     assert found["picture"] == {"exists": False, "slugs": []}
     assert found["approval"]["state"] == "missing"
@@ -27,7 +27,7 @@ def test_probe_a_scaffold_has_no_picture_or_workspace(tmp_path: Path) -> None:
     found = probe(tmp_path, store)
 
     assert found["store"]["exists"] is True
-    assert found["store"]["pack"] == "basic"
+    assert found["store"]["pack"] == "scrum"
     assert found["picture"] == {"exists": False, "slugs": []}
     assert found["approval"]["state"] == "missing"
     assert found["workspace"]["exists"] is False

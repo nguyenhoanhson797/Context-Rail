@@ -61,7 +61,7 @@ def test_the_same_provider_is_a_no_op(tmp_path: Path) -> None:
     args = {
         "dir": str(tmp_path),
         "root": "context-rail",
-        "pack": "basic",
+        "pack": "scrum",
         "code_graph": "builtin",
     }
     assert skeleton(None, args, "human", allow_existing=True)["state"] == "written"
@@ -79,6 +79,7 @@ def test_the_answers_file_carries_the_provider(tmp_path: Path, answers: Path) ->
         {
             "dir": str(tmp_path),
             "answers_file": str(answers),
+            "pack": "scrum",
             "confirm": "APPROVE charter",
             "code_graph": "gitnexus",
         },

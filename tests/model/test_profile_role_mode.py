@@ -86,4 +86,4 @@ def test_context_role_mode_is_true_with_roles(role_store: SimpleNamespace) -> No
 
 
 def test_context_role_mode_is_false_without_roles(approved_store: Path) -> None:
-    assert _context(approved_store, "basic").role_mode is False
+    assert _context(approved_store, "scrum").role_mode is False

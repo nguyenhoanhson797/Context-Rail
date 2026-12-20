@@ -95,7 +95,7 @@ def _view(
     ctx = Context(
         store=item.store,
         manifest=load_manifest(item.store),
-        pack=load_pack("basic", item.store),
+        pack=load_pack("scrum", item.store),
         actor="cto",
     )
     row = query.candidate_by_record(ctx.index, "01JCAND000000000000000000S1")

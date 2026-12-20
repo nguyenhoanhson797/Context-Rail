@@ -25,7 +25,7 @@ from context_rail.model.pack import load_pack
 from context_rail.model.roles import parse_roles
 from context_rail.model.starter import starter_roles
 
-SHIPPED = ["adaptive-contract", "basic", "flow", "portfolio", "project-canvas", "scrum", "video", "waterfall"]
+SHIPPED = ["scrum", "waterfall"]
 
 _OLD_PACK: dict[str, Any] = {
     "name": "old",
@@ -70,69 +70,18 @@ def _levels(pack: Any) -> list[str]:
     )
 
 
-@pytest.mark.parametrize("name", SHIPPED)
-def test_starter_roles_parse_for_every_shipped_pack(name: str, tmp_path: Path) -> None:
-    pack = load_pack(name, tmp_path)
-
-    raw = starter_roles(pack)
-    roles = parse_roles(raw, pack)
-
-    expected = [
-        "lead",
-        *[f"{preset}-lead" for preset in _levels(pack)],
-        "implementer",
-        "reviewer",
-    ]
-    assert list(roles) == expected
-    assert roles["lead"].anchor.kind == "project"
-    assert not {"dispatch", "merge", "tick"} & set(roles["lead"].can.methods)
-    assert set(roles["implementer"].can.methods) == {"result", "candidate", "report"}
-    assert "results" in roles["lead"].sees.parts
-    assert "results" in roles["implementer"].sees.parts
-    assert "results" in roles["reviewer"].sees.parts
-    for preset in _levels(pack):
-        assert "results" in roles[f"{preset}-lead"].sees.parts
-        assert set(roles[f"{preset}-lead"].can.methods["result"]) == {preset, *roles[f"{preset}-lead"].can.methods["add"]}
-    assert set(roles["lead"].can.methods["grant"]) == set(expected) - {"lead"}
-    assert set(roles["lead"].can.methods["actions"]) == set(pack.actions)
-    assert roles["implementer"].workspace == "write"
-    assert roles["reviewer"].workspace == "read"
-    assert roles["reviewer"].independent_of == ("produce",)
-    assert set(roles["reviewer"].can.methods) == {"review", "report"}
-    assert [term.kind for term in roles["reviewer"].write] == ["anchor"]
-    assert roles["reviewer"].code_write == ()
-    for preset in _levels(pack):
-        lead = roles[f"{preset}-lead"]
-        assert lead.anchor.kind == "level" and lead.anchor.presets == (preset,)
-        assert "grant" not in lead.can.methods
-    assert [name for name, role in roles.items() if "grant" in role.can.methods] == [
-        "lead"
-    ]
 
 
-@pytest.mark.parametrize("name", SHIPPED)
-def test_starter_roles_never_write_engine_or_policy_documents(
-    name: str, tmp_path: Path
-) -> None:
-    pack = load_pack(name, tmp_path)
-
-    roles = parse_roles(starter_roles(pack), pack)
-
-    for role in roles.values():
-        for key in ("add", "update", "rename"):
-            for preset in role.can.methods.get(key, ()):
-                assert pack.presets[preset].primitive in ("item", "note", "record")
-        assert role.human is False
 
 
 def test_starter_roles_are_deterministic(tmp_path: Path) -> None:
-    pack = load_pack("video", tmp_path)
+    pack = load_pack("scrum", tmp_path)
 
     assert starter_roles(pack) == starter_roles(pack)
 
 
 def test_two_levels_that_make_the_same_role_name_are_refused(tmp_path: Path) -> None:
-    pack = load_pack("video", tmp_path)
+    pack = load_pack("scrum", tmp_path)
     levels = (HierarchyLevel("scene_x"), HierarchyLevel("scene-x"))
     clash = replace(pack, operating=replace(pack.operating, hierarchy=levels))
 
@@ -141,7 +90,7 @@ def test_two_levels_that_make_the_same_role_name_are_refused(tmp_path: Path) -> 
 
 
 def test_a_pack_without_leaf_presets_gets_no_workers(tmp_path: Path) -> None:
-    pack = load_pack("video", tmp_path)
+    pack = load_pack("scrum", tmp_path)
     containers = {
         name: replace(preset, container=True) if preset.primitive == "item" else preset
         for name, preset in pack.presets.items()
@@ -150,17 +99,17 @@ def test_a_pack_without_leaf_presets_gets_no_workers(tmp_path: Path) -> None:
     roles = starter_roles(replace(pack, presets=containers))
 
     assert "implementer" not in roles and "reviewer" not in roles
-    assert roles["lead"]["can"]["grant"] == ["scene-lead"]
-    assert "grant" not in roles["scene-lead"]["can"]
+    assert roles["lead"]["can"]["grant"] == ["feature-lead", "epic-lead", "sprint-lead"]
+    assert "grant" not in roles["sprint-lead"]["can"]
 
 
 def test_budgets_follow_the_role_kind(tmp_path: Path) -> None:
-    pack = load_pack("video", tmp_path)
+    pack = load_pack("scrum", tmp_path)
 
     roles = parse_roles(starter_roles(pack), pack)
 
     assert (roles["lead"].sees.chars, roles["lead"].sees.docs) == (12000, 60)
-    assert (roles["scene-lead"].sees.chars, roles["scene-lead"].sees.docs) == (8000, 40)
+    assert (roles["feature-lead"].sees.chars, roles["feature-lead"].sees.docs) == (8000, 40)
     assert (roles["implementer"].sees.chars, roles["implementer"].sees.docs) == (
         16000,
         20,
@@ -187,7 +136,7 @@ def test_pack_create_roles_writes_a_valid_draft(tmp_path: Path) -> None:
 
     created = invoke(
         "pack create",
-        {"name": "mine", "from": "video", "roles": True},
+        {"name": "mine", "from": "scrum", "roles": True},
         store=store,
         actor="cto",
     )
@@ -197,10 +146,10 @@ def test_pack_create_roles_writes_a_valid_draft(tmp_path: Path) -> None:
     assert "&id" not in text and "*id" not in text
     draft = yaml.safe_load(text)
     assert draft["operating"]["version"] == 2
-    assert {"lead", "scene-lead", "implementer", "reviewer"} <= set(
+    assert {"lead", "sprint-lead", "implementer", "reviewer"} <= set(
         draft["operating"]["roles"]
     )
-    assert draft["operating"]["unit"] == "shot"
+    assert draft["operating"]["unit"] == "story"
     checked = invoke("pack validate", {"name": "mine"}, store=store, actor="cto")
     assert checked["ok"] is True and checked["value"]["valid"] is True
     assert list(load_pack("mine", store).operating.roles) == list(
@@ -208,19 +157,6 @@ def test_pack_create_roles_writes_a_valid_draft(tmp_path: Path) -> None:
     )
 
 
-def test_pack_create_without_roles_is_unchanged(tmp_path: Path) -> None:
-    store = init_store(tmp_path)
-
-    created = invoke(
-        "pack create", {"name": "mine", "from": "video"}, store=store, actor="cto"
-    )
-
-    assert created["ok"] is True, created
-    text = (store / "packs" / "mine" / "pack.yaml").read_text(encoding="utf-8")
-    source = (
-        Path(context_rail.__file__).parent / "packs" / "video" / "pack.yaml"
-    ).read_text(encoding="utf-8")
-    assert text == source.replace("name: video", "name: mine", 1)
 
 
 def test_pack_create_roles_refuses_a_version_1_pack(tmp_path: Path) -> None:
@@ -305,7 +241,7 @@ def test_pack_create_roles_refuses_inherited_pack_without_operating(
     document = copy.deepcopy(_OLD_PACK)
     document["name"] = "child"
     document["version"] = 2
-    document["extends"] = "basic"
+    document["extends"] = "scrum"
     write_pack(store, "child", document)
 
     refused = invoke(

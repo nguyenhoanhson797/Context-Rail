@@ -16,7 +16,7 @@ from context_rail.gateway.gateway import invoke
 from context_rail.store.write import WriteRefused
 
 LEGACY = (
-    Path(__file__).parents[1] / "fixtures" / "legacy_profiles" / "basic" / "workspace"
+    Path(__file__).parents[1] / "fixtures" / "legacy_profiles" / "scrum" / "workspace"
 )
 PHRASE = "UPGRADE store"
 CTO = "workspace/cto/profile.md"

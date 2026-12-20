@@ -343,7 +343,7 @@ def _rooted_store(tmp_path: Path) -> Path:
     (tmp_path / "src").mkdir(parents=True)
     (tmp_path / "src" / "app.py").write_text("VALUE = 1\n", encoding="utf-8", newline="\n")
     (tmp_path / "rail.yaml").write_text(
-        "schema: 3\npack: small\n"
+        "schema: 3\npack: scrum\n"
         "placement:\n"
         "  item: items/{preset}/{slug}.md\n"
         "  note: notes/{preset}/{slug}.md\n"
@@ -398,7 +398,7 @@ def test_a_rooted_store_owns_its_layout_and_not_the_project(tmp_path: Path) -> N
         "records/2026-10/01J.json",
         "workspace/profiles/cto/profile.md",
         "policies/charter.md",
-        "packs/small/pack.yaml",
+        "packs/scrum/pack.yaml",
         "templates/item.md",
         "engine-issues/2026-10-01.md",
     ):
@@ -412,7 +412,7 @@ def test_a_rooted_store_owns_a_non_default_manifest_placement_root(tmp_path: Pat
     """Ownership follows the manifest's own placement, not a hardcoded folder list."""
     store = _rooted_store(tmp_path / "project")
     (store / "rail.yaml").write_text(
-        "schema: 3\npack: small\n"
+        "schema: 3\npack: scrum\n"
         "placement:\n"
         "  item: tickets/{preset}/{slug}.md\n"
         "  note: notes/{preset}/{slug}.md\n"

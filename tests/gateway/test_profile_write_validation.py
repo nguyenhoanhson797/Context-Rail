@@ -38,6 +38,19 @@ def prompt_file(store: Path) -> str:
 def test_add_profile_missing_schema_is_refused_at_write_time(
     approved_store: Path,
 ) -> None:
+    sprint = invoke("add", {"preset": "sprint", "title": "Sprint one"}, store=approved_store, actor="cto")
+    assert is_ok(sprint), sprint
+    started = invoke(
+        "move",
+        {
+            "slug": sprint["value"]["slug"],
+            "status": "doing",
+            "expect": sprint["value"]["etag"],
+        },
+        store=approved_store,
+        actor="cto",
+    )
+    assert is_ok(started), started
     _rel, fields = profile_fields(approved_store)
     fields.pop("schema", None)
     added = invoke(

@@ -105,7 +105,7 @@ def _init_nested(tmp_path: Path) -> Path:
     from importlib import resources
 
     for name in ("item.md", "record.md"):
-        source = resources.files("context_rail").joinpath("packs/basic/templates", name)
+        source = resources.files("context_rail").joinpath("packs/scrum/templates", name)
         templates.joinpath(name).write_text(
             source.read_text(encoding="utf-8"), encoding="utf-8"
         )
@@ -153,7 +153,7 @@ def test_resolves_a_nested_tree_and_a_related_record(tmp_path: Path) -> None:
 
 def test_simple_template_matches_render_path() -> None:
     manifest = manifest_from_mapping(copy.deepcopy(DEFAULT_MANIFEST))
-    context = PlacementContext(manifest=manifest, pack=load_pack("basic", Path(".")))
+    context = PlacementContext(manifest=manifest, pack=load_pack("scrum", Path(".")))
     request = PlacementRequest(
         primitive="item", preset="task", slug="login", created="2026-10-28T00:00:00Z"
     )
@@ -191,7 +191,7 @@ def test_multiple_anchors_are_ambiguous() -> None:
     payload = copy.deepcopy(DEFAULT_MANIFEST)
     payload["presets"]["task"] = "{part_of}/{slug}.md"
     manifest = manifest_from_mapping(payload)
-    context = PlacementContext(manifest=manifest, pack=load_pack("basic", Path(".")))
+    context = PlacementContext(manifest=manifest, pack=load_pack("scrum", Path(".")))
     request = PlacementRequest(
         primitive="item",
         preset="task",
@@ -228,7 +228,7 @@ def test_pending_parent_and_verifies_token() -> None:
     )
     context = PlacementContext(
         manifest=manifest,
-        pack=load_pack("basic", Path(".")),
+        pack=load_pack("scrum", Path(".")),
         pending=(
             PendingDocument(
                 slug="parent",
@@ -307,7 +307,7 @@ def test_an_item_token_resolves_the_requested_item() -> None:
     payload = copy.deepcopy(DEFAULT_MANIFEST)
     payload["presets"]["note"] = "notes/{item.slug}/{slug}.md"
     manifest = manifest_from_mapping(payload)
-    context = PlacementContext(manifest=manifest, pack=load_pack("basic", Path(".")))
+    context = PlacementContext(manifest=manifest, pack=load_pack("scrum", Path(".")))
     request = PlacementRequest(
         primitive="note",
         preset="note",

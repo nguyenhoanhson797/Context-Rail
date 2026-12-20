@@ -44,6 +44,7 @@ def _human_only_store(
         {
             "dir": str(project),
             "answers_file": str(answers_path),
+            "pack": "scrum",
             "confirm": "APPROVE charter",
         },
         actor="human",

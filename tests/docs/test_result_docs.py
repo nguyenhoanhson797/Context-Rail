@@ -13,7 +13,7 @@ from context_rail.gateway.gateway import invoke
 from context_rail.store.adapters import END_MARK, START_MARK
 
 _ROOT = Path(__file__).resolve().parents[2]
-_SHIPPED_PACKS = ("adaptive-contract", "basic", "flow", "project-canvas", "scrum", "waterfall", "video", "portfolio")
+_SHIPPED_PACKS = ("scrum", "waterfall")
 
 
 def _read(rel: str) -> str:
@@ -23,7 +23,7 @@ def _read(rel: str) -> str:
 def test_cli_help_and_mcp_schemas_expose_result_and_review_contract_flags(
     tmp_path: Path,
 ) -> None:
-    store = init_store(tmp_path / "proj", pack="basic")
+    store = init_store(tmp_path / "proj", pack="scrum")
 
     work_help = run_cli(tmp_path, "work", "--help")
     assert work_help.returncode == 0, work_help.stderr
@@ -75,46 +75,6 @@ def test_cli_help_and_mcp_schemas_expose_result_and_review_contract_flags(
     assert "result" not in review_schema["required"]
 
 
-@pytest.mark.parametrize("pack", _SHIPPED_PACKS)
-def test_every_adapter_for_every_shipped_pack_teaches_result_protocol_under_50_lines(
-    tmp_path: Path, pack: str
-) -> None:
-    store = init_store(tmp_path / pack, pack=pack)
-    if pack == "portfolio":
-        with as_human():
-            synced = invoke(
-                "adapters sync",
-                {"harness": ["agents", "claude", "cursor", "gemini"]},
-                store=store,
-                actor=None,
-            )
-    else:
-        synced = invoke(
-            "adapters sync",
-            {"harness": ["agents", "claude", "cursor", "gemini"]},
-            store=store,
-            actor="cto",
-        )
-    assert is_ok(synced), synced
-
-    root = store.parent
-    agents_text = (root / "AGENTS.md").read_text(encoding="utf-8")
-    start_idx = agents_text.index(START_MARK)
-    end_idx = agents_text.index(END_MARK, start_idx) + len(END_MARK)
-    managed_block = agents_text[start_idx:end_idx]
-    assert len(managed_block.splitlines()) < 50, (
-        pack,
-        len(managed_block.splitlines()),
-        managed_block,
-    )
-
-    for rel in ("AGENTS.md", "CLAUDE.md", "GEMINI.md", ".cursor/rules/context-rail.mdc"):
-        body = (root / rel).read_text(encoding="utf-8")
-        low = body.lower()
-        assert "rail task submit" in low, (pack, rel)
-        assert "research" in low and "never fabricate" in low, (pack, rel)
-        assert "--commit" in low, (pack, rel)
-        assert "rail start" in low and "rail pending" in low, (pack, rel)
 
 
 def test_customized_guidance_and_profiles_remain_protected_during_adoption(

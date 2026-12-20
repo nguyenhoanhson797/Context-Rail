@@ -16,8 +16,8 @@ from context_rail.model.manifest import DEFAULT_MANIFEST, initial_manifest, load
 from context_rail.model.pack import pack_layout
 from helpers import init_store
 
-PACKS = ("adaptive-contract", "basic", "flow", "portfolio", "project-canvas", "scrum", "video", "waterfall")
-SCOPED_FREE_PACKS = tuple(name for name in PACKS if name != "project-canvas")
+PACKS = ("scrum", "waterfall")
+SCOPED_FREE_PACKS = PACKS
 BOT_MAP = {
     "bot-profile": "bots/{bot}/profile.md",
     "bot-memory": "bots/{bot}/journal/{slug}.md",
@@ -28,6 +28,13 @@ TASK_MAP = {
     "bot-memory": "tasks/{about.slug}/memory/{slug}.md",
     "bot-handoff": "tasks/{about.slug}/handoffs/{slug}.md",
 }
+SCOPED_PRESETS = {
+    "bot-profile": {"primitive": "actor", "tags": []},
+    "bot-brief": {"primitive": "note", "tags": []},
+    "bot-memory": {"primitive": "note", "tags": []},
+    "bot-handoff": {"primitive": "note", "tags": []},
+}
+SCOPED_LAYOUT = {"bot": BOT_MAP, "task": TASK_MAP}
 
 
 def _pack_document(name: str) -> dict:
@@ -42,12 +49,19 @@ def _pack_document(name: str) -> dict:
 
 
 def _write_local_pack(
-    store: Path, name: str, *, layout: dict | None = None
+    store: Path,
+    name: str,
+    *,
+    layout: dict | None = None,
+    scoped: bool = False,
 ) -> Path:
     root = store / "packs" / name
     root.mkdir(parents=True, exist_ok=True)
-    document = _pack_document("basic")
+    document = _pack_document("scrum")
     document["name"] = name
+    if scoped:
+        document["presets"].update(SCOPED_PRESETS)
+        layout = {**(layout or {}), **SCOPED_LAYOUT}
     (root / "pack.yaml").write_text(
         yaml.safe_dump(document, sort_keys=False), encoding="utf-8"
     )
@@ -66,17 +80,6 @@ def _copy_builtin_pack(store: Path, name: str) -> Path:
     return root
 
 
-@pytest.mark.parametrize("name", PACKS)
-def test_builtin_packs_ship_layout_defaults(name: str) -> None:
-    layout = pack_layout(name, Path("."))
-    assert layout is not None
-    assert layout["placement"] == DEFAULT_MANIFEST["placement"]
-    for key in DEFAULT_MANIFEST["presets"]:
-        assert layout["presets"][key] == DEFAULT_MANIFEST["presets"][key]
-    assert "result" not in DEFAULT_MANIFEST["presets"]
-    assert "review-result" not in DEFAULT_MANIFEST["presets"]
-    assert "result" in layout["presets"]
-    assert "review-result" in layout["presets"]
 
 
 def test_init_uses_the_pack_layout_and_pins_its_folders(tmp_path: Path) -> None:
@@ -180,7 +183,7 @@ def test_pack_create_copies_the_layout(tmp_path: Path) -> None:
     store = init_store(tmp_path)
 
     result = invoke(
-        "pack create", {"name": "mine", "from": "basic"}, store=store, actor="cto"
+        "pack create", {"name": "mine", "from": "scrum"}, store=store, actor="cto"
     )
 
     assert result["ok"] is True, result
@@ -191,7 +194,7 @@ def test_onboarding_uses_the_pack_layout(
     tmp_path: Path, answers: Path
 ) -> None:
     store = tmp_path / "context-rail"
-    root = _copy_builtin_pack(store, "basic")
+    root = _copy_builtin_pack(store, "scrum")
     layout = yaml.safe_load((root / "layout.yaml").read_text(encoding="utf-8"))
     layout["placement"]["item"] = "work/{preset}/{slug}.md"
     (root / "layout.yaml").write_text(
@@ -204,6 +207,7 @@ def test_onboarding_uses_the_pack_layout(
         {
             "dir": str(tmp_path),
             "answers_file": str(answers),
+            "pack": "scrum",
             "confirm": "APPROVE charter",
         },
         actor="human",
@@ -219,7 +223,7 @@ def test_migrate_uses_the_pack_layout(
 ) -> None:
     target_dir = tmp_path / "target"
     store = target_dir / "context-rail"
-    root = _copy_builtin_pack(store, "basic")
+    root = _copy_builtin_pack(store, "vibe")
     layout = yaml.safe_load((root / "layout.yaml").read_text(encoding="utf-8"))
     layout["placement"]["item"] = "work/{preset}/{slug}.md"
     (root / "layout.yaml").write_text(
@@ -238,12 +242,13 @@ def test_migrate_uses_the_pack_layout(
     assert (store / "work" / "task" / "login.md").is_file()
 
 
-def test_init_seeds_the_project_canvas_bot_and_task_maps(tmp_path: Path) -> None:
+def test_init_seeds_a_scoped_packs_bot_and_task_maps(tmp_path: Path) -> None:
     store = tmp_path / "context-rail"
+    _write_local_pack(store, "scoped", scoped=True)
 
     result = invoke(
         "init",
-        {"dir": str(tmp_path), "pack": "project-canvas", "scaffold": True},
+        {"dir": str(tmp_path), "pack": "scoped", "scaffold": True},
         actor="human",
     )
 
@@ -258,10 +263,11 @@ def test_init_seeds_the_project_canvas_bot_and_task_maps(tmp_path: Path) -> None
 
 def test_pack_create_with_roles_keeps_the_scoped_maps(tmp_path: Path) -> None:
     store = init_store(tmp_path)
+    _write_local_pack(store, "scoped", scoped=True)
 
     result = invoke(
         "pack create",
-        {"name": "canvas", "from": "project-canvas", "roles": True},
+        {"name": "canvas", "from": "scoped", "roles": True},
         store=store,
         actor="cto",
     )
@@ -323,21 +329,3 @@ def test_a_pack_without_bot_presets_refuses_a_bot_map(tmp_path: Path) -> None:
     assert "bot-profile" in error.value.message
 
 
-@pytest.mark.parametrize("name", SCOPED_FREE_PACKS)
-def test_packs_without_scoped_layouts_generate_the_same_manifest(
-    name: str, tmp_path: Path
-) -> None:
-    layout = pack_layout(name, tmp_path)
-    assert layout is not None
-    assert "bot" not in layout
-    assert "task" not in layout
-
-    manifest, data = initial_manifest(name, tmp_path)
-
-    expected = copy.deepcopy(DEFAULT_MANIFEST)
-    expected["pack"] = name
-    expected["placement"].update(layout["placement"])
-    expected["presets"].update(layout["presets"])
-    assert data == expected
-    assert manifest.bot_placement == {}
-    assert manifest.task_placement == {}

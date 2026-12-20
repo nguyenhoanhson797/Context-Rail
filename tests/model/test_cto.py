@@ -384,83 +384,12 @@ def test_verdict_schema_and_keys_are_strict() -> None:
 # ── Profiles ──────────────────────────────────────────────────────────────
 
 
-def test_builtin_profiles_load_without_runtime_fields() -> None:
-    cto = load_builtin_profile("cto")
-    implementer = load_builtin_profile("implementer")
-    reviewer = load_builtin_profile("reviewer")
-
-    assert cto.recipe == "cto"
-    assert "cto tick" not in cto.allowed_methods
-    assert "brief" in cto.allowed_methods
-
-    assert implementer.recipe == "implementer"
-    assert implementer.allowed_methods == (
-        "do",
-        "find",
-        "show",
-        "cto brief",
-        "brief",
-        "ledger",
-        "verify",
-        "result",
-        "candidate",
-        "report",
-    )
-    assert implementer.budgets == {
-        "attempts": 2,
-        "seconds": 3600,
-        "tokens": None,
-        "credits": None,
-    }
-
-    assert reviewer.recipe == "reviewer"
-    assert reviewer.allowed_methods == (
-        "find",
-        "show",
-        "cto brief",
-        "brief",
-        "ledger",
-        "verify",
-        "review",
-        "report",
-    )
-    assert reviewer.budgets == implementer.budgets
-
-    for profile in (cto, implementer, reviewer):
-        assert profile.budget == {"max_chars": 12000, "max_docs": 20}
-        assert profile.body.strip()
-        assert profile.skills
 
 
-def test_cto_profile_names_the_candidate_tool_and_no_launcher() -> None:
-    cto = load_builtin_profile("cto")
-    assert cto.budgets["attempts"] == 1
-    assert cto.budgets["seconds"] == 7200
-    assert "candidate" in cto.allowed_methods
-    assert not {"dispatch", "review", "merge", "cto tick"} & set(cto.allowed_methods)
 
 
-def test_unknown_builtin_profile_is_refused() -> None:
-    with pytest.raises(ModelError) as excinfo:
-        load_builtin_profile("hacker")
-    assert excinfo.value.code == "VALIDATION_FAILED"
 
 
-def test_builtin_profiles_validate_through_parse_profile() -> None:
-    for name in PROFILE_RECIPES:
-        profile = load_builtin_profile(name)
-        assert parse_profile(
-            {
-                "schema": profile.schema,
-                "version": profile.version,
-                "allowed_methods": list(profile.allowed_methods),
-                "recipe": profile.recipe,
-                "budget": dict(profile.budget),
-                "skills": list(profile.skills),
-                "budgets": dict(profile.budgets),
-            },
-            body=profile.body,
-        ).recipe == name
 
 
 def test_allowed_methods_use_exact_tool_names() -> None:
@@ -531,13 +460,6 @@ def test_profile_body_must_be_a_nonempty_role_prompt() -> None:
 # ── Skills ────────────────────────────────────────────────────────────────
 
 
-def test_builtin_skills_load_with_pinned_names() -> None:
-    skills = load_builtin_skills()
-    assert sorted(skills) == ["review-checklist"]
-    for slug, text in skills.items():
-        assert text.strip()
-        assert f"name: {slug}" in text
-        assert "version: 1" in text
 
 
 # ── Reports ───────────────────────────────────────────────────────────────

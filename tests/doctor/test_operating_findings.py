@@ -103,18 +103,15 @@ def test_focus_ambiguous_names_the_candidates(
 
 
 def test_an_orphan_unit_is_a_warning(
-    operating_scrum_store: SimpleNamespace,
+    operating_waterfall_store: SimpleNamespace,
 ) -> None:
-    orphan = _add(
-        operating_scrum_store.store,
-        "story",
-        "Orphan",
-        rel=[f"part_of={operating_scrum_store.scope}"],
-    )
+    store = operating_waterfall_store.store
+    goal = _add(store, "goal", "Some goal")
+    orphan = _add(store, "deliverable", "Orphan", rel=[f"part_of={goal}"])
 
     issues = [
         issue
-        for issue in _doctor(operating_scrum_store.store)["issues"]
+        for issue in _doctor(store)["issues"]
         if issue["code"] == "orphan_unit"
     ]
 
@@ -123,14 +120,15 @@ def test_an_orphan_unit_is_a_warning(
 
 
 def test_an_empty_container_is_a_warning(
-    operating_scrum_store: SimpleNamespace,
+    operating_waterfall_store: SimpleNamespace,
 ) -> None:
-    empty = _add(operating_scrum_store.store, "sprint", "Empty sprint")
-    _move(operating_scrum_store.store, empty, "doing")
+    store = operating_waterfall_store.store
+    empty = _add(store, "phase", "Empty phase")
+    _move(store, empty, "designing")
 
     issues = [
         issue
-        for issue in _doctor(operating_scrum_store.store)["issues"]
+        for issue in _doctor(store)["issues"]
         if issue["code"] == "empty_container"
     ]
 
@@ -223,13 +221,12 @@ def test_an_outermost_hierarchy_preset_needs_a_root_placement(
 
 
 def test_execution_missing_then_failed_then_succeeded(
-    operating_video_store: SimpleNamespace,
+    operating_execution_store: SimpleNamespace,
 ) -> None:
-    store = operating_video_store.store
-    shot = operating_video_store.shot
-    for status in ("storyboard", "generating", "review"):
+    store = operating_execution_store.store
+    shot = operating_execution_store.shot
+    for status in ("doing", "review"):
         _move(store, shot, status)
-    record_result_for_test(store, shot, actor="cto")
     _move(store, shot, "approved")
 
     missing = _codes(store)

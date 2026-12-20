@@ -38,7 +38,6 @@ def _move(store: Path, slug: str, status: str) -> None:
     [
         ("operating_scrum_store", "story", "sprint", "story"),
         ("operating_waterfall_store", "deliverable", "phase", "deliverable"),
-        ("operating_video_store", "shot", "scene", "shot"),
     ],
 )
 def test_the_unit_is_the_default_parent(
@@ -62,7 +61,7 @@ def test_the_unit_is_the_default_parent(
 def test_an_unrelated_preset_stays_unparented(
     operating_video_store: SimpleNamespace,
 ) -> None:
-    added = _add(operating_video_store.store, "asset", "A plate")
+    added = _add(operating_video_store.store, "question", "A question")
 
     assert is_ok(added), added
     shown = _show(operating_video_store.store, added["value"]["slug"])
@@ -88,10 +87,10 @@ def test_an_explicit_relation_wins(
 
 
 def test_add_without_a_focus_refuses_and_names_the_relation(tmp_path: Path) -> None:
-    store = init_store(tmp_path / "quiet", "scrum")
-    _add(store, "sprint", "Not started")
+    store = init_store(tmp_path / "quiet", "waterfall")
+    _add(store, "phase", "Not started")
 
-    refused = _add(store, "story", "Orphan")
+    refused = _add(store, "deliverable", "Orphan")
 
     assert refused["ok"] is False
     assert refused["error"]["code"] == "NO_FOCUS"
@@ -103,7 +102,6 @@ def test_add_without_a_focus_refuses_and_names_the_relation(tmp_path: Path) -> N
     [
         ("operating_scrum_store", "story"),
         ("operating_waterfall_store", "deliverable"),
-        ("operating_video_store", "shot"),
     ],
 )
 def test_next_returns_the_operating_queue(
@@ -174,8 +172,8 @@ def test_brief_headline_names_the_focus(
         "value"
     ]
 
-    assert value["text"].startswith("Focus: Act one")
-    assert value["state"]["unit"]["preset"] == "shot"
+    assert value["text"].startswith("Focus: Sprint one")
+    assert value["state"]["unit"]["preset"] == "story"
     assert value["state"]["progress"]["total"] == 2
     assert value["state"]["progress"]["runs"] is None
 
@@ -186,11 +184,11 @@ def test_show_card_adds_the_operating_fields(
     shown = _show(operating_video_store.store, operating_video_store.shot)
     card = shown["card"]
 
-    assert card["preset_label"] == "Shot"
-    assert card["unit"] == "shot"
+    assert card["preset_label"] == "User story"
+    assert card["unit"] == "story"
     assert card["focus"]["slug"] == operating_video_store.scene
     assert card["operating"]["role"] == "unit"
-    assert "storyboard" in card["actions"]
+    assert "file-bug" in card["actions"]
 
 
 def test_the_model_command_returns_the_ir(
@@ -199,11 +197,11 @@ def test_the_model_command_returns_the_ir(
     value = invoke("model", {}, store=operating_video_store.store, actor="cto")["value"]
 
     assert value["neutral"] is False
-    assert value["model"]["unit"]["preset"] == "shot"
-    assert value["model"]["unit"]["workflow"] == "shot"
-    assert value["model"]["unit"]["label"] == "Shot"
-    assert value["model"]["queue"]["presets"] == ["shot"]
-    assert value["unit"]["workflow"] == "shot"
+    assert value["model"]["unit"]["preset"] == "story"
+    assert value["model"]["unit"]["workflow"] == "sprint"
+    assert value["model"]["unit"]["label"] == "User story"
+    assert value["model"]["queue"]["presets"] == ["story", "task", "bug"]
+    assert value["unit"]["workflow"] == "sprint"
     assert value["focus"]["state"] == "resolved"
     assert value["digests"]["semantic"]
     assert value["digests"]["presentation"]
@@ -307,7 +305,7 @@ def test_the_worker_card_carries_the_focus_breadcrumb(
     context = Context(
         store=store,
         manifest=load_manifest(store),
-        pack=load_pack("video", store),
+        pack=load_pack("scrum", store),
         actor="cto",
     )
     card = surface.card(context, operating_video_store.shot)
@@ -315,4 +313,4 @@ def test_the_worker_card_carries_the_focus_breadcrumb(
 
     assert "focus:" in text
     assert "actions:" in text
-    assert "storyboard" in text
+    assert "file-bug" in text

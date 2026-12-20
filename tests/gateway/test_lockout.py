@@ -22,7 +22,7 @@ GOAL = "ship-invoicing"
 def unapproved_store(tmp_path: Path, answers: Path) -> Path:
     result = invoke(
         "init",
-        {"dir": str(tmp_path), "answers_file": str(answers), "confirm": "APPROVE charter"},
+        {"dir": str(tmp_path), "answers_file": str(answers), "pack": "scrum", "confirm": "APPROVE charter"},
         actor="human",
     )
     assert is_ok(result), result

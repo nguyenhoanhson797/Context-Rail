@@ -14,7 +14,7 @@ from context_rail.model.errors import ModelError
 from context_rail.model.pack import load_pack
 
 BASE: dict[str, Any] = {
-    "name": "basic",
+    "name": "scrum",
     "version": 1,
     "statuses": {"todo": "not_started", "doing": "active", "done": "done"},
     "initial": "todo",
@@ -50,10 +50,10 @@ ACTION: dict[str, Any] = {
 def _load(tmp_path: Path, action: dict[str, Any], name: str = "finish") -> Any:
     payload = copy.deepcopy(BASE)
     payload["actions"] = {name: action}
-    path = tmp_path / "packs" / "basic" / "pack.yaml"
+    path = tmp_path / "packs" / "scrum" / "pack.yaml"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(yaml.safe_dump(payload, sort_keys=False), encoding="utf-8")
-    return load_pack("basic", tmp_path)
+    return load_pack("scrum", tmp_path)
 
 
 def test_an_action_parses_with_its_full_shape(tmp_path: Path) -> None:

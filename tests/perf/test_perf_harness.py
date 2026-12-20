@@ -29,7 +29,7 @@ def run_baseline(store: Path, *, n: int = 1000) -> dict[str, Any]:
 
     store_root = Path(store)
     generated = make_store(store_root, n)
-    pack = load_pack("basic", generated)
+    pack = load_pack("scrum", generated)
 
     start = time.perf_counter()
     ix = Index.open(generated, pack)

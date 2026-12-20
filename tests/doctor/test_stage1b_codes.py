@@ -93,7 +93,7 @@ def _picture(tmp_path: Path, answers: Path, name: str, *, git: bool = False) -> 
         (project / "README.md").write_text("fixture\n", encoding="utf-8", newline="\n")
     result = invoke(
         "init",
-        {"dir": str(project), "answers_file": str(answers), "confirm": "APPROVE charter"},
+        {"dir": str(project), "answers_file": str(answers), "pack": "scrum", "confirm": "APPROVE charter"},
         actor="human",
     )
     assert is_ok(result), result
@@ -102,6 +102,14 @@ def _picture(tmp_path: Path, answers: Path, name: str, *, git: bool = False) -> 
         run_git(project, "init", "-b", "main")
         run_git(project, "add", "-A")
         run_git(project, "commit", "-m", "picture")
+    sprint = invoke("add", {"preset": "sprint", "title": "Sprint one"}, store=store, actor="cto")
+    assert is_ok(sprint), sprint
+    sprint_path = store / sprint["value"]["path"]
+    sprint_path.write_text(
+        sprint_path.read_text(encoding="utf-8").replace("status: todo", "status: doing", 1),
+        encoding="utf-8",
+        newline="\n",
+    )
     return project, store
 
 
@@ -373,7 +381,7 @@ def store_for_code(
     store = skill_store if request.param == "adapter_modified" else builder(
         tmp_path, answers, store_factory
     )
-    pack = load_pack("basic", store)
+    pack = load_pack("scrum", store)
     index = Index.open(store, pack)
     index.sync()
     try:
@@ -622,7 +630,7 @@ def test_a_legitimate_human_close_on_a_require_human_charter_is_doctor_clean(
     record_result_for_test(store, item, actor="implementer", commit=candidate)
     notes_file = tmp_path / "human-review.md"
     notes_file.write_text(
-        "## Summary\nReviewed.\n\n## Findings\nNone.\n\n## Evidence\nCheck passed.\n\n## Verdict\nApproved.\n",
+        "## Summary\nReviewed.\n\n## Acceptance assessment\nMet.\n\n## Design assessment\nSound.\n\n## Evidence\nCheck passed.\n\n## Open issues\nNone.\n\n## Verdict\nApproved.\n",
         encoding="utf-8",
         newline="\n",
     )

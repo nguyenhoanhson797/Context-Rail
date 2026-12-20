@@ -101,7 +101,7 @@ def answers_data(**over: Any) -> dict[str, Any]:
         ],
         "wont": [{"title": "Tax engine", "reason": "Accountant handles it."}],
         "charter": minimal_charter(),
-        "pack": "small",
+        "pack": "scrum",
     }
     base.update(over)
     return base
@@ -540,7 +540,7 @@ def test_answers_pack_must_be_a_non_empty_string() -> None:
     with pytest.raises(ModelError):
         parse_answers(answers_data(pack=""))
 
-    assert parse_answers(answers_data())["pack"] == "small"
+    assert parse_answers(answers_data())["pack"] == "scrum"
 
 
 def test_answers_return_the_validated_picture() -> None:

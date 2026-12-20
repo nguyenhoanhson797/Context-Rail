@@ -164,6 +164,6 @@ def test_plan_finds_profiles_packs_and_charter(approved_store: Path) -> None:
 
     rels = {change.rel for change in changes}
     assert "workspace/profiles/implementer/profile.md" in rels
-    assert "packs/basic/pack.yaml" in rels
+    assert "packs/scrum/pack.yaml" in rels
     assert "charter.md" in rels
     assert plan_upgrade(approved_store, manifest) == changes

@@ -728,7 +728,7 @@ def _collect_results(results: Any, n: int) -> list[dict[str, Any]]:
     return collected
 
 
-def init_store(tmp_path: Path, pack: str = "basic") -> Path:
+def init_store(tmp_path: Path, pack: str = "scrum") -> Path:
     """Create a fresh store under ``tmp_path`` and return its directory."""
     from context_rail.gateway.gateway import invoke
 
@@ -751,7 +751,7 @@ def write_pack(store: Path, name: str, document: dict[str, Any]) -> Path:
     return path
 
 
-def compiled_model(store: Path, name: str = "basic") -> Any:
+def compiled_model(store: Path, name: str = "scrum") -> Any:
     """Load a pack and its ``surface.yaml`` and return the compiled ProjectModel.
 
     No index is opened, so a test can compile a pack in isolation.
@@ -1093,17 +1093,40 @@ def loop_review(
     )
 
 
+_GENERIC_RESULT_TEMPLATES = {
+    "result.md": (
+        "# {title}\n\n"
+        "## Summary\n\n"
+        "## Findings\n\n"
+        "## Decisions\n\n"
+        "## Evidence\n\n"
+        "## Next steps\n"
+    ),
+    "review-result.md": (
+        "# {title}\n\n"
+        "## Summary\n\n"
+        "## Findings\n\n"
+        "## Evidence\n\n"
+        "## Verdict\n"
+    ),
+}
+
+
 def copy_pack_templates(store: Path, name: str) -> None:
     """Copy the built-in Markdown templates into a store-local pack."""
 
     templates = Path(store) / "packs" / name / "templates"
     templates.mkdir(parents=True, exist_ok=True)
-    source = resources.files("context_rail").joinpath("packs", "basic", "templates")
+    source = resources.files("context_rail").joinpath("packs", "scrum", "templates")
     for item in source.iterdir():
         if item.name.endswith(".md"):
             templates.joinpath(item.name).write_text(
                 item.read_text(encoding="utf-8"), encoding="utf-8", newline="\n"
             )
+    for filename, body in _GENERIC_RESULT_TEMPLATES.items():
+        templates.joinpath(filename).write_text(
+            body, encoding="utf-8", newline="\n"
+        )
 
 
 def workflow_pack_document(name: str = "twoways") -> dict[str, Any]:
@@ -1231,6 +1254,76 @@ def init_result_store(tmp_path: Path, *, approve: bool = True) -> Path:
         "assessment": "records/assessments/{field:workflow_name}/{about.slug}/{id}.md",
     }
     return init_pack_store(tmp_path, document, layout=layout, approve=approve)
+
+
+def execution_pack_document(name: str = "studio") -> dict[str, Any]:
+    """A version-2 pack declaring one execution action (``render``) on ``shot``."""
+    return {
+        "name": name,
+        "version": 2,
+        "statuses": {
+            "draft": "not_started",
+            "doing": "active",
+            "review": "active",
+            "approved": "done",
+            "blocked": "blocked",
+            "dropped": "dropped",
+        },
+        "initial": "draft",
+        "transitions": {
+            "draft": ["doing", "dropped"],
+            "doing": ["review", "blocked", "dropped"],
+            "review": ["approved", "doing", "blocked", "dropped"],
+            "approved": ["doing"],
+            "blocked": ["doing", "review", "dropped"],
+            "dropped": ["draft"],
+        },
+        "presets": {
+            "goal": {"primitive": "item", "tags": ["goal"], "container": True},
+            "scope": {"primitive": "item", "tags": ["scope"], "container": True},
+            "scene": {"primitive": "item", "tags": ["scene"], "container": True},
+            "shot": {"primitive": "item", "tags": ["shot"], "container": False},
+            "risk": {"primitive": "item", "tags": ["risk"], "container": False},
+            "note": {"primitive": "note", "tags": []},
+            "decision": {"primitive": "record", "tags": ["decision"]},
+            "event": {"primitive": "record", "tags": ["event"]},
+            "check": {"primitive": "check", "tags": []},
+            "charter": {"primitive": "policy", "tags": []},
+            "vision": {"primitive": "note", "tags": []},
+            "wont": {"primitive": "note", "tags": []},
+            "skill": {"primitive": "note", "tags": []},
+            "cto": {"primitive": "actor", "tags": []},
+            "profile": {"primitive": "actor", "tags": []},
+        },
+        "policy": {"stuck_hours": 24},
+        "actions": {
+            "render": {
+                "on": "shot",
+                "from": ["approved"],
+                "tool": "next",
+                "args": {"item": "{item}"},
+                "use_when": "an approved shot needs its final render",
+                "version": 1,
+            }
+        },
+        "operating": {
+            "version": 1,
+            "unit": "shot",
+            "hierarchy": [{"preset": "scene"}],
+            "focus": {
+                "preset": "scene",
+                "category": "active",
+                "resolve": "unique",
+            },
+            "queue": {"presets": ["shot"], "require": "transition", "focus": "priority"},
+            "progress": {
+                "group": "scene",
+                "of": ["shot"],
+                "complete": {"category": "done"},
+            },
+            "execution": {"actions": ["render"]},
+        },
+    }
 
 
 def record_result_for_test(
@@ -1849,24 +1942,32 @@ Work the item.
 def write_legacy_runtime_files(store: Path) -> None:
     """Make a store look like one written before the engine became runtime neutral.
 
-    The implementer profile gains runtime keys, a local ``basic`` pack carries the
+    The implementer profile gains runtime keys, a local ``scrum`` pack carries the
     dispatch flag, a merge flag and ``policy.retries``, and the charter forgets
     ``reviewer_different_model``.
     """
+    import shutil
+
     store = Path(store)
     profile = store / "workspace" / "profiles" / "implementer" / "profile.md"
     profile.parent.mkdir(parents=True, exist_ok=True)
     profile.write_text(LEGACY_PROFILE, encoding="utf-8", newline="\n")
-    text = (
-        resources.files("context_rail")
-        .joinpath("packs", "basic", "pack.yaml")
-        .read_text(encoding="utf-8")
-    )
-    document = yaml.safe_load(text)
-    document["policy"]["retries"] = 1
-    document["execution"] = {"doing": {"dispatch": False, "merge": True}}
-    document.pop("results", None)
-    write_pack(store, "basic", document)
+    local = store / "packs" / "scrum"
+    if not (local / "pack.yaml").is_file():
+        local.mkdir(parents=True, exist_ok=True)
+        source = Path(str(resources.files("context_rail").joinpath("packs", "scrum")))
+        shutil.copytree(source, local, dirs_exist_ok=True)
+        document = yaml.safe_load((local / "pack.yaml").read_text(encoding="utf-8"))
+        document["policy"]["retries"] = 1
+        document["execution"] = {
+            **(document.get("execution") or {}),
+            "doing": {"dispatch": False, "merge": True},
+        }
+        document.pop("results", None)
+        for workflow in (document.get("workflows") or {}).values():
+            if isinstance(workflow, dict):
+                workflow.pop("results", None)
+        write_pack(store, "scrum", document)
     charter = store / "charter.md"
     lines = charter.read_text(encoding="utf-8").replace("\r\n", "\n").split("\n")
     kept = [line for line in lines if not line.startswith("reviewer_different_model")]

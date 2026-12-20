@@ -137,6 +137,7 @@ def test_an_attested_agent_initialises_from_an_answers_file(
         {
             "dir": str(tmp_path / "attested-init"),
             "answers_file": str(answers),
+            "pack": "scrum",
             "confirm": "APPROVE charter",
             "confirmer": "Ada",
             "approved_by": "Ada",

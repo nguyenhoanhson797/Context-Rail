@@ -85,7 +85,7 @@ def commit_all(root: Path, message: str) -> str:
 def make_child_repo(
     root: Path,
     name: str,
-    pack: str = "basic",
+    pack: str = "scrum",
     *,
     roles: bool = False,
 ) -> SimpleNamespace:
@@ -176,15 +176,15 @@ def make_child_repo(
 
 
 def make_master_repo(root: Path) -> SimpleNamespace:
-    """Create an approved git-backed master ``basic`` store with ``slice-a``."""
+    """Create an approved git-backed master ``scrum`` store with ``slice-a``."""
     master_root = Path(root) / "master"
     master_root.mkdir(parents=True, exist_ok=True)
-    answers = _answers_file(master_root, "basic")
+    answers = _answers_file(master_root, "scrum")
     created = invoke(
         "init",
         {
             "dir": str(master_root),
-            "pack": "basic",
+            "pack": "scrum",
             "answers_file": str(answers),
             "confirm": "APPROVE charter",
         },

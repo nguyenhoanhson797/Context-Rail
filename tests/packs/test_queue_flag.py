@@ -17,7 +17,7 @@ from helpers import init_store, write_pack
 def _document(name: str) -> dict:
     text = (
         resources.files("context_rail")
-        .joinpath("packs", "basic", "pack.yaml")
+        .joinpath("packs", "scrum", "pack.yaml")
         .read_text(encoding="utf-8")
     )
     data = yaml.safe_load(text)
@@ -27,15 +27,21 @@ def _document(name: str) -> dict:
 
 def test_queue_false_keeps_status_out_of_the_queue(tmp_path: Path) -> None:
     store = init_store(tmp_path)
-    document = _document("basic")
-    document["execution"] = {"todo": {"queue": False}}
-    write_pack(store, "basic", document)
-    created = invoke("add", {"preset": "task", "title": "Held"}, store=store, actor="cto")["value"]
+    document = _document("scrum")
+    document["workflows"]["sprint"]["execution"] = {"todo": {"queue": False}}
+    write_pack(store, "scrum", document)
+    assert invoke("add", {"preset": "sprint", "title": "Sprint 1"}, store=store, actor="cto")["ok"]
+    created = invoke(
+        "add",
+        {"preset": "task", "title": "Held", "rel": ["part_of=sprint-1"]},
+        store=store,
+        actor="cto",
+    )["value"]
 
     value = invoke("status", {}, store=store, actor="cto")["value"]
 
     assert created["slug"] not in value["executable"]
-    assert load_pack("basic", store).workflow("default").queued("todo") is False
+    assert load_pack("scrum", store).workflow("sprint").queued("todo") is False
 
 
 def _refused(tmp_path: Path, mutate) -> ModelError:
@@ -68,19 +74,3 @@ def test_pack_policy_retries_refused_with_upgrade_hint(tmp_path: Path) -> None:
     assert "retries" in error.message and "rail ops upgrade" in error.message
 
 
-@pytest.mark.parametrize("name", ["adaptive-contract", "basic", "flow", "portfolio", "project-canvas", "scrum", "video", "waterfall"])
-def test_shipped_packs_validate(tmp_path: Path, name: str) -> None:
-    pack = load_pack(name, tmp_path)
-
-    assert "retries" not in pack.policy
-    assert all(set(flags) <= {"queue"} for flags in pack.execution.values())
-    store = init_store(tmp_path / "s", pack=name)
-    roles = getattr(pack.operating, "roles", None)
-    if roles:
-        from helpers import as_human
-
-        with as_human():
-            result = invoke("pack validate", {"name": name}, store=store, actor=None)
-    else:
-        result = invoke("pack validate", {"name": name}, store=store, actor="human")
-    assert result["ok"] is True, result

@@ -118,11 +118,11 @@ def test_the_cursor_and_counts_follow_categories(tmp_path: Path) -> None:
 
 
 def test_the_snapshot_carries_actors_skills_and_charter(tmp_path: Path) -> None:
-    store = init_store(tmp_path, "basic")
+    store = init_store(tmp_path, "scrum")
     context = Context(
         store=store,
         manifest=load_manifest(store),
-        pack=load_pack("basic", store),
+        pack=load_pack("scrum", store),
         actor="cto",
     )
     try:

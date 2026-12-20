@@ -97,7 +97,9 @@ def test_an_explicit_order_still_wins(tmp_path: Path) -> None:
         .joinpath("packs", "scrum", "pack.yaml")
         .read_text(encoding="utf-8")
     )
-    document["operating"]["hierarchy"][0]["order"] = "title"
+    for level in document["operating"]["hierarchy"]:
+        if level["preset"] == "sprint":
+            level["order"] = "title"
     write_pack(store, "scrum", document)
 
     context = Context(

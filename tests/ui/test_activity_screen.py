@@ -44,5 +44,5 @@ def test_the_feed_reads_the_recorded_event_fields() -> None:
 
 def test_the_feed_never_invents_a_pack_branch() -> None:
     body = _activity()
-    for name in ("scrum", "waterfall", "video"):
+    for name in ("scrum", "waterfall"):
         assert not re.search(rf"['\"]{name}['\"]", body), name

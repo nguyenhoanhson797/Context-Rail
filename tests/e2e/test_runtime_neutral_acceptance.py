@@ -92,7 +92,16 @@ def test_name_mode_item_reaches_done_without_any_agent(
 
     rev_notes = tmp_path / "review-notes.md"
     rev_notes.write_text(
-        result_body(["Summary", "Findings", "Evidence", "Verdict"]),
+        result_body(
+            [
+                "Summary",
+                "Acceptance assessment",
+                "Design assessment",
+                "Evidence",
+                "Open issues",
+                "Verdict",
+            ]
+        ),
         encoding="utf-8",
         newline="\n",
     )
@@ -120,7 +129,16 @@ def test_name_mode_item_reaches_done_without_any_agent(
     prod_res2 = record_result_for_test(store, leaf_item.slug, actor="dev", commit=tip)
     rev_notes2 = tmp_path / "review-notes-2.md"
     rev_notes2.write_text(
-        result_body(["Summary", "Findings", "Evidence", "Verdict"]),
+        result_body(
+            [
+                "Summary",
+                "Acceptance assessment",
+                "Design assessment",
+                "Evidence",
+                "Open issues",
+                "Verdict",
+            ]
+        ),
         encoding="utf-8",
         newline="\n",
     )

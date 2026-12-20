@@ -348,7 +348,9 @@ def test_the_model_omits_documents_outside_reach(role_store: SimpleNamespace) ->
     model = as_seat(role_store.store, role_store.orders_seat, "model", {})
 
     assert is_ok(model), model
-    group = model["value"]["hierarchy"][0]
+    group = next(
+        entry for entry in model["value"]["hierarchy"] if entry["preset"] == "sprint"
+    )
     shown = {item["slug"] for item in group["items"]}
     assert group["omitted_outside_reach"] == 1
     assert role_store.billing not in shown

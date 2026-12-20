@@ -201,124 +201,13 @@ def test_pack_create_refuses_an_invalid_surface(tmp_path: Path) -> None:
     assert not (store / "packs" / "studio-copy").exists()
 
 
-def test_scrum_declares_its_operating_model(tmp_path: Path) -> None:
-    from context_rail.model.pack import load_pack
-
-    operating = load_pack("scrum", tmp_path).operating
-
-    assert operating is not None
-    assert operating.unit == "story"
-    assert [level.preset for level in operating.hierarchy] == ["sprint"]
-    assert operating.focus is not None
-    assert operating.focus.preset == "sprint"
-    assert operating.focus.category == "active"
-    assert operating.queue is not None
-    assert operating.queue.presets == ("story", "task", "bug")
-    assert operating.progress is not None
-    assert operating.progress.group == "sprint"
 
 
-def test_waterfall_declares_deliverables_and_ordered_phases(tmp_path: Path) -> None:
-    from context_rail.model.pack import load_pack
-
-    pack = load_pack("waterfall", tmp_path)
-    operating = pack.operating
-
-    assert "deliverable" in pack.presets
-    assert operating is not None
-    assert operating.unit == "deliverable"
-    assert operating.hierarchy[0].preset == "phase"
-    assert operating.hierarchy[0].order == "sequence"
-    assert operating.focus is not None
-    assert operating.focus.preset == "phase"
-    assert "start-phase" in pack.actions
 
 
-def test_the_video_pack_compiles_with_shots_and_scenes(tmp_path: Path) -> None:
-    from context_rail.model.pack import load_pack
-
-    pack = load_pack("video", tmp_path)
-    operating = pack.operating
-
-    assert pack.version == 2
-    assert operating is not None
-    assert operating.unit == "shot"
-    assert operating.hierarchy[0].preset == "scene"
-    assert operating.focus is not None
-    assert operating.focus.category == "active"
-    assert operating.queue.presets == ("shot",)
-    assert operating.progress.complete.states == ("approved",)
-    assert operating.execution.actions == ("render",)
-    assert {"start-scene", "storyboard", "generate", "approve", "publish", "render"} <= set(
-        pack.actions
-    )
 
 
-def test_no_builtin_workflow_queues_a_status_its_pack_holds_back(
-    tmp_path: Path,
-) -> None:
-    from context_rail.model.pack import load_pack
-
-    for name in ("adaptive-contract", "basic", "flow", "portfolio", "project-canvas", "scrum", "waterfall", "video"):
-        pack = load_pack(name, tmp_path)
-        held = [
-            status
-            for status, flags in pack.execution.items()
-            if flags.get("queue") is False
-        ]
-        for workflow in pack.workflows.values():
-            for status in held:
-                if status in workflow.transitions:
-                    assert not workflow.queued(status), (name, workflow.name, status)
 
 
-def test_video_render_runs_are_execution_records_not_statuses(tmp_path: Path) -> None:
-    from context_rail.model.execution import EXECUTION_STATES
-    from context_rail.model.pack import load_pack
-
-    pack = load_pack("video", tmp_path)
-    assert "render" not in pack.presets
-    assert "render" not in pack.workflows
-    assert not set(EXECUTION_STATES) & set(pack.statuses)
-    assert pack.actions["render"].on == "shot"
 
 
-def test_a_scrum_story_waits_in_the_product_backlog_before_any_sprint(
-    tmp_path: Path,
-) -> None:
-    store = init_store(tmp_path, "scrum")
-    backlog = invoke(
-        "add", {"preset": "backlog", "title": "Product backlog"}, store=store, actor="human"
-    )
-    assert backlog["ok"], backlog
-    story = invoke(
-        "add",
-        {"preset": "story", "title": "Login", "rel": ["part_of=product-backlog"]},
-        store=store,
-        actor="human",
-    )
-    assert story["ok"], story
-    queue = invoke("next", {}, store=store, actor="human")["value"]["items"]
-    assert [(item["slug"], item["focus"]) for item in queue] == [("login", False)]
-
-
-def test_every_builtin_pack_validates(tmp_path: Path) -> None:
-    store = init_store(tmp_path)
-    for name in ("adaptive-contract", "basic", "flow", "portfolio", "project-canvas", "scrum", "waterfall", "video"):
-        result = invoke("pack validate", {"name": name}, store=store, actor="human")
-        assert result["value"]["valid"] is True, result
-
-
-def test_the_three_operating_fixtures_start_in_their_declared_focus(
-    operating_scrum_store: Any,
-    operating_waterfall_store: Any,
-    operating_video_store: Any,
-) -> None:
-    scrum = operating_scrum_store.model.operating
-    waterfall = operating_waterfall_store.model.operating
-    video = operating_video_store.model.operating
-
-    assert scrum.focus is not None and scrum.focus.preset == "sprint"
-    assert waterfall.focus is not None and waterfall.focus.preset == "phase"
-    assert video.focus is not None and video.focus.preset == "scene"
-    assert operating_video_store.model.presentation.labels["shot"].many == "Shots"

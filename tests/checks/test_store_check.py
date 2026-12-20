@@ -110,12 +110,12 @@ def _move_child_item(child: Any, status: str) -> None:
 def test_declare_refuses_master_outside_git(tmp_path: Path) -> None:
     plain_dir = tmp_path / "plain"
     plain_dir.mkdir(parents=True, exist_ok=True)
-    answers = _answers_file(plain_dir, "basic")
+    answers = _answers_file(plain_dir, "scrum")
     created = invoke(
         "init",
         {
             "dir": str(plain_dir),
-            "pack": "basic",
+            "pack": "scrum",
             "answers_file": str(answers),
             "confirm": "APPROVE charter",
         },
@@ -423,7 +423,7 @@ def test_verify_fails_for_an_unknown_child_pack_version(tmp_path: Path) -> None:
     local_pack = child.store / "packs" / "future" / "pack.yaml"
     local_pack.parent.mkdir(parents=True, exist_ok=True)
     basic_yaml = yaml.safe_load(
-        (Path(__file__).resolve().parents[2] / "src" / "context_rail" / "packs" / "basic" / "pack.yaml").read_text(
+        (Path(__file__).resolve().parents[2] / "src" / "context_rail" / "packs" / "scrum" / "pack.yaml").read_text(
             encoding="utf-8"
         )
     )
@@ -666,12 +666,12 @@ def test_verify_fails_closed_for_unborn_child_head(tmp_path: Path) -> None:
     master = make_master_repo(tmp_path)
     child_root = tmp_path / "unborn-child"
     child_root.mkdir(parents=True, exist_ok=True)
-    answers = _answers_file(child_root, "basic")
+    answers = _answers_file(child_root, "scrum")
     created = invoke(
         "init",
         {
             "dir": str(child_root),
-            "pack": "basic",
+            "pack": "scrum",
             "answers_file": str(answers),
             "confirm": "APPROVE charter",
         },

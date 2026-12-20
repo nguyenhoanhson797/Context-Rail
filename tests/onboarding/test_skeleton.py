@@ -14,7 +14,7 @@ def _args(tmp_path: Path, **overrides: object) -> dict[str, object]:
     return {
         "dir": str(tmp_path),
         "root": "context-rail",
-        "pack": "basic",
+        "pack": "scrum",
         "key": None,
         **overrides,
     }
@@ -41,7 +41,7 @@ def test_skeleton_resumes_without_rewriting(tmp_path: Path) -> None:
     assert second["state"] == "unchanged"
     assert second["written"] == []
     assert (tmp_path / "context-rail" / "rail.yaml").read_bytes() == before
-    assert first["pack"] == second["pack"] == "basic"
+    assert first["pack"] == second["pack"] == "scrum"
 
 
 def test_skeleton_refuses_a_different_pack(tmp_path: Path) -> None:
@@ -51,24 +51,24 @@ def test_skeleton_refuses_a_different_pack(tmp_path: Path) -> None:
     with pytest.raises(WriteRefused) as refused:
         skeleton(
             None,
-            _args(tmp_path, pack="flow"),
+            _args(tmp_path, pack="waterfall"),
             "human",
             allow_existing=True,
         )
 
     assert refused.value.code == "CONFLICT"
-    assert refused.value.details == {"stored": "basic", "requested": "flow"}
+    assert refused.value.details == {"stored": "scrum", "requested": "waterfall"}
     assert (tmp_path / "context-rail" / "rail.yaml").read_bytes() == before
 
 
 def test_skeleton_uses_the_store_pack_when_none_is_named(tmp_path: Path) -> None:
-    skeleton(None, _args(tmp_path, pack="flow"), "human", allow_existing=True)
+    skeleton(None, _args(tmp_path, pack="waterfall"), "human", allow_existing=True)
 
     result = skeleton(
         None, _args(tmp_path, pack=None), "human", allow_existing=True
     )
 
-    assert result["pack"] == "flow"
+    assert result["pack"] == "waterfall"
     assert result["state"] == "unchanged"
 
 
@@ -78,21 +78,6 @@ def test_an_unknown_pack_is_not_found(tmp_path: Path) -> None:
 
     assert refused.value.code == "NOT_FOUND"
     assert refused.value.details == {"pack": "nope"}
-
-
-def test_skeleton_accepts_a_deprecated_pack_alias(tmp_path: Path) -> None:
-    skeleton(None, _args(tmp_path), "human", allow_existing=True)
-    manifest = tmp_path / "context-rail" / "rail.yaml"
-    manifest.write_text(
-        manifest.read_text(encoding="utf-8").replace("pack: basic", "pack: small"),
-        encoding="utf-8",
-    )
-    before = manifest.read_bytes()
-
-    result = skeleton(None, _args(tmp_path), "human", allow_existing=True)
-
-    assert result["state"] == "unchanged"
-    assert manifest.read_bytes() == before
 
 
 def test_skeleton_refuses_a_malformed_existing_manifest(tmp_path: Path) -> None:

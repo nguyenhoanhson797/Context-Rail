@@ -102,12 +102,4 @@ def test_engine_graph_check_modes_match_the_model() -> None:
         assert f"<span>{mode}</span>" in body or f"<code>{mode}</code>" in body, mode
 
 
-def test_guides_name_all_builtin_packs(tmp_path: Path) -> None:
-    from context_rail.store.packs import pack_origins
-
-    packs = sorted(pack_origins(tmp_path))
-    for path in GUIDES:
-        body = _guide_text(path)
-        for pack in packs:
-            assert pack in body, (path.name, pack)
 

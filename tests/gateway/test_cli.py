@@ -36,7 +36,9 @@ def test_cli_version_prints_the_package_version(tmp_path: Path) -> None:
 
 
 def _init(tmp_path: Path, *, approve: bool = True) -> Path:
-    result = invoke("init", {"dir": str(tmp_path), "scaffold": True}, actor="human")
+    result = invoke(
+        "init", {"dir": str(tmp_path), "pack": "scrum", "scaffold": True}, actor="human"
+    )
     assert is_ok(result), result
     store = tmp_path / "context-rail"
     if approve:
@@ -174,7 +176,9 @@ def test_cli_help_does_not_import_yaml_or_sqlite():
 
 
 def test_cli_init_add_show_move_roundtrip(tmp_path):
-    init = run_cli(tmp_path, "--actor", "human", "init", "--dir", str(tmp_path))
+    init = run_cli(
+        tmp_path, "--actor", "human", "init", "--dir", str(tmp_path), "--pack", "scrum"
+    )
     assert init.returncode == 0, init.stdout
     assert _json(init)["value"]["store"] == str((tmp_path / "context-rail").resolve())
     approve_store(tmp_path / "context-rail")
@@ -555,6 +559,8 @@ def test_cli_init_answers_file_writes_the_picture(tmp_path, answers):
         str(tmp_path),
         "--answers-file",
         str(answers),
+        "--pack",
+        "scrum",
         "--confirm",
         "APPROVE charter",
     )

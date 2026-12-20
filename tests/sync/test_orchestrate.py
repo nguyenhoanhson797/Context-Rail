@@ -188,7 +188,7 @@ def _rooted_repo(tmp_path):
     root.mkdir()
     created = invoke(
         "init",
-        {"dir": str(root), "root": ".", "pack": "basic", "scaffold": True},
+        {"dir": str(root), "root": ".", "pack": "scrum", "scaffold": True},
         actor="human",
     )
     assert is_ok(created), created

@@ -51,7 +51,7 @@ def _move(store: Path, slug: str, status: str, *, actor: str = "cto") -> dict[st
 def _strip_shipped_result_layout_and_copy_old_pack(
     store: Path,
     *,
-    pack_name: str = "basic",
+    pack_name: str = "scrum",
     drop_presets: tuple[str, ...] = ("result", "review-result"),
 ) -> None:
     manifest_path = store / "rail.yaml"
@@ -79,21 +79,21 @@ def test_upgrade_dry_run_and_confirm_adopt_missing_result_artifacts_for_shipped_
     assert shipped is not None
     assert "rail.yaml" in shipped["seeded"] or "rail.yaml" in shipped["adopted"]
     assert set(shipped["placements"]["added"]) == {"result", "review-result"}
-    assert "packs/basic/templates/result.md" in shipped["seeded"]
-    assert "packs/basic/templates/review-result.md" in shipped["seeded"]
+    assert "packs/scrum/templates/result.md" in shipped["seeded"]
+    assert "packs/scrum/templates/review-result.md" in shipped["seeded"]
     assert any("approve charter" in step for step in dry["value"]["next"])
 
     applied = _upgrade(approved_store, confirm=PHRASE)
 
     assert is_ok(applied), applied
-    assert (approved_store / "packs/basic/templates/result.md").is_file()
-    assert (approved_store / "packs/basic/templates/review-result.md").is_file()
+    assert (approved_store / "packs/scrum/templates/result.md").is_file()
+    assert (approved_store / "packs/scrum/templates/review-result.md").is_file()
     manifest = load_manifest(approved_store)
     assert manifest.preset_placement["result"] == (
-        "records/results/{field:workflow_name}/{about.slug}/{id}.md"
+        "records/sprint-results/{field:workflow_name}/{about.slug}/{id}.md"
     )
     assert manifest.preset_placement["review-result"] == (
-        "records/result-reviews/{field:workflow_name}/{about.slug}/{id}.md"
+        "records/sprint-reviews/{field:workflow_name}/{about.slug}/{id}.md"
     )
 
     # Second upgrade is idempotent and changes nothing.
@@ -135,7 +135,7 @@ def test_upgrade_preserves_custom_guidance_templates_placements_and_old_record_p
     )
     original_profile_bytes = custom_profile.read_bytes()
 
-    custom_tpl = approved_store / "packs/basic/templates/result.md"
+    custom_tpl = approved_store / "packs/scrum/templates/result.md"
     custom_tpl.parent.mkdir(parents=True, exist_ok=True)
     custom_tpl.write_text("# {title}\n\n## CustomOnly\n", encoding="utf-8", newline="\n")
     original_tpl_bytes = custom_tpl.read_bytes()
@@ -154,16 +154,16 @@ def test_upgrade_preserves_custom_guidance_templates_placements_and_old_record_p
     assert manifest.preset_placement["result"] == custom_placement
     assert (
         manifest.preset_placement["review-result"]
-        == "records/result-reviews/{field:workflow_name}/{about.slug}/{id}.md"
+        == "records/sprint-reviews/{field:workflow_name}/{about.slug}/{id}.md"
     )
-    assert (approved_store / "packs/basic/templates/review-result.md").is_file()
+    assert (approved_store / "packs/scrum/templates/review-result.md").is_file()
 
     shipped = upgraded["value"]["shipped"]
     assert any(row["path"] == "workspace/profiles/implementer/profile.md" for row in shipped["customized"])
-    assert any(row["path"] == "packs/basic/templates/result.md" for row in shipped["customized"])
+    assert any(row["path"] == "packs/scrum/templates/result.md" for row in shipped["customized"])
     assert any(row["path"] == "rail.yaml:presets.result" for row in shipped["customized"])
     assert any(
-        "packs/basic/templates/result.md" in hint["path"]
+        "packs/scrum/templates/result.md" in hint["path"]
         and "Summary" in hint["message"]
         for hint in shipped["repair_hints"]
     )

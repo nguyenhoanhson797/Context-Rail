@@ -373,7 +373,7 @@ def test_changing_the_check_definition_makes_the_verdict_stale(
 def test_verify_is_locked_out_before_approval(tmp_path: Path, answers: Path) -> None:
     created = invoke(
         "init",
-        {"dir": str(tmp_path), "answers_file": str(answers), "confirm": "APPROVE charter"},
+        {"dir": str(tmp_path), "answers_file": str(answers), "pack": "scrum", "confirm": "APPROVE charter"},
         actor="human",
     )
     assert is_ok(created), created

@@ -17,7 +17,7 @@ IMPLEMENTER = "implementer"
 REVIEWER_PROFILE = "workspace/profiles/reviewer/profile.md"
 LEAN_TESTING_NOTE = "workspace/profiles/implementer/skills/lean-testing.md"
 PROFILE_LINE = (
-    "You complete exactly one registered Item and leave one workflow-shaped Markdown result"
+    "You complete exactly one registered Story, task, or bug and leave one workflow-shaped"
 )
 
 

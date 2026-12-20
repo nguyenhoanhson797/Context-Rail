@@ -38,7 +38,7 @@ def test_stdio_refusal_is_an_is_error_result_not_a_protocol_error(tmp_path) -> N
 
     async def scenario() -> None:
         async with stdio_session(store) as session:
-            result = await session.call_tool("pack use", {"name": "indie", "expect": "0" * 16})
+            result = await session.call_tool("pack use", {"name": "waterfall", "expect": "0" * 16})
             assert result.is_error is True
             assert result.structured_content["error"]["code"] == "PERMISSION_DENIED"
 

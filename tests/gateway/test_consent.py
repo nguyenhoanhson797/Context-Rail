@@ -139,6 +139,7 @@ def _human_only_store(tmp_path: Path, picture_answers: dict[str, Any]) -> Path:
         {
             "dir": str(tmp_path / "human-only-consent"),
             "answers_file": str(answers_path),
+            "pack": "scrum",
             "confirm": "APPROVE charter",
         },
         actor="human",

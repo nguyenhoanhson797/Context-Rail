@@ -176,10 +176,10 @@ _ARGS: dict[str, dict[str, Any]] = {
     "adapters sync": {},
     "ci": {},
     "pack list": {},
-    "pack show": {"name": "small"},
-    "pack validate": {"name": "small"},
-    "pack create": {"name": "draft", "from": "small"},
-    "pack use": {"name": "indie", "expect": "0" * 16, "confirm": "USE PACK indie"},
+    "pack show": {"name": "scrum"},
+    "pack validate": {"name": "scrum"},
+    "pack create": {"name": "draft", "from": "scrum"},
+    "pack use": {"name": "waterfall", "expect": "0" * 16, "confirm": "USE PACK waterfall"},
     "measure versions": {"target_class": "skill", "target": "test-first", "before": 1, "after": 2},
     "measure fix": {"item": "t0"},
     "measure usage": {"group_by": "item"},
@@ -265,14 +265,14 @@ def _files(store: Path) -> dict[str, str]:
 def _builtin_pack() -> dict[str, Any]:
     text = (
         resources.files("context_rail")
-        .joinpath("packs", "basic", "pack.yaml")
+        .joinpath("packs", "scrum", "pack.yaml")
         .read_text(encoding="utf-8")
     )
     return yaml.safe_load(text)
 
 
 def _write_pack(store: Path, mapping: dict[str, Any]) -> None:
-    path = store / "packs" / "basic" / "pack.yaml"
+    path = store / "packs" / "scrum" / "pack.yaml"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(yaml.safe_dump(mapping, sort_keys=False), encoding="utf-8")
 
