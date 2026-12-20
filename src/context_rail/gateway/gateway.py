@@ -471,6 +471,8 @@ def _invoke(
                 context.actor, context.actor_named = resolved_actor, actor_named
                 ACTOR_NAMED.set(actor_named)
                 context.identity = Identity(kind="attested", name=resolved_actor)
+            if attested and getattr(context.identity, "kind", None) == "seat":
+                claimed = {**claimed, "recorded_by": context.identity.name}
             context.attestation = claimed
         elif tool.name in {"init", "migrate"} and attested:
             # No store context exists yet for these two; the attested agent is
@@ -497,6 +499,8 @@ def _invoke(
                 context.actor = resolved_actor
                 context.actor_named = actor_named
                 ACTOR_NAMED.set(actor_named)
+            if attested and getattr(context.identity, "kind", None) == "seat":
+                claimed = {**claimed, "recorded_by": context.identity.name}
             context.attestation = claimed
         if (
             context is not None
