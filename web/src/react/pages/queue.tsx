@@ -6,7 +6,7 @@ import { useMemo, useState } from 'react';
 import { ArrowRight, CircleDot, RotateCcw, Search, Target, X } from '../icons';
 import { rows, text, type PageProps } from '../contracts';
 import { cn } from '../ui';
-import { CATEGORY_LABEL, categoryOf, itemById } from '../capabilities';
+import { CATEGORY_LABEL, categoryOf, itemById, transitionsOf } from '../capabilities';
 import { focusName, labelOf, queueOf, queuePolicyOf, titleCase } from './operating';
 
 type Sort = 'engine' | 'title' | 'status' | 'kind';
@@ -17,6 +17,7 @@ const WHY_LABEL: Record<string, string> = {
   project: 'project scope',
   container: 'its container',
   action: 'declared action',
+  preset: 'matches the queue',
 };
 
 export function QueuePage({ snapshot, params, navigate, openDoc, busy, refresh }: PageProps) {
@@ -198,7 +199,7 @@ export function QueuePage({ snapshot, params, navigate, openDoc, busy, refresh }
                   <th>Kind</th>
                   <th>Status</th>
                   <th>Why</th>
-                  <th>Offered actions</th>
+                  <th>Next move</th>
                 </tr>
               </thead>
               <tbody>
@@ -207,6 +208,7 @@ export function QueuePage({ snapshot, params, navigate, openDoc, busy, refresh }
                   const status = text(item.status);
                   const category = categoryOf(snapshot, status);
                   const actions = Array.isArray(item.actions) ? item.actions.filter((a): a is string => typeof a === 'string') : [];
+                  const moves = transitionsOf(snapshot, text(item.workflow), status).filter((move) => move !== status);
                   const doc = byId.get(slug);
                   const parent = text(doc?.phase);
                   return (
@@ -233,10 +235,17 @@ export function QueuePage({ snapshot, params, navigate, openDoc, busy, refresh }
                       </td>
                       <td>
                         <span className="rq-actions">
-                          {actions.length ? actions.map((action) => (
-                            <span className="rq-action" key={action}>{action}</span>
-                          )) : <span className="faint">transition only</span>}
+                          {moves.length ? moves.map((move) => (
+                            <span className="rq-action" key={move}>→ {titleCase(move)}</span>
+                          )) : <span className="faint">none from here</span>}
                         </span>
+                        {actions.length ? (
+                          <span className="rq-actions rq-actions-pack">
+                            {actions.map((action) => (
+                              <span className="rq-action rq-action-pack" key={action}>{action}</span>
+                            ))}
+                          </span>
+                        ) : null}
                       </td>
                     </tr>
                   );

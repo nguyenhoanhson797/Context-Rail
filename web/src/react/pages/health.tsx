@@ -47,6 +47,9 @@ export function HealthPage({ snapshot, health, healthError, openDoc, busy, refre
   const totalFindings = doctor.total !== undefined ? Number(doctor.total) || 0 : issues.length;
   const shown = severity === 'all' ? issues : issues.filter((issue) => text(issue.severity, 'info') === severity);
   const approval = text(charter.state, text(project.state, 'unknown'));
+  /* A solo charter binds the owner as the approval, so the full-mode ceremony
+     would ask for a signature the store already skipped. */
+  const solo = text(charter.mode) === 'solo';
   const approvalDigest = text(object(project.approval).snapshot_digest);
   const projectDoc = text(project.goal_slug, text(charter.id));
   const asOf = text(health?.as_of);
@@ -180,15 +183,17 @@ export function HealthPage({ snapshot, health, healthError, openDoc, busy, refre
           <div className="rh-card-head">
             <h2><Lock size={13} aria-hidden="true" /> Approval</h2>
           </div>
-          <div className={cn('rh-approval', approval === 'approved' ? 'ok' : 'warn')}>
-            <b>{approval === 'approved' ? 'Charter approved' : approval === 'missing' ? 'Not approved yet' : titleCase(approval)}</b>
+          <div className={cn('rh-approval', solo || approval === 'approved' ? 'ok' : 'warn')}>
+            <b>{solo ? 'Solo project' : approval === 'approved' ? 'Charter approved' : approval === 'missing' ? 'Not approved yet' : titleCase(approval)}</b>
             <span>
-              {approval === 'approved'
-                ? 'Execution is unlocked. A semantic change still needs reapproval.'
-                : 'Nothing executes until the picture is approved.'}
+              {solo
+                ? 'The owner is the approval; the approval ceremony is skipped.'
+                : approval === 'approved'
+                  ? 'Execution is unlocked. A semantic change still needs reapproval.'
+                  : 'Nothing executes until the picture is approved.'}
             </span>
           </div>
-          {approval !== 'approved' ? (
+          {!solo && approval !== 'approved' ? (
             approvalOpen ? (
               <form className="rh-approve-form" onSubmit={approveCharter}>
                 <label>

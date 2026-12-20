@@ -5,7 +5,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowRight, Check, Circle, CircleDashed, Lock } from '../icons';
 import { object, rows, text, type Data, type PageProps } from '../contracts';
 import { Button, Markdown, cn } from '../ui';
-import { DocumentContent } from '../DocumentContent';
+import { DocumentContent, DocumentSkeleton } from '../DocumentContent';
 import { StatusGlyph } from '../overlays';
 import {
   actionsFor,
@@ -663,7 +663,7 @@ export function ItemSheet({
                 {retry ? <Button onClick={retry}>Try again</Button> : null}
               </div>
             ) : null}
-            {loading ? <p className="faint" role="status">Loading...</p> : null}
+            {loading ? <DocumentSkeleton label="Loading the record" /> : null}
             {!loading && doc.body ? <Markdown>{String(doc.body)}</Markdown> : null}
             {!loading && !doc.body ? <p className="faint">This record has no body.</p> : null}
           </>

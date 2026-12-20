@@ -128,10 +128,12 @@ export function PlanPage({ snapshot, params, navigate, openDoc }: PageProps) {
   const tree = useMemo(() => treeOf(snapshot, inCompiledOrder(roots)), [snapshot, roots]);
   const orphanRoots = useMemo(() => {
     /* A top-level container is a root, not an orphan. Only the working presets
-       below the declared containers can be unfiled. */
+       below the declared containers can be unfiled, and the goal is the root
+       of the whole picture. */
+    const goal = text(object(snapshot.project).goal_slug);
     const containers = new Set([...population, ...hierarchy.map((level) => text(level.preset))]);
     const working = [...new Set(allItems(snapshot).map(presetOf))].filter((preset) => preset && !containers.has(preset));
-    return orphansOf(snapshot, working);
+    return orphansOf(snapshot, working).filter((item) => text(item.id) !== goal);
   }, [snapshot, population, hierarchy]);
   const selected = params.get('doc') ?? '';
   const lensParam = params.get('lens') ?? 'tree';
@@ -155,7 +157,7 @@ export function PlanPage({ snapshot, params, navigate, openDoc }: PageProps) {
           <p>{`${titleCase(planPreset || 'container')} → work. Missing parents stay visible; the plan never re-parents by inference.`}</p>
         </div>
         <div className="rp-head-side">
-          <span className="rf-popcount"><b>{roots.length}</b> {planLabel.toLowerCase()}</span>
+          <span className="rf-popcount"><b>{roots.length}</b> {labelOf(snapshot, planPreset, roots.length !== 1).toLowerCase()}</span>
           {hasFocus(snapshot) && focus ? (
             <span className="rf-chip rf-chip-focus"><Target size={11} /> {focus}</span>
           ) : null}

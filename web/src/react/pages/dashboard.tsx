@@ -28,6 +28,7 @@ import {
   SUMMARY_KINDS,
 } from '../capabilities';
 import { focusOf, labelOf, progressOf, queuePolicyOf, titleCase, unitLabel } from './operating';
+import { plural } from '../plural';
 
 const number = (value: unknown): number => {
   const parsed = Number(text(value, '0'));
@@ -36,8 +37,6 @@ const number = (value: unknown): number => {
 const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : [];
 const presetOf = (doc: Data): string => text(doc.preset, text(doc.type));
-const plural = (count: number, one: string, many = `${one}s`): string =>
-  `${count} ${count === 1 ? one : many}`;
 const CATEGORY_RANK: Record<string, number> = {
   active: 0,
   blocked: 1,
@@ -200,10 +199,10 @@ export function DashboardPage({ snapshot, navigate, openDoc, health, healthError
     'Focus needs a choice.'
   ) : focusInvalid ? (
     'Focus is invalid.'
-  ) : hasFocus(snapshot) ? (
-    `No active ${focusContainer}.`
   ) : total > 0 ? (
     `${complete} of ${total} ${unitMany.toLowerCase()} done.`
+  ) : hasFocus(snapshot) ? (
+    `No active ${focusContainer}.`
   ) : (
     `No ${unitMany.toLowerCase()} yet.`
   );
@@ -654,7 +653,7 @@ export function DashboardPage({ snapshot, navigate, openDoc, health, healthError
                     .find(Boolean) ?? '';
                   const nextLabel = owed.length ? 'gate first' : preferred ? `→ ${titleCase(preferred)}` : '—';
                   const nextTitle = states.length ? states.map((state) => titleCase(state)).join(' or ') : '';
-                  const why = text(item.why) === 'focus' ? 'in focus' : text(item.why) === 'preset' ? 'preset' : text(item.why);
+                  const why = text(item.why) === 'focus' ? 'in focus' : text(item.why) === 'preset' ? 'matches the queue' : text(item.why);
                   return (
                     <button type="button" key={id} className="rdb-next-row" onClick={() => openDoc(id)} title={nextTitle || undefined}>
                       <span className="rdb-next-arrow">→</span>

@@ -22,7 +22,7 @@ import {
   type NodeProps,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { ChevronDown, GitBranch, Target } from '../icons';
+import { ChevronDown, GitBranch, Maximize2, Minimize2, Target } from '../icons';
 import { cn } from '../ui';
 import { LoopFlowNode, type LoopNodeType } from './loop-node';
 import { requirementText, type CanvasConfig } from './operating';
@@ -474,6 +474,7 @@ function Canvas({
   const flow = useReactFlow<CanvasNode, Edge>();
   const initialized = useNodesInitialized();
   const [links, setLinks] = useState(true);
+  const [maxed, setMaxed] = useState(false);
   const [moved, setMoved] = useState<Map<string, { x: number; y: number }>>(() => new Map());
   const fromCanvas = useRef(false);
   const fitted = useRef(false);
@@ -871,8 +872,18 @@ function Canvas({
 
   const focus = nodes.find((node) => node.markers.includes('focus'));
 
+  /* Escape leaves the expanded canvas; the button stays as the visible way out. */
+  useEffect(() => {
+    if (!maxed) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMaxed(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [maxed]);
+
   return (
-    <div className="rc-canvas">
+    <div className={cn('rc-canvas', maxed && 'rc-canvas-full')}>
       <ReactFlow<CanvasNode, Edge>
         nodes={shown}
         edges={edges}
@@ -957,6 +968,10 @@ function Canvas({
           ) : null}
           <button type="button" className={cn('rf-chip', links && 'on')} aria-pressed={links} onClick={() => setLinks((value) => !value)}>
             <GitBranch size={13} aria-hidden="true" /> Dependencies
+          </button>
+          <button type="button" className={cn('rf-chip', maxed && 'on')} aria-pressed={maxed} onClick={() => setMaxed((value) => !value)}>
+            {maxed ? <Minimize2 size={13} aria-hidden="true" /> : <Maximize2 size={13} aria-hidden="true" />}
+            {maxed ? 'Collapse' : 'Expand'}
           </button>
           {canMove ? <span className="rc-hint">Drag a node to place it; drop a card on another card to move its branch.</span> : null}
         </Panel>

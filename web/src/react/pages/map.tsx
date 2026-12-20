@@ -5,7 +5,7 @@
    the progress rule stay the pack's, through the compiled model. The canvas
    and the outline are two drawings of the same read. */
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronDown, History, Layers, ListChecks, MapIcon, RotateCcw, Search, Target, TriangleAlert, X } from '../icons';
+import { ChevronDown, History, ListChecks, MapIcon, RotateCcw, Search, Target, TriangleAlert, X } from '../icons';
 import { object, rows, text, type Data, type PageProps } from '../contracts';
 import { cn } from '../ui';
 import { CATEGORY_LABEL } from '../capabilities';
@@ -201,7 +201,7 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
   const [data, setData] = useState<MapRead | null>(null);
   const [error, setError] = useState('');
   const [open, setOpen] = useState<Set<string> | null>(null);
-  const [depth, setDepth] = useState(() => canvas.defaultDepth);
+  const depth = canvas.defaultDepth;
   const [since] = useState(() => lastVisit(project));
   const [showChanged, setShowChanged] = useState(false);
   const [view, setView] = useState<View>(savedView);
@@ -346,10 +346,6 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
   const focusTrail = [...rows(where.path), ...(where.focus ? [object(where.focus)] : [])];
   const nextUp = rows(where.next);
 
-  const depthChoices = useMemo(
-    () => [...new Set([1, 2, 3, 4, canvas.defaultDepth])].sort((left, right) => left - right),
-    [canvas.defaultDepth],
-  );
   const metricNodes = useMemo(() => data?.nodes ?? [], [data]);
   const gateEntries = useMemo(
     () => metricNodes.flatMap((node) => node.gateRequirements),
@@ -647,20 +643,6 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
             </button>
           ) : null}
         </label>
-        <div className="rm-depth" role="group" aria-label="Unfold depth">
-          <span><Layers size={12} aria-hidden="true" /> Depth</span>
-          {depthChoices.map((level) => (
-            <button
-              type="button"
-              key={level}
-              className={cn('rm-depth-btn', depth === level && !open && 'on')}
-              aria-pressed={depth === level && !open}
-              onClick={() => { setDepth(level); setOpen(null); }}
-            >
-              {level}
-            </button>
-          ))}
-        </div>
         <button
           type="button"
           className={cn('rf-chip', showChanged && 'on')}

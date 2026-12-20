@@ -3,6 +3,7 @@
    of leaving an empty control behind. */
 import { useRef, type CSSProperties, type ReactNode } from 'react';
 import { X } from '../icons';
+import { plural } from '../plural';
 import { object, rows, text, type Health, type PageProps } from '../contracts';
 import { useModalFocus, useOverlayEscape } from '../overlays';
 import {
@@ -235,8 +236,8 @@ export function HealthSheet({ health, onClose }: { health: Health | undefined; o
           <div className={'rs-healthstate ' + (clean ? 'ok' : errors ? 'bad' : 'warn')}>
             <span className="rs-health-dot" />
             <div>
-              <b>{clean ? 'No findings' : `${errors} errors · ${warnings} warnings`}</b>
-              <span>{doctor.total !== undefined ? `${text(doctor.total)} findings` : 'counted by severity'}</span>
+              <b>{clean ? 'No findings' : `${plural(errors, 'error')} · ${plural(warnings, 'warning')}`}</b>
+              <span>{doctor.total !== undefined ? plural(Number(text(doctor.total, '0')) || 0, 'finding') : 'counted by severity'}</span>
             </div>
           </div>
           {issues.map((issue) => (

@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Menu, RotateCcw, Search, PanelLeft, LayoutDashboard, Target, GitBranch, Route as RouteIcon, House, SquareKanban, Stethoscope, Settings, Sun, FileText, TriangleAlert, Folders, History } from './icons';
 import { RailClient, docValid, isNetworkError, projectValid, refusal } from './transport';
 import { RefreshGeneration, projectKey, readKey, refreshProject } from './refresh';
+import { plural } from './plural';
 import { ACTIVE_STATUSES, object, rows, text, type Data, type PageProps, type Route } from './contracts';
 import { Button, ErrorState, Loading, PageHeading } from './ui';
 import { SettingsPage } from './pages/settings-page';
@@ -234,7 +235,7 @@ export default function App() {
   const contextFailure=contextRead.isError?text(contextRead.error?.message,'the context read failed'):'';
   const healthLabel=contextFailure?'Project context unavailable: '+contextFailure+' (showing the legacy full read)'
     :healthState==='loading'?'Checking health…'
-    :healthState==='ok'?`${text(object(healthDoctor.by_severity).error,'0')} errors, ${text(object(healthDoctor.by_severity).warning,'0')} warnings`
+    :healthState==='ok'?`${plural(Number(text(object(healthDoctor.by_severity).error,'0'))||0,'error')}, ${plural(Number(text(object(healthDoctor.by_severity).warning,'0'))||0,'warning')}`
     :healthState==='error'?`Health unavailable: ${health.isError?health.error.message:text(health.data?.error,'the health read failed')}`
     :`Health unknown${healthReason?' — '+healthReason:''}`;
   /* The owner layer plus three intent slots, not a screen list. The pack's
@@ -381,7 +382,6 @@ export default function App() {
       {pulse.blocked>0?<span className="rail-pchip rail-pchip-danger"><span>Blocked</span><b>{pulse.blocked}</b></span>:null}
       {pulse.attention>0?<button type="button" className="rail-pchip rail-pchip-attn" onClick={toggleAttention} aria-pressed={attentionOn}><TriangleAlert size={11}/><span>Needs you</span><b>{pulse.attention}</b></button>:null}
       <span className="rail-pulse-spacer"/>
-      <button type="button" className="rail-pulse-cta" onClick={()=>void refresh()}>Refresh</button>
     </div>}
     {pulse&&pulse.attention>0&&route!=='settings'?<div className="rail-attention-band" role="status"><b>{pulse.attention} need you</b><span>{[pulse.blockedCount?`${pulse.blockedCount} blocked`:'',pulse.gateCount?`${pulse.gateCount} proof owed`:'',pulse.focusCount?`${pulse.focusCount} focus candidates`:''].filter(Boolean).join(' · ')}</span><button type="button" className="rail-band-cta" onClick={toggleAttention}>{attentionOn?'Show all':'Review →'}</button></div>:null}
     {routeErrors.length>0&&<div className="offline-bar" role="alert"><TriangleAlert size={15}/><span><b>{crumbTitle(route)+" could not load."}</b> {routeErrors.join(" ")}{readTimes[project+"|"+route]&&(" Last good read "+new Date(readTimes[project+"|"+route]).toLocaleTimeString()+".")}</span><span className="sp"/><button type="button" className="btn btn-sm btn-secondary" onClick={()=>void refresh()}>Try again</button></div>}

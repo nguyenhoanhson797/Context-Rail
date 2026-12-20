@@ -51,16 +51,6 @@ button.rail-pchip:hover { background: var(--surface-3); color: var(--text); }
 .rail-pchip-attn { border-color: color-mix(in srgb, var(--amber) 40%, var(--border)); background: var(--amber-soft); color: var(--amber); }
 .rail-pchip-attn span, .rail-pchip-attn b { color: var(--amber); }
 .rail-pulse-spacer { flex: 1 1 auto; }
-.rail-pulse-cta {
-  flex: 0 0 auto;
-  height: 24px;
-  padding: 0 9px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-full);
-  color: var(--text-3);
-  font-size: var(--fs-2xs);
-}
-.rail-pulse-cta:hover { background: var(--surface-2); color: var(--text); }
 .rail-attention-band {
   display: flex;
   align-items: center;
@@ -238,9 +228,9 @@ button.rf-chip:hover { background: var(--surface-2); color: var(--text); }
   gap: 6px;
   align-items: stretch;
   min-width: min-content;
-  grid-auto-columns: minmax(144px, 1fr);
+  grid-auto-columns: minmax(120px, 1fr);
 }
-.rf-content-board { overflow-x: auto; }
+.rf-content-board { overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
 .rf-band {
   display: flex;
   align-items: center;
@@ -288,15 +278,16 @@ button.rf-chip:hover { background: var(--surface-2); color: var(--text); }
 }
 .rf-col-count { margin-left: auto; color: var(--text-4); font-weight: 500; font-variant-numeric: tabular-nums; }
 .rf-col-gate {
-  margin: 0 8px 6px;
-  padding: 2px 6px;
+  padding: 1px 5px;
   border: 1px solid color-mix(in srgb, var(--amber) 42%, var(--border));
   border-radius: var(--r-xs);
   background: var(--amber-soft);
   color: var(--amber);
   font-size: var(--fs-2xs);
   font-weight: 600;
-  align-self: flex-start;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
 }
 .rf-col-body {
   display: flex;
@@ -863,6 +854,10 @@ button.rf-chip:hover { background: var(--surface-2); color: var(--text); }
 .ri-field b { color: var(--text); font-weight: 500; text-align: right; }
 .ri-body { padding-bottom: 0; }
 .ri-body .dsec { margin-top: 2px; }
+.ri-skeleton { display: flex; flex-direction: column; gap: 8px; padding: 4px 0; }
+.ri-skeleton span { height: 10px; border-radius: var(--r-xs); background: var(--surface-2); }
+.ri-skeleton span:nth-child(2) { width: 82%; }
+.ri-skeleton span:nth-child(3) { width: 61%; }
 .ri-foot { display: flex; align-items: center; gap: 6px; padding-top: 8px; margin-top: 10px; border-top: 1px solid var(--divider); color: var(--text-4); font-size: var(--fs-2xs); }
 
 /* ---------- dashboard: the runway ---------- */
@@ -1309,7 +1304,6 @@ button.rf-chip:hover { background: var(--surface-2); color: var(--text); }
   .rail-pulse { flex-wrap: wrap; overflow-x: visible; row-gap: 5px; }
   .rail-pulse-goal { flex: 1 1 100%; max-width: none; }
   .rail-pulse-spacer { display: none; }
-  .rail-pulse-cta { margin-left: auto; }
   .rf-head-side, .rp-head-side { justify-content: flex-start; }
   .rf-toolbar { gap: 6px; }
   .rf-toolbar-sep { display: none; }

@@ -556,6 +556,16 @@
   background: var(--sunken);
   overflow: hidden;
 }
+/* Expanded, the canvas covers the app chrome but stays under the doc drawer. */
+.rc-canvas-full {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  background: var(--bg);
+}
 .rc-canvas .react-flow {
   --xy-background-color: var(--sunken);
   --xy-background-pattern-color: var(--border-strong);
@@ -912,6 +922,8 @@
   font: var(--fs-2xs) var(--mono);
   white-space: nowrap;
 }
+.rq-action-pack { border-style: dashed; color: var(--text-3); }
+.rq-actions-pack { margin-top: 3px; }
 .rq-omitted {
   margin: 10px 0 0;
   padding: 8px 11px;

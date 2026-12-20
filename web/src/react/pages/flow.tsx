@@ -157,9 +157,9 @@ function FlowColumn({
     >
       <header className="rf-col-h">
         <span className="rf-col-name">{column.label}</span>
+        {gate ? <span className="rf-col-gate" title={gate.checks.length ? `Checks: ${gate.checks.join(', ')}` : 'No checks declared'}>{gate.gate}</span> : null}
         <span className="rf-col-count">{inColumn.length}</span>
       </header>
-      {gate ? <div className="rf-col-gate" title={gate.checks.length ? `Checks: ${gate.checks.join(', ')}` : 'No checks declared'}>{gate.gate}</div> : null}
       <div className="rf-col-body">
         {inColumn.length ? (
           inColumn.map((item) => (
@@ -208,7 +208,7 @@ function BoardLens({
       <div
         className="rf-bandgrid"
         aria-busy={busy}
-        style={{ gridTemplateColumns: `repeat(${Math.max(columns.length, 1)}, minmax(144px, 1fr))` }}
+        style={{ gridTemplateColumns: `repeat(${Math.max(columns.length, 1)}, minmax(120px, 1fr))` }}
       >
         {bands.map((band) => (
           <div key={band.category} className={cn('rf-band', `rf-band-${band.category}`)} style={{ gridColumn: `span ${band.statuses.length}` }}>
@@ -584,7 +584,7 @@ export function FlowPage({ snapshot, params, navigate, openDoc, busy }: PageProp
           <label className="rf-field">
             <span>{containerLevel}</span>
             <select value={phase} onChange={(event) => setParam('phase', event.target.value)} disabled={busy}>
-              <option value="">All {containerLevel.toLowerCase()}s</option>
+              <option value="">All {containerLevel.toLowerCase()}</option>
               {allItems(snapshot).filter((item) => text(item.preset) === containerPreset).map((item) => <option key={text(item.id)} value={text(item.id)}>{text(item.title, text(item.id))}</option>)}
             </select>
           </label>
