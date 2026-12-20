@@ -299,7 +299,8 @@ class _Graph:
                     slugs |= ancestors(self.anchor, self._edges()[0], term.value)
             elif term.kind == "related":
                 if self.anchor is not None:
-                    slugs |= self._related(tuple(term.value))
+                    base = slugs | {self.anchor} | set(self._subtree())
+                    slugs |= self._related(tuple(term.value), base)
             elif term.kind == "preset":
                 presets |= set(term.value)
             elif term.kind == "path":
@@ -338,14 +339,16 @@ class _Graph:
         assert self.anchor is not None
         return descendants(self.anchor, self._edges()[1])
 
-    def _related(self, relations: tuple[str, ...]) -> frozenset[str]:
+    def _related(
+        self, relations: tuple[str, ...], base: set[str]
+    ) -> frozenset[str]:
         marks = ", ".join("?" * len(relations))
         edges: dict[str, list[str]] = defaultdict(list)
         for src, dst in self._conn.execute(
             f"SELECT src, dst FROM relations WHERE rel IN ({marks})", relations
         ):
             edges[src].append(dst)
-        return one_hop(self._subtree(), edges)
+        return one_hop(base, edges)
 
     def _doc(self, slug: str) -> tuple[str, str, str] | None:
         if slug not in self._docs:

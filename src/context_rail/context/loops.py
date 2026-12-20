@@ -1693,21 +1693,21 @@ def _shared_evidence(
             return False, [f"no plan note of preset {step.preset!r} about the loop"]
         return True, []
     if step.kind == "test_plan":
-        return _selection_evidence(ctx, row, step)
+        return _selection_evidence(ctx, row, step, index)
     if step.kind == "human":
         return _consent_for_step(ctx, row, step, index)
     return False, [f"unknown step kind {step.kind!r}"]
 
 
 def _selection_evidence(
-    ctx: Context, row: LoopRow, step: RecipeStep
+    ctx: Context, row: LoopRow, step: RecipeStep, index: int
 ) -> tuple[bool, list[str]]:
-    data = selection_for(ctx, row.slug, row.step)
+    data = selection_for(ctx, row.slug, index)
     if data is None:
-        return False, [f"no check selection record for step {row.step}"]
+        return False, [f"no check selection record for step {index}"]
     if data.get("select") != step.select:
         return False, [
-            f"the step {row.step} selection was made with {data.get('select')!r}, "
+            f"the step {index} selection was made with {data.get('select')!r}, "
             f"not {step.select!r}"
         ]
     if step.select == "named":

@@ -134,6 +134,38 @@ def test_related_follows_outgoing_edges_from_the_subtree(
     assert not reach.can_read(ctx.b2)
 
 
+def test_related_after_up_follows_outgoing_edges_from_the_parent(
+    role_store: SimpleNamespace,
+) -> None:
+    ctx = role_store
+    with as_human():
+        shown = invoke("show", {"slug": ctx.orders}, store=ctx.store, actor=None)
+        linked = invoke(
+            "link",
+            {
+                "src": ctx.orders,
+                "rel": "depends_on",
+                "dst": ctx.b1,
+                "expect": shown["value"]["doc"]["etag"],
+                "reason": "cross-area plan",
+            },
+            store=ctx.store,
+            actor=None,
+        )
+    assert is_ok(linked), linked
+    role = custom(
+        ctx.store,
+        {"item": ["story"]},
+        ["anchor", {"up": 1}, {"related": ["depends_on"]}],
+    )
+
+    reach = reach_of(ctx.store, live("w", "probe", ctx.o1), role)
+
+    assert reach.can_read(ctx.orders)
+    assert reach.can_read(ctx.b1)
+    assert not reach.can_write(ctx.b1)
+
+
 def test_related_does_not_follow_incoming_edges(role_store: SimpleNamespace) -> None:
     ctx = role_store
     depends = add(

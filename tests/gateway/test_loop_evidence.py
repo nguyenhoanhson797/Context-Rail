@@ -99,6 +99,33 @@ def test_a_named_test_plan_is_pinned_when_its_step_begins(tmp_path: Path) -> Non
     assert advanced["step"]["kind"] == "work"
 
 
+def test_a_test_plan_stays_met_after_the_loop_advances_past_it(tmp_path: Path) -> None:
+    store = _store(
+        tmp_path,
+        {
+            "strict": [
+                {"kind": "test_plan", "select": "all"},
+                {"kind": "work"},
+            ]
+        },
+    )
+    _check(store, tmp_path, "lint")
+    loop = loop_new(store, recipe="strict")
+    task = loop_task(store)
+    loop_ok(store, "loop add", {"loop": loop, "task": task}, actor="cto")
+    loop_ok(store, "loop start", {"loop": loop}, actor="cto")
+    loop_ok(store, "loop advance", {"loop": loop}, actor="cto")
+    loop_ok(store, "task start", {"item": task}, actor="cto")
+    loop_brief(store, task)
+    _root, commit = loop_repository(store)
+    loop_submit(store, task, tmp_path, commit)
+    loop_ok(store, "loop advance", {"loop": loop}, actor="cto")
+
+    shown = loop_ok(store, "loop show", {"loop": loop}, actor="cto")
+    assert shown["steps_detail"][0]["met"] is True
+    loop_ok(store, "loop done", {"loop": loop}, actor="cto")
+
+
 def test_a_named_test_plan_with_an_unknown_check_is_refused(tmp_path: Path) -> None:
     store = _store(
         tmp_path,
