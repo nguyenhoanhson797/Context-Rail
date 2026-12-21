@@ -2,7 +2,7 @@
    narrative canvas. The runway is the declared progress group; the spotlight
    is the focus container's own children. Every number comes from the compiled
    snapshot, and every panel names its population. */
-import { Fragment, useEffect, useMemo, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { ArrowRight, CircleDashed } from '../icons';
 import { object, rows, text, type Data, type PageProps, type Snapshot } from '../contracts';
 import { cn } from '../ui';
@@ -138,7 +138,83 @@ function Tag({ tone, children }: { tone: string; children: ReactNode }) {
   return <span className={cn('rdb-tag', tone)}>{children}</span>;
 }
 
-export function DashboardPage({ snapshot, navigate, openDoc, health, healthError }: PageProps) {
+/* The proposal queue: an agent's pending status changes, applied or rejected
+   in one recorded batch. It renders nothing while the queue is empty. */
+function ProposalsCard({ read, mutate, refresh, busy }: Pick<PageProps, 'read' | 'mutate' | 'refresh' | 'busy'>) {
+  const [pending, setPending] = useState<Data[]>([]);
+  const [error, setError] = useState('');
+  const [note, setNote] = useState('');
+  const load = useCallback(async () => {
+    try {
+      const value = await read('proposals');
+      setPending(rows(value.proposals));
+      setError('');
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'the proposal read failed');
+    }
+  }, [read]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  if (!pending.length && !error) return null;
+  const decide = async (tool: 'apply' | 'reject') => {
+    setNote('');
+    try {
+      await mutate(
+        tool,
+        tool === 'apply'
+          ? { all: true, confirm: 'APPLY proposals' }
+          : { proposal: pending.map((row) => text(row.record)), reason: 'rejected in the UI' },
+      );
+      setNote(tool === 'apply' ? 'Applied.' : 'Rejected.');
+      await load();
+      if (refresh) await refresh();
+    } catch (failure) {
+      setNote(failure instanceof Error ? failure.message : 'the change was refused');
+    }
+  };
+  return (
+    <section className="rdb-runway-section" aria-labelledby="rdb-proposals-title">
+      <div className="rdb-section-head">
+        <h2 id="rdb-proposals-title">Status proposals</h2>
+        <span className="rdb-hint">
+          {pending.length} waiting for a human · applying rewrites statuses without a loop
+        </span>
+      </div>
+      {error ? <p className="rdb-empty-note">{error}</p> : null}
+      <div className="rdb-spotlight">
+        <div className="rdb-story-rows">
+          {pending.map((proposal) => (
+            <div key={text(proposal.record)} className="rdb-story-row">
+              <span className="rdb-story-dot next" />
+              <span className="rdb-story-main">
+                <b>
+                  {rows(proposal.changes)
+                    .map((change) => `${text(change.slug)}: ${text(change.from)} → ${text(change.to)}`)
+                    .join(', ')}
+                </b>
+                <span>
+                  {text(proposal.reason, 'no reason given')} · proposed by {text(proposal.actor, 'someone')}
+                </span>
+              </span>
+            </div>
+          ))}
+        </div>
+        <div className="rdb-spotlight-foot">
+          <button type="button" className="btn btn-sm" disabled={busy || !pending.length} onClick={() => void decide('apply')}>
+            Apply all
+          </button>{' '}
+          <button type="button" className="btn btn-sm btn-secondary" disabled={busy || !pending.length} onClick={() => void decide('reject')}>
+            Reject all
+          </button>
+          {note ? <span> {note}</span> : null}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function DashboardPage({ snapshot, navigate, openDoc, read, mutate, refresh, busy, health, healthError }: PageProps) {
   const summaryScreen = screenOf(snapshot, SUMMARY_KINDS);
   const hasSummary = summaryScreen !== null;
   useEffect(() => {
@@ -400,6 +476,8 @@ export function DashboardPage({ snapshot, navigate, openDoc, health, healthError
           </div>
           <Donut complete={complete} active={active} blocked={blocked} total={total} unit={population} />
         </section>
+
+        <ProposalsCard read={read} mutate={mutate} refresh={refresh} busy={busy} />
 
         <section className="rdb-runway-section" aria-labelledby="rdb-runway-title">
           <div className="rdb-section-head">

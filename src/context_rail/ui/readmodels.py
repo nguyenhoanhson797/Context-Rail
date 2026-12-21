@@ -25,6 +25,7 @@ def read(context: Any, view: str) -> dict[str, Any]:
         "config_options": _config_options,
         "map": _map,
         "loops": _loops,
+        "proposals": _proposals,
     }
     handler = handlers.get(view)
     if handler is None:
@@ -57,6 +58,11 @@ def _loops(context: Any) -> dict[str, Any]:
         "lanes": lanes,
         "total": len(lanes),
     }
+
+
+def _proposals(context: Any) -> dict[str, Any]:
+    rows, total = query.status_proposals(context.index, 100)
+    return {"status": "ok", "proposals": rows, "total": total}
 
 
 def _next(context: Any) -> dict[str, Any]:
