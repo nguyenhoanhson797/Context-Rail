@@ -34,6 +34,8 @@ ATTESTED_TOOLS = frozenset(
         "delegate",
         "pack create",
         "pack use",
+        "apply",
+        "reject",
         "sync",
         "sync driver",
         "measure fix",

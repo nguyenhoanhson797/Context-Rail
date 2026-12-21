@@ -212,7 +212,9 @@ def _tool_params(parser: argparse.ArgumentParser, tool: Tool, *, hidden: bool = 
             supplied: dict[str, object] = {
                 "help": argparse.SUPPRESS if hidden else param.help
             }
-            if not param.required:
+            if param.repeat:
+                supplied["nargs"] = "+" if param.required else "*"
+            elif not param.required:
                 supplied["nargs"] = "?"
                 supplied["default"] = None
             parser.add_argument(param.name, **supplied)

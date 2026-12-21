@@ -381,7 +381,7 @@ def pack_use(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
         new_status = mapping.statuses.get(row["slug"], row["status"])
         data = current_data
         if new_status != row["status"]:
-            data = _rewrite_status(current_data, new_status)
+            data = rewrite_status(current_data, new_status)
             changes.append(
                 {
                     "slug": row["slug"],
@@ -630,7 +630,7 @@ def _quality_problems(ctx: Context, pack: Any) -> list[dict[str, str]]:
     ]
 
 
-def _rewrite_status(data: bytes, status: str) -> bytes:
+def rewrite_status(data: bytes, status: str) -> bytes:
     text = data.decode("utf-8")
     split = split_frontmatter(text)
     if split is None:

@@ -196,6 +196,8 @@ CTO_METHODS = WORKER_METHODS + (
     "update",
     "move",
     "link",
+    "propose",
+    "proposals",
     "rename",
     "relocate",
     "status",

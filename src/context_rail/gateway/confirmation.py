@@ -18,6 +18,7 @@ ACTIONS = {
     "pass": "PASS {target}",
     "fail": "FAIL {target}",
     "pack_use": "USE PACK {target}",
+    "apply": "APPLY {target}",
     "adapters_force": "FORCE ADAPTERS {target}",
     "upgrade": "UPGRADE {target}",
 }

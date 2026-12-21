@@ -193,13 +193,13 @@ def test_a_non_utf8_template_refuses(tmp_path) -> None:
 def test_quoted_and_indented_scalars_are_rewritten_without_duplicates() -> None:
     import yaml
 
-    from context_rail.gateway.handlers.packs import _rewrite_manifest, _rewrite_status
+    from context_rail.gateway.handlers.packs import _rewrite_manifest, rewrite_status
 
     manifest = _rewrite_manifest(b'pack: "scrum"\n', "waterfall").decode("utf-8")
     assert manifest == 'pack: "waterfall"\n'
     assert yaml.safe_load(manifest)["pack"] == "waterfall"
 
-    status = _rewrite_status(
+    status = rewrite_status(
         b"---\n  status: 'todo'\n---\nbody\n", "doing"
     ).decode("utf-8")
     assert status == "---\n  status: 'doing'\n---\nbody\n"
@@ -208,7 +208,7 @@ def test_quoted_and_indented_scalars_are_rewritten_without_duplicates() -> None:
 
 
 def test_a_malformed_or_duplicate_scalar_refuses() -> None:
-    from context_rail.gateway.handlers.packs import _rewrite_manifest, _rewrite_status
+    from context_rail.gateway.handlers.packs import _rewrite_manifest, rewrite_status
     from context_rail.store.write import WriteRefused
 
     for data in (b"schema: 3\n", b"pack: scrum\npack: waterfall\n"):
@@ -217,7 +217,7 @@ def test_a_malformed_or_duplicate_scalar_refuses() -> None:
         assert caught.value.code == "VALIDATION_FAILED"
 
     with pytest.raises(WriteRefused) as caught:
-        _rewrite_status(b"no frontmatter\n", "doing")
+        rewrite_status(b"no frontmatter\n", "doing")
     assert caught.value.code == "VALIDATION_FAILED"
 
 
@@ -301,3 +301,4 @@ def test_pack_use_refuses_an_invalid_surface(tmp_path) -> None:
     assert not is_ok(result), result
     assert "surface.yaml" in result["error"]["message"], result
     assert (store / "rail.yaml").read_bytes() == before
+

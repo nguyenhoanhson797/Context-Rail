@@ -43,6 +43,7 @@ VISIBLE_ALIASES: dict[str, str] = {
     "change link": "link",
     "change rename": "rename",
     "change repath": "relocate",
+    "change propose": "propose",
     "check declare": "check",
     "check run": "verify",
     "work brief": "brief",
@@ -69,6 +70,9 @@ VISIBLE_ALIASES: dict[str, str] = {
     "ops pack validate": "pack validate",
     "ops pack create": "pack create",
     "ops pack use": "pack use",
+    "ops proposals": "proposals",
+    "ops apply": "apply",
+    "ops reject": "reject",
     "ops sync": "sync",
     "ops sync install": "sync",
     "ops adapters render": "adapters sync",
@@ -266,7 +270,7 @@ ALIAS_DEFAULTS: dict[str, dict[str, object]] = {
 #: One sentence for a group head that has no single canonical tool.
 GROUP_SUMMARIES: dict[str, str] = {
     "read": "Inspect the map, the picture, items, activity and candidates.",
-    "change": "Add, update, link, move, rename and repath documents.",
+    "change": "Add, update, link, move, propose, rename and repath documents.",
     "check": "List, declare or run Checks.",
     "work": "Record results, candidates and reports, and triage work.",
     "ops": "Maintain the store, packs, sync, adapters, code graph and measurements.",

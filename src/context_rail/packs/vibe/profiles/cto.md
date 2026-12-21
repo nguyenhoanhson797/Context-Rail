@@ -3,7 +3,7 @@ schema: 1
 version: 1
 recipe: cto
 allowed_methods: [do, find, show, cto brief, brief, ledger, result, report, add, update, move, link,
-                  rename, relocate, status, reindex, doctor, check, verify, candidate,
+                  propose, rename, relocate, status, proposals, reindex, doctor, check, verify, candidate,
                   triage, digest, adapters sync, ci, pack list, pack show,
                   pack validate, pack create, measure versions, measure fix,
                   measure usage, rollback,

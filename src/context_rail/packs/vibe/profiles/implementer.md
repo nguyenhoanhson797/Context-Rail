@@ -2,7 +2,7 @@
 schema: 1
 version: 1
 recipe: implementer
-allowed_methods: [find, show, cto brief, brief, ledger, verify, result, candidate, report]
+allowed_methods: [find, show, cto brief, brief, ledger, verify, result, candidate, report, propose]
 budget: {max_chars: 12000, max_docs: 20}
 skills: [workspace/profiles/implementer/skills/vibe-task.md,
          workspace/profiles/implementer/skills/lean-testing.md]

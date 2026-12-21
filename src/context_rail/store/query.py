@@ -27,6 +27,9 @@ __all__ = [
     "ALIAS_PROPOSED",
     "ALIAS_REJECTED",
     "QueryError",
+    "STATUS_APPLIED",
+    "STATUS_PROPOSED",
+    "STATUS_REJECTED",
     "alias_proposal",
     "alias_proposals",
     "approval_for",
@@ -52,9 +55,13 @@ __all__ = [
     "latest_candidate",
     "ledger",
     "live_seats",
+    "open_status_proposals",
+    "open_status_targets",
     "pack_change_for",
     "records_about",
     "rejected_reviews",
+    "status_proposal",
+    "status_proposals",
     "count_reports_by_fingerprint",
     "report_for_candidate",
     "reports_by_fingerprint",
@@ -679,8 +686,8 @@ ALIAS_ACCEPTED = "alias.accepted"
 ALIAS_REJECTED = "alias.rejected"
 
 
-def _alias_records(ix: Index, kinds: Sequence[str]) -> list[dict[str, Any]]:
-    """Alias records of ``kinds``, newest first, with their data decoded."""
+def _kind_records(ix: Index, kinds: Sequence[str]) -> list[dict[str, Any]]:
+    """Records of ``kinds``, newest first, with their data decoded."""
     marks = ",".join("?" for _ in kinds)
     select = (
         "SELECT d.slug, k.value_json, "
@@ -715,7 +722,7 @@ def _alias_records(ix: Index, kinds: Sequence[str]) -> list[dict[str, Any]]:
 def _decided_proposals(ix: Index) -> dict[str, str]:
     """The proposal ids an accept or reject resolved, each with the record that did."""
     decided: dict[str, str] = {}
-    for row in _alias_records(ix, (ALIAS_ACCEPTED, ALIAS_REJECTED)):
+    for row in _kind_records(ix, (ALIAS_ACCEPTED, ALIAS_REJECTED)):
         resolves = row["data"].get("resolves")
         for proposal in resolves if isinstance(resolves, list) else ():
             if isinstance(proposal, str):
@@ -741,7 +748,7 @@ def alias_proposals(
             "at": row["at"],
             "actor": row["actor"],
         }
-        for row in _alias_records(ix, (ALIAS_PROPOSED,))
+        for row in _kind_records(ix, (ALIAS_PROPOSED,))
         if row["record"] not in decided
         and (target is None or row["data"].get("target") == target)
         and (phrase is None or row["data"].get("phrase") == phrase)
@@ -751,7 +758,7 @@ def alias_proposals(
 
 def alias_proposal(ix: Index, record_id: str) -> dict[str, Any] | None:
     """One alias proposal by record id, with the record that decided it, or None."""
-    for row in _alias_records(ix, (ALIAS_PROPOSED,)):
+    for row in _kind_records(ix, (ALIAS_PROPOSED,)):
         if row["record"] == record_id:
             return {
                 "record": record_id,
@@ -762,6 +769,92 @@ def alias_proposal(ix: Index, record_id: str) -> dict[str, Any] | None:
                 "decided_by": _decided_proposals(ix).get(record_id),
             }
     return None
+
+
+STATUS_PROPOSED = "status.proposed"
+STATUS_APPLIED = "status.applied"
+STATUS_REJECTED = "status.rejected"
+
+
+def _status_changes(data: dict[str, Any]) -> list[dict[str, str]]:
+    """The well-formed changes one proposal payload names."""
+    rows = data.get("changes")
+    if not isinstance(rows, list):
+        return []
+    changes: list[dict[str, str]] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        slug, before, after, mark = (
+            row.get(key) for key in ("slug", "from", "to", "etag")
+        )
+        if all(isinstance(value, str) and value for value in (slug, before, after, mark)):
+            changes.append({"slug": slug, "from": before, "to": after, "etag": mark})
+    return changes
+
+
+def _decided_status_proposals(ix: Index) -> dict[str, str]:
+    """The proposal ids an apply or reject resolved, each with the record that did."""
+    decided: dict[str, str] = {}
+    for row in _kind_records(ix, (STATUS_APPLIED, STATUS_REJECTED)):
+        resolves = row["data"].get("resolves")
+        for proposal in resolves if isinstance(resolves, list) else ():
+            if isinstance(proposal, str):
+                decided.setdefault(proposal, row["record"])
+    return decided
+
+
+def _open_status_proposals(ix: Index) -> list[dict[str, Any]]:
+    """Every open status proposal, newest first."""
+    decided = _decided_status_proposals(ix)
+    return [
+        {
+            "record": row["record"],
+            "changes": _status_changes(row["data"]),
+            "reason": row["data"].get("reason"),
+            "at": row["at"],
+            "actor": row["actor"],
+        }
+        for row in _kind_records(ix, (STATUS_PROPOSED,))
+        if row["record"] not in decided
+    ]
+
+
+def open_status_proposals(ix: Index) -> list[dict[str, Any]]:
+    """Every open status proposal, newest first."""
+    return _open_status_proposals(ix)
+
+
+def status_proposals(ix: Index, limit: int = 20) -> tuple[list[dict[str, Any]], int]:
+    """Open status proposals, newest first, and how many exist in total."""
+    limit = _bounded(limit, FEED_LIMIT_BOUNDS, "limit")
+    open_rows = _open_status_proposals(ix)
+    return open_rows[:limit], len(open_rows)
+
+
+def status_proposal(ix: Index, record_id: str) -> dict[str, Any] | None:
+    """One status proposal by record id, with the record that decided it, or None."""
+    decided = _decided_status_proposals(ix)
+    for row in _kind_records(ix, (STATUS_PROPOSED,)):
+        if row["record"] == record_id:
+            return {
+                "record": record_id,
+                "changes": _status_changes(row["data"]),
+                "reason": row["data"].get("reason"),
+                "at": row["at"],
+                "actor": row["actor"],
+                "decided_by": decided.get(record_id),
+            }
+    return None
+
+
+def open_status_targets(ix: Index) -> dict[str, str]:
+    """The slug each open status proposal changes, to the proposal that does."""
+    targets: dict[str, str] = {}
+    for row in _open_status_proposals(ix):
+        for change in row["changes"]:
+            targets.setdefault(change["slug"], row["record"])
+    return targets
 
 
 def live_rule_slugs(ix: Index, slugs: Iterable[str]) -> set[str]:

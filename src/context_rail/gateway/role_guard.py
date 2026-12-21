@@ -62,6 +62,8 @@ OPS_HUMAN_ONLY = frozenset(
         "codegraph adopt",
         "pack create",
         "pack use",
+        "apply",
+        "reject",
         "bot enable",
         "bot disable",
     }
@@ -547,6 +549,8 @@ def authorize_role(
         return _check_loop_tool(context, role, reach, tool.name, params)
     if tool.name.startswith("alias "):
         return _check_alias_tool(context, role, reach, tool.name, params)
+    if tool.name == "propose":
+        return _check_propose(context, reach, params)
     if tool.name not in _WRITE_TABLE:
         return _refuse(
             "tool_not_for_seats",
@@ -795,6 +799,32 @@ def _check_loop_tool(
         return _refuse(
             "status_not_in_can_move",
             f"role {role.name!r} may not move {preset!r} to {target or wanted!r}",
+            reach_hint(reach, context.identity.name),
+        )
+    return None
+
+
+def _check_propose(
+    context: Context, reach: ReachSet | None, params: Mapping[str, Any]
+) -> dict[str, Any] | None:
+    """A proposal needs read reach on every target; an unknown slug passes.
+
+    The handler answers NOT_FOUND for an unknown slug, and a proposal never
+    edits its target, so read reach is the whole bar.
+    """
+    if reach is None:
+        return _refuse("method_not_in_role", "the bot has no reach", None)
+    entries = params.get("changes")
+    entries = entries if isinstance(entries, (list, tuple)) else [entries]
+    for entry in entries:
+        slug = str(entry or "").partition("=")[0].strip()
+        if not slug:
+            continue
+        if _doc(context.index, slug) is None or _reads(context, reach, slug):
+            continue
+        return _refuse(
+            "read_out_of_reach",
+            f"{slug!r} is outside the bot's read reach",
             reach_hint(reach, context.identity.name),
         )
     return None
