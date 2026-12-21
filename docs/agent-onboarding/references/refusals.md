@@ -44,6 +44,7 @@ Never hand-edit the SQLite index and never delete the store to fix a view.
 | Symptom | Cause | Fix |
 |---|---|---|
 | `no store found` | not inside a project, or no `rail.yaml` | `rail init`, or put `--store` before the command |
+| `unknown pack '<name>'` when opening a store | the store names a pack this rail does not ship: a removed built-in, or a custom pack that never arrived | Read `pack:` in `rail.yaml`; copy the pack into `<store>/packs/<name>/`, or reinstall the rail version that shipped it |
 | `unrecognized arguments` | global option after the command, or `add` used with flags instead of positionals | `rail --store ... change add <preset> "<title>"` |
 | `CONFLICT` on every write | you are reusing an old etag | `rail read show <slug>`, then retry with the new etag |
 | A check reports `stale` | declared inputs changed since the verdict | `rail check run <target>` again; a stale pass is not a pass |

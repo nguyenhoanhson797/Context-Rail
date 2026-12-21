@@ -98,6 +98,84 @@ If the store already exists, skip `init` and start with `rail overview`. If
 `--answers-file` or a CTO `--draft-file`; the approval refuses an incomplete
 protected picture.
 
+### The picture file
+
+`--answers-file` and `--draft-file` read the same JSON. An answers file is a
+human's picture; a draft is the CTO's proposal and records no approval. The
+file is schema 1 and unknown keys are refused.
+
+```json
+{
+  "schema": 1,
+  "pack": "vibe",
+  "goal": {"title": "Ship the first slice", "body": "One small slice reaches a real user."},
+  "vision": {"title": "Agents ship small slices", "body": "Every change is planned, done and reviewed in short loops."},
+  "scope": [
+    {"title": "Onboard a project", "body": "A new project gets a store, a picture and a charter.", "priority": "must"},
+    {"title": "Track the work", "body": "Every item is visible on the map.", "priority": "should"}
+  ],
+  "wont": [
+    {"title": "Host our own model", "reason": "We use the models the team already runs."}
+  ],
+  "charter": {
+    "schema": 1,
+    "project": {
+      "goal": "ship-the-first-slice",
+      "vision": "agents-ship-small-slices",
+      "scope": ["onboard-a-project", "track-the-work"],
+      "wont": ["wont"]
+    },
+    "default_branch": "main"
+  }
+}
+```
+
+| Key | Value |
+|---|---|
+| `schema` | `1`. |
+| `pack` | The pack the store runs; it must match `--pack` or the store's pack. |
+| `goal`, `vision` | `{"title", "body"}` for the goal item and the vision note. |
+| `scope` | A non-empty list of `{"title", "body", "priority"}`; priority is `must`, `should` or `could`, and at least one is `must`. |
+| `wont` | A list of `{"title", "reason"}`, possibly empty; every entry shares the one `wont` document. |
+| `charter` | `{"schema": 1, "project": {...}, "default_branch": "..."}`, plus any optional charter field: `gates`, `decision_rights`, `human_in_loop`, `budgets`, `thresholds`, `change_rule`, `protected_files`, `remote`, `allow_push`, `reviewer_different_model`, `mode`, `approval`, `delegation`. |
+
+`charter.project` must repeat the slugs the picture resolves to. A slug is the
+title reduced to ASCII (Vietnamese diacritics are dropped), lowercased, every
+run outside `a-z0-9` replaced by `-`, trimmed; a repeated slug gets `-2`, `-3`.
+`scope` keeps the entry order, and `charter.project.wont` is always the single
+element `["wont"]`. If you supply `charter.protected_files`, it must equal the
+computed list exactly, so usually omit it.
+
+An answers file needs the human actor and the typed phrase; add a confirmer to
+approve in the same call:
+
+```bash
+rail --actor human init --answers-file picture.json --confirm "APPROVE charter" --confirmer "Ada"
+rail --actor cto init --draft-file picture.json
+```
+
+`--dry-run` prints the stage plan without writing, but it does not read the
+picture file. To check a file, run it against a scratch folder and read the
+result or the refusal.
+
+### Proposing a status change
+
+An agent that cannot earn a status yet - a done status for work completed under
+an older pack, for example - proposes it instead of forcing it:
+
+```bash
+rail change propose legacy-task=done other-task=done --reason "completed before the migration"
+rail ops proposals                                      # the open queue
+rail --actor human ops apply --all --confirm "APPLY proposals"
+rail --actor human ops reject <proposal> --reason stale
+```
+
+A proposal is a Record and changes nothing. `ops apply` is human-only (or
+carries the human's chat approval) and rewrites the statuses in one recorded
+batch without running a transition, gate or loop check; `ops reject` closes
+proposals without touching their targets. An item or etag that moved since the
+proposal refuses the whole batch.
+
 ### Pick a pack
 
 | Pack | Shape | Use when |

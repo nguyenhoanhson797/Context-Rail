@@ -126,6 +126,9 @@ the picture and workspace, renders the selected agent harnesses, installs the
 git drivers, and returns every stage plus the next steps. Add `--confirmer NAME`
 with the `--confirm` phrase to record the charter approval in the same call;
 without it, approval stays missing and `rail approve ...` does it later.
+`--answers-file` and `--draft-file` share one JSON shape, documented under
+[The picture file](../README.md#the-picture-file). `--dry-run` plans the stages
+but does not read the picture file.
 
 `model` prints the compiled operating model, presentation labels/screens/canvas
 config and its three digests.
@@ -382,6 +385,7 @@ rail change update <slug> --expect ETAG [--set KEY=VALUE]... [--tag TAG]...
                     [--body-file FILE] [--confirm PHRASE] [--key KEY]
 rail change move <slug> <status> --expect ETAG [--resolution TEXT]
                  [--confirm PHRASE] [--key KEY]
+rail change propose <slug>=<status>... [--reason TEXT] [--key KEY]
 rail change link <src> <rel> <dst> --expect ETAG [--remove | --replace] [--reason TEXT]
                  [--confirm PHRASE] [--key KEY]
 rail change rename <old> <new> [--confirm "APPROVE <slug>"] [--key KEY]
@@ -393,6 +397,10 @@ rail do <action> [--item SLUG] [--etag ETAG] [--set NAME=VALUE]... [--key KEY]
 - `change update` tag edits use `+TAG` / `-TAG`.
 - `change move` enforces the item's workflow; a move into a `done` category
   runs the charter's done gate.
+- `change propose` records status changes without moving anything: an agent
+  may propose any status its workflow declares, even one it cannot reach yet
+  (a done status without a loop). One open proposal per target; a human
+  applies or rejects the queue with `ops apply` / `ops reject`.
 - `change link` adds or removes one relation; `--reason` records a reversible
   decision. `--replace` makes `dst` the only target: with `part_of` it moves the
   whole branch, descendants included, to a new parent in one write.
@@ -482,11 +490,21 @@ rail ops pack validate --name NAME
 rail ops pack create --name NAME [--from SOURCE] [--roles] [--key KEY]
 rail --actor human ops pack use --name NAME --expect RAIL_YAML_ETAG [--map OLD=NEW]...
                   [--dry-run] --confirm "USE PACK <name>"
+rail ops proposals [--limit N]
+rail --actor human ops apply [<proposal>...] [--all] [--dry-run]
+                    --confirm "APPLY proposals" [--key KEY]
+                    [--approved-by NAME --user-approval "WORDS"]
+rail --actor human ops reject <proposal>... [--reason TEXT] [--key KEY]
 ```
 
 `doctor` is read-only unless `--repair`/`--fix`. `reindex` is a read-permission
 tool that may write the index. `migrate` and `pack use` are human-only, or
-attested with the human's chat approval.
+attested with the human's chat approval. `proposals` lists the open
+status-proposal queue. `apply` is human-only (or attested) and applies every
+selected proposal in one commit: it rewrites the frontmatter status directly,
+so it runs no workflow transition, gate or loop check, and the typed phrase is
+`APPLY proposals`. An item or etag that moved since the proposal refuses the
+whole batch; `reject` closes proposals without touching their targets.
 `upgrade --text` keeps the JSON on stdout and prints the plain summary on
 stderr. `upgrade --all` scans one root (the current project by default) for
 `rail.yaml`, prints a table with one row per store, and upgrades only the stores

@@ -52,7 +52,9 @@ a pack name.
 - A document's identity is its slug, store-wide. A title edit never changes the
   slug.
 - A document's status is managed: use `rail change move` or a declared action.
-- An etag is the current content hash. Every write names the etag it read.
+- An etag is the current content hash: the first 16 hex characters of the
+  SHA-256 of the document's bytes. `rail read show <slug>` prints it. Every
+  write names the etag it read; a stale one is refused with `CONFLICT`.
 
 ## Pack anatomy
 

@@ -351,6 +351,14 @@ text itself did not change; `rail overview` names the changed paths under
 "changed since approval". Reapprove the charter, render the agent files, and
 only then run the stale `rail check run` commands the doctor reports.
 
+An older store may name a pack this rail no longer ships, for example a pack
+that was built-in in an earlier version and was removed. A pack under
+`<store>/packs/<name>/pack.yaml` wins over every built-in, so copy that pack
+folder back from the older install or from the rail repository's history, or
+reinstall the rail version that shipped it. `rail ops pack create --name
+<name> --from <base>` can rebuild an equivalent pack. When the CLI cannot open
+the store at all, read the pack name from `pack:` in `rail.yaml`.
+
 ## 18. Requirements to delivery (custom pack)
 
 A custom pack can link a goal, requirement, BA document, deliverable and task

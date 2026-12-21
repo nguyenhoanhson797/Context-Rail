@@ -81,6 +81,14 @@ rail --actor human init --answers-file answers.json --confirm "APPROVE charter" 
 rail --actor cto init --draft-file draft.json                        # propose only
 ```
 
+Both files share one JSON shape (schema 1): `goal`/`vision` are
+`{title, body}`, `scope` is `[{title, body, priority}]` with at least one
+`must`, `wont` is `[{title, reason}]`, `pack` must match the active pack, and
+`charter` needs `project` and `default_branch`. `charter.project` repeats the
+slugs of the titles (ASCII, lowercase, hyphenated; `wont` is always
+`["wont"]`). Unknown keys are refused, and `--dry-run` plans the stages without
+reading the file.
+
 An answers-file init runs the full onboarding pipeline: it writes the picture
 and workspace, renders the selected agent harnesses, installs the git drivers,
 and reports every stage plus the next steps. `--confirmer` with the confirm
@@ -94,6 +102,20 @@ sign when the charter allows it (`approval.agents: true`, the default); a charte
 that sets `approval.agents: false` accepts only a human signature. To require
 that, a human sets `approval: {agents: false}` in the frontmatter of
 `charter.md` (a protected edit) before approving.
+
+An agent that cannot earn a status yet - a done status for work completed under
+an older pack - proposes it instead of forcing it:
+
+```powershell
+rail change propose legacy-task=done --reason "completed before the migration"
+rail ops proposals
+rail --actor human ops apply --all --confirm "APPLY proposals"
+```
+
+A proposal is a Record and changes nothing. `ops apply` rewrites the statuses in
+one recorded batch, running no workflow transition, gate or loop check;
+`ops reject` closes proposals without touching their targets, and a stale item
+or etag refuses the whole batch.
 
 ```powershell
 rail approve charter --confirm "APPROVE charter" --confirmer "Ada"   # agent signs, names the human
