@@ -70,6 +70,22 @@ def test_the_terminal_human_may_start_the_ui_channel(
     assert calls and calls[0][1] == "human"
 
 
+def test_the_terminal_human_may_start_the_ui_channel_in_a_name_mode_store(
+    approved_store: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[tuple[Path, str, int]] = []
+    monkeypatch.delenv("RAIL_ACTOR", raising=False)
+    monkeypatch.setattr(
+        "context_rail.ui.server.serve",
+        lambda store, *, actor, port: calls.append((store, actor, port)),
+    )
+    with caller_identity(None, None, tty=True):
+        served = invoke("ui serve", {"port": 0}, store=approved_store)
+
+    assert is_ok(served), served
+    assert calls and calls[0][1] == "human"
+
+
 def test_a_daemon_request_cannot_claim_a_terminal(role_store: SimpleNamespace) -> None:
     with serving_daemon(role_store.store):
         descriptor = daemon_descriptor(role_store.store)

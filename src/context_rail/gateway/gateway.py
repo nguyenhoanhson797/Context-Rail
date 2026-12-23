@@ -445,7 +445,7 @@ def _invoke(
                     attested=attested,
                     attested_name=attested_name,
                 )
-                if context.role_mode or attested:
+                if context.role_mode or attested or context.identity.human:
                     resolved_actor = context.identity.name
                     actor_named = context.identity.kind != "anonymous"
                     context.actor = resolved_actor
@@ -493,7 +493,7 @@ def _invoke(
                 attested=attested,
                 attested_name=attested_name,
             )
-            if context.role_mode or attested:
+            if context.role_mode or attested or context.identity.human:
                 resolved_actor = context.identity.name
                 actor_named = context.identity.kind != "anonymous"
                 context.actor = resolved_actor
