@@ -24,6 +24,7 @@ from context_rail.gateway.handlers.common import (
     template_body,
 )
 from context_rail.gateway.handlers.workspace import task_context_view
+from context_rail.gateway.human_gate import is_root_cto
 from context_rail.gateway.role_guard import check_assignment
 from context_rail.kernel import structure
 from context_rail.kernel.lifecycle import category_of
@@ -516,7 +517,7 @@ def _candidate_for_commit(
 
 def _require_candidate(ctx: Context) -> None:
     identity = ctx.identity
-    if identity.human:
+    if identity.human or is_root_cto(ctx):
         return
     if identity.role is None or "candidate" not in role_tools(identity.role):
         raise WriteRefused(
@@ -800,7 +801,7 @@ def _may_write_task_doc(ctx: Context) -> bool:
     if ctx.manifest.task_placement.get("bot-handoff") is None:
         return False
     identity = ctx.identity
-    if identity.human:
+    if identity.human or is_root_cto(ctx):
         return True
     if identity.kind != "seat" or identity.role is None or identity.seat is None:
         return False
@@ -824,7 +825,7 @@ def _require_task_placement(ctx: Context, preset: str) -> None:
 
 def _require_master(ctx: Context) -> None:
     identity = ctx.identity
-    if identity.human:
+    if identity.human or is_root_cto(ctx):
         return
     master = master_role(ctx.pack.operating.roles)
     if (

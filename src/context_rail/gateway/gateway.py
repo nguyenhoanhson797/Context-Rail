@@ -968,7 +968,7 @@ def _authorize(
         refusal = authorize_role(tool, params, context)
         if refusal is not None:
             return refusal
-    else:
+    elif not root_cto:
         profile = context.profile
         allowed = canonical_methods(profile.allowed_methods) if profile is not None else frozenset()
         # ``mcp serve``/``ui serve`` only open transports whose calls are gated one

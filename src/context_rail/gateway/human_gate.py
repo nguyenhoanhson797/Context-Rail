@@ -1,8 +1,10 @@
 """The one decision for human-only gates: allow, warn or refuse.
 
-The root CTO is the live seat holding the pack's derived master role. It runs
-the operator surface with a warning instead of a refusal; every other non-human
-caller keeps the human, attested, delegated and worker rules exactly as before.
+The root CTO is the project's master agent: the live seat holding the pack's
+derived master role, or the named ``cto`` actor in a store without roles. It
+runs the full operator surface with a warning instead of a refusal; every other
+non-human caller keeps the human, attested, delegated and worker rules exactly
+as before.
 """
 
 from __future__ import annotations
@@ -30,17 +32,24 @@ REFUSE = "refuse"
 
 
 def is_root_cto(context: Any) -> bool:
-    """Whether the caller is the live seat holding the derived master role."""
-    if context is None or not getattr(context, "role_mode", False):
+    """Whether the caller is the project's master agent.
+
+    In role mode that is the live seat holding the derived master role; in a
+    store without roles it is the named ``cto`` actor at the project root.
+    """
+    if context is None:
         return False
     identity = getattr(context, "identity", None)
-    if identity is None:
+    if identity is None or getattr(identity, "view_as", None) is not None:
         return False
+    if not getattr(context, "role_mode", False):
+        return (
+            getattr(identity, "kind", None) == "legacy"
+            and getattr(identity, "name", None) == "cto"
+        )
     if getattr(identity, "kind", None) != "seat":
         return False
     if getattr(identity, "seat", None) is None:
-        return False
-    if getattr(identity, "view_as", None) is not None:
         return False
     role = getattr(identity, "role", None)
     if role is None:
