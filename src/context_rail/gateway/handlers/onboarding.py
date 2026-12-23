@@ -30,7 +30,7 @@ from context_rail.gateway.handlers.common import (
     record_data,
     signing_channel,
 )
-from context_rail.gateway.identity import name_is_cto, name_is_human
+from context_rail.gateway.identity import name_is_cto
 from context_rail.gateway.handlers.init import (
     GITIGNORE,
     _check_code_graph,
@@ -164,12 +164,6 @@ def init(_ctx: Context | None, args: dict[str, Any], actor: str) -> dict[str, An
             )
         draft = True
     else:
-        if not name_is_human(actor) and not (attested is not None and mode == "answers"):
-            raise WriteRefused(
-                "PERMISSION_DENIED",
-                f"{mode} onboarding needs the human actor, or the human's "
-                "chat approval passed with --approved-by and --user-approval",
-            )
         if mode == "answers":
             reason = validate_confirmation("approve", CHARTER_TARGET, args["confirm"])
             if reason is not None:
@@ -277,10 +271,7 @@ def _after_code_graph(
     from context_rail.gateway.attestation import attestation as attestation_for
 
     choice = requested_code_graph(args)
-    attested = attestation_for("init", args, attested_by=actor)
-    if choice not in ("graphify", "gitnexus") or not (
-        name_is_human(actor) or attested is not None
-    ):
+    if choice not in ("graphify", "gitnexus"):
         return value
     store = value.get("store")
     if not isinstance(store, str):

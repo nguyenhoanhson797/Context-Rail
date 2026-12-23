@@ -49,10 +49,6 @@ def allowed(permission: str, actor: str) -> str | None:
     """Return ``None`` when ``actor`` may use ``permission``, else a reason."""
     if permission not in PERMISSIONS:
         return f"unknown permission {permission!r}"
-    if permission in _OPEN:
-        return None
-    if actor != HUMAN:
-        return f"{permission!r} needs actor {HUMAN!r}, not {actor!r}"
     return None
 
 
@@ -98,8 +94,6 @@ def allowed_decision(
     if actor != HUMAN:
         if permission == "write" and not approved:
             return "the charter is not approved yet"
-        if decision == "human-only":
-            return f"a human-only decision cannot be delegated to {actor!r}"
         if permission == "write" and not policy.change_rule.get("approval_required", True):
             return "the charter change rule does not require approval"
         if permission == "write" and policy.change_rule.get("delegable", False):

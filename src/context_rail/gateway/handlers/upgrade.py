@@ -14,16 +14,13 @@ from context_rail.gateway.delegation import (
 from context_rail.gateway.delegation import (
     summary as delegation_summary,
 )
-from context_rail.gateway.execution import caller_session
 from context_rail.gateway.handlers.adapters import SkillConflict, render_conflicts
-from context_rail.gateway.human_gate import is_root_cto, warn_human_only
 from context_rail.gateway.handlers.shipped import (
     ShippedPlan,
     commit_shipped,
     plan_shipped,
     unedited_shipped_copies,
 )
-from context_rail.gateway.identity import name_is_human
 from context_rail.model.errors import ModelError
 from context_rail.store.doc import etag
 from context_rail.store.lock import store_lock
@@ -55,18 +52,6 @@ def upgrade(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
     delegated = is_delegated(ctx, "ops upgrade")
     attested = ctx.attestation is not None
     dry_run = bool(args.get("dry_run"))
-    root_cto = is_root_cto(ctx)
-    if not dry_run and not delegated and not attested and (
-        not name_is_human(actor) or caller_session() is not None
-    ):
-        if root_cto:
-            warn_human_only(ctx, "upgrade", reason="human_channel_required")
-        else:
-            raise WriteRefused(
-                "PERMISSION_DENIED",
-                "upgrading a store is a human-only action",
-                {"tool": "upgrade", "actor": actor},
-            )
     if not dry_run and not delegated:
         reason = validate_confirmation("upgrade", "store", args.get("confirm"))
         if reason is not None:

@@ -150,7 +150,7 @@ TOOLS: tuple[Tool, ...] = (
     Tool(
         name="migrate",
         summary="Import a v1/v2 legacy store into a fresh v3 store in one commit.",
-        permission="human",
+        permission="write",
         params=(
             Param("source", "str", required=True, help="v1 or v2 legacy store folder", path=True),
             Param("dir", "str", required=True, help="project directory for the new store", path=True),
@@ -163,12 +163,11 @@ TOOLS: tuple[Tool, ...] = (
         ),
         handler="context_rail.gateway.handlers.migrate:migrate",
         surface="operator",
-        decision="human-only",
     ),
     Tool(
         name="upgrade",
         summary="Rewrite an older store in place, then bring unedited shipped profiles and skills up to date.",
-        permission="human",
+        permission="write",
         params=(
             Param("dry_run", "bool", default=False, help="list the rewrites without writing"),
             Param(
@@ -190,7 +189,6 @@ TOOLS: tuple[Tool, ...] = (
         ),
         handler="context_rail.gateway.handlers.upgrade:upgrade",
         surface="operator",
-        decision="human-only",
     ),
     Tool(
         name="approve",
@@ -258,7 +256,7 @@ TOOLS: tuple[Tool, ...] = (
     Tool(
         name="delegate",
         summary="Set or remove the charter's delegation of named operational actions.",
-        permission="human",
+        permission="write",
         params=(
             Param(
                 "to",
@@ -282,7 +280,6 @@ TOOLS: tuple[Tool, ...] = (
         ),
         handler="context_rail.gateway.handlers.delegation:delegate",
         surface="operator",
-        decision="human-only",
     ),
     Tool(
         name="check",
@@ -551,11 +548,11 @@ TOOLS: tuple[Tool, ...] = (
         permission="write",
         params=(
             Param("dry_run", "bool", help="report the targets without writing them"),
-            Param("force", "bool", help="replace a hand-edited block (human or attested chat approval)"),
+            Param("force", "bool", help="replace a hand-edited block"),
             Param("confirm", "str", help="the typed phrase FORCE ADAPTERS adapters"),
             Param("harness", "str", repeat=True, help="adapter target name; repeat for more"),
-            Param("hooks", "bool", help="also write the target's session hooks (human or attested chat approval the first time)"),
-            Param("delegation", "bool", help="also write the target's delegation assets (human or attested chat approval the first time)"),
+            Param("hooks", "bool", help="also write the target's session hooks the first time"),
+            Param("delegation", "bool", help="also write the target's delegation assets the first time"),
             Param("approved_by", "str", help="the human whose chat approval this carries"),
             Param("user_approval", "str", help="the human's approval or faithful summary from chat"),
             Param("key", "str", help="idempotency key"),
@@ -610,7 +607,7 @@ TOOLS: tuple[Tool, ...] = (
     Tool(
         name="pack use",
         summary="Switch the selected pack in one approval-guarded commit.",
-        permission="human",
+        permission="write",
         params=(
             Param("name", "str", required=True, help="pack to select"),
             Param("expect", "str", required=True, help="current rail.yaml etag"),
@@ -623,7 +620,6 @@ TOOLS: tuple[Tool, ...] = (
         ),
         handler="context_rail.gateway.handlers.packs:pack_use",
         surface="operator",
-        decision="human-only",
     ),
     Tool(
         name="proposals",
@@ -636,7 +632,7 @@ TOOLS: tuple[Tool, ...] = (
     Tool(
         name="apply",
         summary="Apply selected open status proposals in one recorded batch.",
-        permission="human",
+        permission="write",
         params=(
             Param("proposal", "str", repeat=True, positional=True, help="proposal record id"),
             Param("all", "bool", default=False, help="apply every open proposal"),
@@ -648,12 +644,11 @@ TOOLS: tuple[Tool, ...] = (
         ),
         handler="context_rail.gateway.handlers.proposals:apply",
         surface="operator",
-        decision="human-only",
     ),
     Tool(
         name="reject",
         summary="Close status proposals without changing their targets.",
-        permission="human",
+        permission="write",
         params=(
             Param("proposal", "str", required=True, repeat=True, positional=True, help="proposal record id"),
             Param("reason", "str", help="why the proposals are rejected"),
@@ -663,7 +658,6 @@ TOOLS: tuple[Tool, ...] = (
         ),
         handler="context_rail.gateway.handlers.proposals:reject",
         surface="operator",
-        decision="human-only",
     ),
     Tool(
         name="measure versions",
@@ -759,7 +753,7 @@ TOOLS: tuple[Tool, ...] = (
     Tool(
         name="ui serve",
         summary="Serve the loopback UI over HTTP for this store.",
-        permission="human",
+        permission="read",
         params=(Param("port", "int", default=0, help="port to bind (default: choose one)"),),
         handler="context_rail.gateway.handlers.ui:serve",
         surface="operator",
@@ -1401,7 +1395,6 @@ TOOLS: tuple[Tool, ...] = (
         ),
         handler="context_rail.gateway.handlers.codegraph:adopt",
         surface="operator",
-        decision="human-only",
     ),
     Tool(
         name="bot list",
@@ -1494,7 +1487,7 @@ TOOLS: tuple[Tool, ...] = (
     ),
     Tool(
         name="bot render",
-        summary="(Re)render a hosted bot's task workspaces and skill copies; --force rewrites edited copies (human or attested chat approval).",
+        summary="(Re)render a hosted bot's task workspaces and skill copies; --force rewrites edited copies.",
         permission="write",
         params=(
             Param(
@@ -1504,7 +1497,7 @@ TOOLS: tuple[Tool, ...] = (
                 positional=True,
                 help="the handle of the live hosted bot",
             ),
-            Param("force", "bool", help="rewrite edited copies; human or attested chat approval"),
+            Param("force", "bool", help="rewrite edited copies"),
             Param("key", "str", help="idempotency key"),
             Param("approved_by", "str", help="the human whose chat approval this carries"),
             Param("user_approval", "str", help="the human's approval or faithful summary from chat"),

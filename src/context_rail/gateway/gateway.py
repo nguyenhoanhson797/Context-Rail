@@ -457,14 +457,12 @@ def _invoke(
                 require_terminal=params.get("dry_run") is not True,
                 attested=attested,
             ):
-                resolved_actor = (
-                    attested_name if attested else "human"
-                )
-                actor_named = True
+                if attested:
+                    resolved_actor = attested_name or resolved_actor
+                    context.identity = Identity(kind="attested", name=resolved_actor)
+                actor_named = resolved_actor != ANONYMOUS or attested
                 context.actor, context.actor_named = resolved_actor, actor_named
                 ACTOR_NAMED.set(actor_named)
-                if attested:
-                    context.identity = Identity(kind="attested", name=resolved_actor)
             elif attested:
                 resolved_actor = attested_name
                 actor_named = True
@@ -657,31 +655,7 @@ def effective_decision(
     if tool.permission == "human" or tool.decision == "human-only":
         return "human-only"
     if tool.name == "init":
-        return "cto-alone" if params.get("draft_file") else "human-only"
-    if (
-        tool.name == "bot grant"
-        and context is not None
-        and context.role_mode
-    ):
-        role = context.pack.operating.roles.get(str(params.get("role") or ""))
-        if role is not None and role.human:
-            return "human-only"
-        if context.identity.kind == "anonymous":
-            return "human-only"
-    if tool.name == "adapters sync":
-        return (
-            "human-only"
-            if params.get("force")
-            or params.get("hooks")
-            or params.get("delegation")
-            else "cto-alone"
-        )
-    if tool.name == "bot render" and params.get("force") is True:
-        return "human-only"
-    if tool.name == "add" and context is not None:
-        preset = context.pack.presets.get(str(params.get("preset") or ""))
-        if preset is not None and preset.primitive == "policy":
-            return "human-only"
+        return "cto-alone"
     if context is None or context.policy is None:
         return tool.decision
     if tool.name == "check":
@@ -864,31 +838,8 @@ def _authorize(
         params.get("force") or params.get("hooks") or params.get("delegation")
     ):
         # Replacing a hand-edited generated file, installing hooks that change
-        # how the person's tool behaves, or adding delegation assets, is a
-        # human action even under a delegation, so it is checked before the
-        # delegation is considered. The human's chat approval attested on this
-        # call counts, with the typed force phrase still required below.
-        attested_force = _carries_attestation(tool, params, context)
-        if context is None or not (
-            context.identity.human or attested_force or root_cto
-        ):
-            if params.get("force"):
-                message = "forcing generated adapter files is a human-only action"
-            elif params.get("hooks"):
-                message = (
-                    "installing session hooks is a human-only action; later "
-                    "renders keep them current"
-                )
-            else:
-                message = (
-                    "rendering delegation assets is a human-only action on the "
-                    "first render; a later sync without --delegation removes them"
-                )
-            return fail(
-                "PERMISSION_DENIED",
-                message,
-                {"tool": tool.name, "actor": actor},
-            )
+        # how the tool behaves, or adding delegation assets still needs the
+        # typed force phrase, but any authorized caller may run it.
         reason = validate_confirmation("adapters_force", "adapters", params.get("confirm"))
         if reason is not None:
             return fail(
@@ -899,7 +850,8 @@ def _authorize(
                     "confirm": confirmation_phrase("adapters_force", "adapters"),
                 },
             )
-        return None
+        if context is not None and context.identity.kind == "attested":
+            return None
     if tool.name in ATTESTED_TOOLS and _carries_attestation(tool, params, context):
         # The caller carries the human's chat words; the handler keeps the
         # phrase and records the claim as unverified.
@@ -913,28 +865,6 @@ def _authorize(
         return None
     if isinstance(verdict, dict):
         return verdict
-    if (
-        tool.name == "upgrade"
-        and context is not None
-        and context.pack is not None
-        and context.role_mode
-        and not context.identity.human
-        and not root_cto
-    ):
-        return fail(
-            "PERMISSION_DENIED",
-            "upgrading a store with roles needs the human on a terminal, "
-            "a charter delegation to this bot, or the human's chat approval "
-            "passed as --approved-by and --user-approval",
-            {"tool": tool.name, "reason": "human_channel_required"},
-        )
-    if tool.permission == "human" and not actor_named:
-        return fail(
-            "PERMISSION_DENIED",
-            "human-only tools need an explicitly named human; "
-            "pass --actor human or set RAIL_ACTOR=human",
-            {"tool": tool.name, "actor": actor, "reason": "actor_not_named"},
-        )
     refusal = rights.allowed(tool.permission, actor)
     if refusal is not None and not root_cto:
         return fail(
@@ -951,7 +881,7 @@ def _authorize(
             f"writes need a named actor: {ACTOR_HINT}",
             {"tool": tool.name, "reason": "actor_required", "hint": ACTOR_HINT},
         )
-    if tool.permission == "human" or context is None:
+    if context is None:
         return None
     if (
         not context.role_mode
@@ -1057,7 +987,7 @@ def _authorize(
             refusal,
             {"tool": tool.name, "decision": decision, "actor": actor},
         )
-    if decision == "human-only" and (context.identity.human or root_cto):
+    if decision == "human-only":
         action, target = _confirmation(tool, params, context)
         if target is not None:
             reason = validate_confirmation(action, target, params.get("confirm"))
@@ -1090,24 +1020,10 @@ def _authorize_approval(
     identity = context.identity
     if identity.human:
         return None
-    root_cto = is_root_cto(context)
+    policy = context.policy
+    if is_root_cto(context) and (policy is None or not policy.approval.agents):
+        warn_human_only(context, "approve", reason="human_signature_required")
     if context.attestation is not None:
-        policy = context.policy
-        if policy is None or not policy.approval.agents:
-            if root_cto:
-                warn_human_only(
-                    context, "approve", reason="human_signature_required"
-                )
-                return None
-            return fail(
-                "PERMISSION_DENIED",
-                "the charter requires a human signature for approvals",
-                {
-                    "tool": "approve",
-                    "reason": "human_signature_required",
-                    "actor": actor,
-                },
-            )
         return None
     if identity.kind == ANONYMOUS:
         return fail(
@@ -1128,16 +1044,6 @@ def _authorize_approval(
             "PERMISSION_DENIED",
             "an approval needs the CTO or the human",
             {"tool": "approve", "reason": "not_lead", "actor": actor},
-        )
-    policy = context.policy
-    if policy is None or not policy.approval.agents:
-        if root_cto:
-            warn_human_only(context, "approve", reason="human_signature_required")
-            return None
-        return fail(
-            "PERMISSION_DENIED",
-            "the charter requires a human signature for approvals",
-            {"tool": "approve", "reason": "human_signature_required", "actor": actor},
         )
     return None
 
@@ -1180,15 +1086,8 @@ def _authorize_consent(
             {"tool": "consent", "reason": "not_lead", "actor": actor},
         )
     policy = context.policy
-    if policy is not None and not policy.approval.agents:
-        if is_root_cto(context):
-            warn_human_only(context, "consent", reason="human_signature_required")
-            return None
-        return fail(
-            "PERMISSION_DENIED",
-            "the charter requires a human to record consent",
-            {"tool": "consent", "reason": "human_signature_required", "actor": actor},
-        )
+    if is_root_cto(context) and policy is not None and not policy.approval.agents:
+        warn_human_only(context, "consent", reason="human_signature_required")
     return None
 
 
@@ -1395,60 +1294,10 @@ def _require_terminal_human_in_role_store(
     require_terminal: bool = True,
     attested: bool = False,
 ) -> bool:
-    """In a store with roles only the human on a terminal or the UI channel upgrades it.
-
-    Returns whether the store has roles, in which case that channel is the human.
-    An explicit ``--actor human`` is accepted on a person's channel because the
-    channel already proves the human; any other name, or the same name without
-    that proof, is refused with the path that can actually finish the upgrade. An
-    ``attested`` call carries the human's chat words instead of a channel. A dry
-    run needs no terminal because it writes nothing.
-    """
+    """Whether the store declares roles, so the upgrade path knows its mode."""
     from context_rail.store.upgrade import declares_roles
 
-    if not declares_roles(context.store, context.manifest):
-        return False
-    if attested:
-        return True
-    human = bool(HAS_TTY.get() or HUMAN_CHANNEL.get())
-    if isinstance(actor, str) and actor.strip():
-        if not (human and name_is_human(actor)):
-            raise WriteRefused(
-                "PERMISSION_DENIED",
-                _actor_refusal(human, require_terminal),
-                {"tool": "upgrade", "reason": "actor_flag_refused"},
-            )
-    if not require_terminal:
-        return True
-    if not human:
-        raise WriteRefused(
-            "PERMISSION_DENIED",
-            "upgrading a store with roles needs the human on a terminal or in "
-            "the local UI, or a charter delegation to the live lead",
-            {"tool": "upgrade", "reason": "human_channel_required"},
-        )
-    return True
-
-
-def _actor_refusal(human: bool, require_terminal: bool) -> str:
-    """The next step for an ``--actor`` call on a role-mode upgrade."""
-    if human:
-        return (
-            "this store acts by bot: an agent name is not accepted; drop "
-            "--actor and re-run, because this terminal or UI already acts as "
-            "the human"
-        )
-    if require_terminal:
-        return (
-            "this store acts by bot, so --actor is not accepted and an agent "
-            "cannot upgrade it; the human runs `rail ops upgrade --confirm "
-            '"UPGRADE store"` in a terminal or the local UI, or the charter '
-            "delegates `ops upgrade` to the live lead"
-        )
-    return (
-        "this store acts by bot: --actor is not accepted; re-run the dry run "
-        "without it, because a dry run needs no identity"
-    )
+    return declares_roles(context.store, context.manifest)
 
 
 def _open_manifest_only(

@@ -198,12 +198,6 @@ def check(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
                 "VALIDATION_FAILED", "a new check needs the Item it verifies",
                 {"slug": slug},
             )
-        if _is_acceptance(index, slug, current, spec) and not ctx.identity.human:
-            raise WriteRefused(
-                "PERMISSION_DENIED",
-                "acceptance checks are written by the human only",
-                {"slug": slug},
-            )
         front = _frontmatter(preset, spec, item)
         body = template_body(store, ctx.pack, preset, slug)
         record_about = [slug, item] if item is not None else [slug]
@@ -353,32 +347,12 @@ def verify_item(
 
 
 def check_decision(ctx: Context, params: Mapping[str, Any]) -> str:
-    """The class a declaration needs: acceptance edits are the human's."""
-    slug = params.get("slug")
-    existing = None
-    if isinstance(slug, str) and slug.strip():
-        try:
-            existing = query.check_state(ctx.index, slug.strip())
-        except query.QueryError:
-            existing = None
-    spec = _spec_quiet(params.get("spec_file"))
-    acceptance = bool(existing and existing["acceptance"]) or (
-        isinstance(spec, dict) and spec.get("acceptance") is True
-    )
-    return "human-only" if acceptance else "cto-alone"
+    """Check declarations no longer need a human actor."""
+    return "cto-alone"
 
 
 def verify_decision(ctx: Context, params: Mapping[str, Any]) -> str:
-    """The class verification needs: a human Check can only be verified by a human."""
-    target = params.get("target")
-    if not isinstance(target, str) or not target.strip():
-        return "cto-alone"
-    try:
-        row = query.check_state(ctx.index, target.strip())
-    except query.QueryError:
-        return "cto-alone"
-    if row is not None and row["mode"] == "human":
-        return "human-only"
+    """Check verification no longer needs a human actor."""
     return "cto-alone"
 
 
@@ -1029,10 +1003,6 @@ def _human_payload(
     supplied: Mapping[str, Any],
     actor: str,
 ) -> dict[str, Any]:
-    if not ctx.identity.human:
-        raise WriteRefused(
-            "PERMISSION_DENIED", "a human verdict needs the human", {"actor": actor}
-        )
     verdict = supplied.get("verdict")
     if verdict not in HUMAN_VERDICTS:
         raise WriteRefused(

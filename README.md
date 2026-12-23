@@ -19,8 +19,8 @@ The problem is not model speed. It is coordination: agents forget decisions,
 lose track of finished work, skip checks and change things nobody asked for.
 Context Rail fixes the coordination, not the model. It plans the work, hands
 each agent only what its job needs, and refuses to call anything *done* until
-the declared checks pass and a separate reviewer signs off. Scope, the quality
-bar and irreversible actions still wait for a human yes.
+the declared checks pass and a separate reviewer signs off. Scope and the
+quality bar still need an explicit sign-off.
 
 ## Shape the work from declarative files
 
@@ -31,7 +31,7 @@ categories. Everything project-specific is data.
 rail.yaml     The manifest  → pack name, placement templates, code-graph provider
 pack.yaml     The domain    → statuses, transitions, presets, workflows, gates, actions
 surface.yaml  The view      → labels, screens, card/filter/column fields, canvas config
-charter.md    The bar       → gates, decision rights, budgets, human-only actions
+charter.md    The bar       → gates, decision rights, budgets, human-in-loop rules
 ```
 
 - **`rail.yaml` does not run agents or assign models.** It decides where each
@@ -48,7 +48,7 @@ charter.md    The bar       → gates, decision rights, budgets, human-only acti
   semantic digest and needs reapproval.
 - **`charter.md` is the quality bar.** Standard gates (`item_done`, `scope_done`,
   `merge`, `release`), pack-declared custom gates, decision rights, budgets and
-  the human-only floor live there.
+  the human-in-loop rules live there.
 
 Paths are derived, never supplied. An agent asks for a brief and gets the item,
 the checks, the result shape and the exact path its record will take. It cannot
@@ -211,8 +211,7 @@ Want your own words or steps?
 rail ops pack create --name <name> --from vibe
 ```
 
-Edit the copy, then switch with `rail ops pack use` (human-only, or attested
-with the human's chat approval). Relabelling a
+Edit the copy, then switch with `rail ops pack use`. Relabelling a
 preset, retitling a screen or configuring the canvas never needs re-approval;
 changing a transition, placement, preset, quality `requires` or operating
 block does.

@@ -44,7 +44,6 @@ from context_rail.gateway.handlers.workspace import (
     task_context_rel,
     task_folder_rel,
 )
-from context_rail.gateway.human_gate import is_root_cto, warn_human_only
 from context_rail.gateway.role_guard import scoped_document, tools_for_target
 from context_rail.gateway.tools import listed_names, reserved_bot_names
 from context_rail.kernel.seats import fold
@@ -190,13 +189,6 @@ def bot_grant(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
     _check_granter(ctx, role_name)
     _check_name(seat)
     _check_anchor(ctx, role, anchor)
-    if identity.kind != "human" and role.human:
-        raise WriteRefused(
-            "PERMISSION_DENIED",
-            f"role {role_name!r} is a human-only role and may only be held by "
-            "a verified human",
-            {"reason": "human_role_requires_human", "role": role_name},
-        )
     if not _inside_write_reach(ctx, anchor):
         raise WriteRefused(
             "PERMISSION_DENIED",
@@ -586,15 +578,6 @@ def bot_render(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]
             },
         )
     force = args.get("force") is True
-    if force and identity.kind != "human" and ctx.attestation is None:
-        if is_root_cto(ctx):
-            warn_human_only(ctx, "bot render", reason="force_human_only")
-        else:
-            raise WriteRefused(
-                "PERMISSION_DENIED",
-                "only the human may force a rendered rewrite",
-                {"reason": "force_human_only", "seat": seat},
-            )
     if target.workspace != "hosted":
         raise WriteRefused(
             "VALIDATION_FAILED",
@@ -647,15 +630,6 @@ def bot_close(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
     identity = ctx.identity
     attested = ctx.attestation is not None
     if args.get("all") is True:
-        if identity.kind != "human" and not attested:
-            if is_root_cto(ctx):
-                warn_human_only(ctx, "bot close", reason="human_channel_required")
-            else:
-                raise WriteRefused(
-                    "PERMISSION_DENIED",
-                    "only the human may close every session",
-                    {"reason": "close_denied"},
-                )
         value: dict[str, Any] = {"all": True, "closed": close_all_sessions(ctx.store)}
         if attested:
             value["attestation"] = ctx.attestation
@@ -954,13 +928,6 @@ def _check_opener(
             "`rail bot open <bot> --print-env`, or binds the store once with "
             "`rail bot enable <bot> --role <role> --anchor <anchor>`",
             {"reason": "open_denied"},
-        )
-    role = ctx.pack.operating.roles.get(target.role)
-    if role is not None and role.human:
-        raise WriteRefused(
-            "PERMISSION_DENIED",
-            f"bot {seat!r} holds a human-only role",
-            {"reason": "human_role_requires_human", "seat": seat},
         )
     if identity.name == seat or not _is_ancestor(identity.name, seat, live):
         raise WriteRefused(

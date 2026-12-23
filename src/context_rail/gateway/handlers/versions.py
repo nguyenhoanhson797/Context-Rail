@@ -27,7 +27,6 @@ from context_rail.gateway.handlers.common import (
     read_doc,
     slug_of_path,
 )
-from context_rail.gateway.human_gate import is_root_cto, warn_human_only
 from context_rail.kernel.rights import ChangeFacts, decision_class
 from context_rail.store.doc import etag, parse_doc
 from context_rail.store.versions import (
@@ -107,15 +106,6 @@ def rollback(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
         else ("human-only" if protected else "cto-alone")
     )
     if decision == "human-only":
-        if not ctx.identity.human and ctx.attestation is None:
-            if is_root_cto(ctx):
-                warn_human_only(ctx, "rollback", reason="human_channel_required")
-            else:
-                raise WriteRefused(
-                    "PERMISSION_DENIED",
-                    "restoring a protected target is a human-only action",
-                    {"target": rel, "actor": actor},
-                )
         slug = slug_of_path(rel)
         reason = validate_confirmation("approve", slug, args.get("confirm"))
         if reason is not None:

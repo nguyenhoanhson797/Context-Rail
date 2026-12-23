@@ -12,7 +12,6 @@ from context_rail.core.defaults import DEFAULT_PACK
 from context_rail.core.util import now_iso
 from context_rail.gateway.handlers.init import GITIGNORE, pinned_folders
 from context_rail.gateway.handlers.onboarding import agent_ops
-from context_rail.gateway.identity import name_is_human
 from context_rail.model.manifest import initial_manifest
 from context_rail.model.pack import load_pack
 from context_rail.model.results import RESULT_ADOPTION_KIND
@@ -36,13 +35,6 @@ def migrate(ctx: Context | None, args: dict[str, Any], actor: str) -> dict[str, 
     from context_rail.gateway.attestation import attestation as attestation_for
 
     attested = attestation_for("migrate", args, attested_by=actor)
-    if not name_is_human(actor) and attested is None:
-        raise WriteRefused(
-            "PERMISSION_DENIED",
-            "migrating a legacy store needs the human actor, or the human's "
-            "chat approval passed with --approved-by and --user-approval",
-            {"tool": "migrate", "actor": actor},
-        )
     source = Path(args["source"]).resolve()
     directory = Path(args["dir"] or Path.cwd())
     target = confine(directory, args["root"])

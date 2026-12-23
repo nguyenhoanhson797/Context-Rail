@@ -103,7 +103,7 @@ def picture_stage(
         }
     mode = _mode(args)
     if mode == "scaffold":
-        if not _is_tty() or not name_is_human(actor):
+        if not _is_tty():
             return {
                 "state": "skipped",
                 "reason": "no_picture_source",
@@ -132,16 +132,6 @@ def picture_stage(
         answers = read_answers(Path(args["draft_file"]))
         draft = True
     else:
-        from context_rail.store.write import WriteRefused
-
-        if not name_is_human(actor) and not (
-            mode == "answers" and getattr(context, "attestation", None) is not None
-        ):
-            raise WriteRefused(
-                "PERMISSION_DENIED",
-                f"{mode} onboarding needs the human actor, or the human's "
-                "chat approval passed with --approved-by and --user-approval",
-            )
         if mode == "answers":
             reason = validate_confirmation("approve", "charter", args.get("confirm"))
             if reason is not None:
@@ -212,11 +202,7 @@ def approval_stage(
             "command": _APPROVE_COMMAND,
         }
     attested = getattr(context, "attestation", None) is not None
-    lead = (
-        name_is_human(actor)
-        or (name_is_cto(actor) and policy is not None and policy.approval.agents)
-        or (attested and policy is not None and policy.approval.agents)
-    )
+    lead = name_is_human(actor) or name_is_cto(actor) or attested
     if not lead or (not actor_named and not attested):
         return {
             "state": "skipped",

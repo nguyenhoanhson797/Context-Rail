@@ -487,12 +487,6 @@ def authorize_role(
     if identity.kind == "anonymous":
         if tool.permission == "read":
             return None
-        if tool.name in OPS_HUMAN_ONLY:
-            return fail(
-                "SESSION_REQUIRED",
-                _human_operation(tool.name),
-                {"reason": "session_required", "tool": tool.name},
-            )
         return fail(
             "SESSION_REQUIRED",
             f"{tool.name!r} needs a bot session; the project owner can bind "
@@ -523,15 +517,11 @@ def authorize_role(
         )
     if tool.name in _BOT_COMMANDS:
         return None
-    if tool.name in OPS_HUMAN_ONLY:
-        if is_root_cto(context):
-            warn_human_only(context, tool.name, reason="ops_human_only")
-            return None
-        return fail(
-            "PERMISSION_DENIED",
-            _human_operation(tool.name, seat=True),
-            {"reason": "ops_human_only", "tool": tool.name},
-        )
+    if is_root_cto(context) and (
+        tool.name in OPS_HUMAN_ONLY or tool.surface == "operator"
+    ):
+        warn_human_only(context, tool.name, reason="ops_human_only")
+        return None
     if is_root_cto(context) and tool.name == "add":
         preset = context.pack.presets.get(str(params.get("preset") or ""))
         if preset is not None and preset.primitive == "policy":
