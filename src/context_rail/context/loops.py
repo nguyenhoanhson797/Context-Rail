@@ -1345,17 +1345,10 @@ def _brief_files(ctx: Context, task: str, title: str) -> list[dict[str, Any]]:
 
 def _work_files(ctx: Context, task: str, title: str) -> list[dict[str, Any]]:
     files = _brief_files(ctx, task, title)
+    selection = select_result(ctx, task)
+    record = selection.record
     candidate = query.latest_candidate(ctx.index, task)
-    if candidate is None:
-        files.append(
-            _file(
-                title=f"Candidate: {title}",
-                preset="candidate",
-                state="missing",
-                task=task,
-            )
-        )
-    else:
+    if candidate is not None:
         files.append(
             _file(
                 slug=str(candidate["record_id"]),
@@ -1365,8 +1358,20 @@ def _work_files(ctx: Context, task: str, title: str) -> list[dict[str, Any]]:
                 task=task,
             )
         )
-    selection = select_result(ctx, task)
-    record = selection.record
+    elif (
+        record is None
+        or not selection.current
+        or not selection.completed
+        or record.get("candidate_commit")
+    ):
+        files.append(
+            _file(
+                title=f"Candidate: {title}",
+                preset="candidate",
+                state="missing",
+                task=task,
+            )
+        )
     if record is None:
         files.append(
             _file(
@@ -1609,12 +1614,13 @@ def _work_evidence(ctx: Context, task: str) -> tuple[bool, list[str]]:
     ).fetchone()
     if brief is None:
         missing.append(f"{task}: no task brief")
-    candidate = query.latest_candidate(ctx.index, task)
-    if candidate is None:
-        missing.append(f"{task}: no candidate")
     selection = select_result(ctx, task)
     if selection.record is None or not selection.current or not selection.completed:
         missing.append(f"{task}: no current completed result")
+    else:
+        bound = selection.record.get("candidate_commit")
+        if bound and query.candidate_for_commit(ctx.index, task, str(bound)) is None:
+            missing.append(f"{task}: no candidate")
     return not missing, missing
 
 
