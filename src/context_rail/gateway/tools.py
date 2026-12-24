@@ -148,6 +148,18 @@ TOOLS: tuple[Tool, ...] = (
         surface="operator",
     ),
     Tool(
+        name="import",
+        summary="Validate and import a skill-exported picture or work-plan JSON bundle.",
+        permission="write",
+        params=(
+            Param("file", "str", required=True, positional=True, help="JSON file exported by the project-picture skill", path=True),
+            Param("dry_run", "bool", help="validate the file and print the planned slugs without writing"),
+            Param("key", "str", help="idempotency key"),
+        ),
+        handler="context_rail.gateway.handlers.importing:import_file",
+        surface="operator",
+    ),
+    Tool(
         name="migrate",
         summary="Import a v1/v2 legacy store into a fresh v3 store in one commit.",
         permission="write",
@@ -1694,7 +1706,7 @@ for _tool in TOOLS:
 del _tool, _param
 
 _TOOLS_BY_NAME = {tool.name: tool for tool in TOOLS}
-_SURFACE_LEAVES = {"init", "start", "pending", "approve", "consent", "types", "check list", "next", "today", "task", "task start", "task submit", "task review", "task block", "task note", "task brief", "task assign", "task handoff", "loop new", "loop start", "loop advance", "loop done", "loop drop", "loop add", "loop remove", "loop show", "model", "explain", "why", "do", "serve daemon", "bot list", "bot grant", "bot revoke", "bot open", "bot render", "bot close", "bot show", "bot packet", "bot whoami", "bot journal add", "bot journal show", "bot handoff", "bot enable", "bot disable", "alias propose", "alias accept", "alias reject"}
+_SURFACE_LEAVES = {"init", "import", "start", "pending", "approve", "consent", "types", "check list", "next", "today", "task", "task start", "task submit", "task review", "task block", "task note", "task brief", "task assign", "task handoff", "loop new", "loop start", "loop advance", "loop done", "loop drop", "loop add", "loop remove", "loop show", "model", "explain", "why", "do", "serve daemon", "bot list", "bot grant", "bot revoke", "bot open", "bot render", "bot close", "bot show", "bot packet", "bot whoami", "bot journal add", "bot journal show", "bot handoff", "bot enable", "bot disable", "alias propose", "alias accept", "alias reject"}
 
 
 def _alias_tool(alias: str, canonical: str, *, hidden: bool) -> Tool:

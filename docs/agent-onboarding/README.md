@@ -55,6 +55,7 @@ Everything else is a consequence.
 | The store exists but approval is missing | `rail approve charter --confirm "APPROVE charter" --confirmer "<you>"` (a named lead signs; add `--actor human` for a human signature) |
 | Critical work waits for your consent | `rail consent <item> --on-behalf-of "<you>" --text "<your exact words>" --expect <etag>`; a named lead may record it, or use the Item sheet in `rail serve ui` |
 | You are wiring a harness | `references/harnesses.md` |
+| A picture or work-plan JSON was exported by the project-picture skill | `rail import <file> --dry-run`, then `rail import <file> --key <key>` |
 | You need a specific command or flag | `references/commands.md` |
 | A command refused | `references/refusals.md` |
 | You want the whole model | `references/capabilities.md` |
@@ -157,6 +158,15 @@ rail --actor cto init --draft-file picture.json
 `--dry-run` prints the stage plan without writing, but it does not read the
 picture file. To check a file, run it against a scratch folder and read the
 result or the refusal.
+
+The `context-rail-project-picture` skill exports the same picture JSON and an
+optional `work-plan.json` bundle (`{"schema": 1, "pack": "...", "documents": [...]}`).
+When the store already exists or was created with `--scaffold`, import either
+with `rail import <file> --dry-run` to validate and print the planned slugs or
+paths, then `rail import <file> --key <key>` to write. A picture fills an empty
+store and leaves approval missing until someone approves; a work plan writes all
+its documents in one commit. Unknown presets, duplicate slugs, reserved fields,
+bad relation endpoints, cycles and pack mismatches refuse the whole file.
 
 ### Proposing a status change
 
@@ -381,6 +391,7 @@ This kit is the front door. The detailed operator skills live under `skills/`:
 | `context-rail-surface` | You work from `types`, `next`, `show`, `explain`, `why` |
 | `context-rail-loop` | You hand out, record, verify or review agent work, or run a modeled loop |
 | `context-rail-ops` | You doctor, reindex, recover or ship |
+| `context-rail-project-picture` | You turn an idea or brief into a project picture and an importable work plan |
 | `context-rail-onboarding` | You are adopting the rail in a new project |
 
 Do not confuse these with the skills a store carries. `rail init` seeds the

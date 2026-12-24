@@ -276,6 +276,7 @@ one is installed:
 - `context-rail-surface` — work from the compiled surface only
 - `context-rail-loop` — brief, candidate, result, review, report; modeled loops and recipe steps
 - `context-rail-ops` — doctor, reindex, recover, ship
+- `context-rail-project-picture` — turn an idea or brief into a project picture and an importable work plan
 
 If no skill is installed, `rail --help`, `rail types`, `rail model`, `rail
 explain <name>` and `rail why <slug>` answer most questions without reading the

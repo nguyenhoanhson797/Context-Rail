@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "pack": "vibe",
+  "goal": {
+    "title": "Một khung giờ chỉ có một lượt giữ phòng",
+    "body": "Trong buổi thử, hai nhân viên cùng chọn một phòng và một khung giờ còn trống. Chỉ một người nhận xác nhận; sau khi tải lại, cả hai thấy khung giờ đã bận và hệ thống chỉ có một lượt giữ chỗ."
+  },
+  "vision": {
+    "title": "Tự phục vụ với lịch phòng tin cậy",
+    "body": "Nhân viên tự tìm và giữ phòng mà không cần nhắn người quản lý. Lịch chung cho biết còn chỗ hay không, không công khai danh tính người đặt."
+  },
+  "scope": [
+    {
+      "title": "Tra cứu giờ trống",
+      "body": "Nhân viên chọn phòng và ngày, xem các khung giờ trống hoặc bận. Lịch chung không trả thông tin người đặt.",
+      "priority": "must"
+    },
+    {
+      "title": "Giữ phòng không trùng",
+      "body": "Nhân viên giữ một khung giờ. Hai yêu cầu đồng thời không tạo hai lượt. Thử lại cùng yêu cầu sau khi mất phản hồi vẫn nhận kết quả đã ghi.",
+      "priority": "must"
+    },
+    {
+      "title": "Hủy lượt của mình",
+      "body": "Người đặt có thể hủy lượt của mình trước giờ họp; lịch hiển thị lại khung giờ trống.",
+      "priority": "should"
+    },
+    {
+      "title": "Thống kê tần suất sử dụng",
+      "body": "Quản lý xem số khung giờ đã được giữ theo phòng trong tuần, không kèm danh tính người đặt.",
+      "priority": "could"
+    }
+  ],
+  "wont": [
+    {
+      "title": "Đồng bộ với lịch bên ngoài",
+      "reason": "Buổi thử chỉ kiểm tính nhất quán của lịch nội bộ. Xem xét lại khi có yêu cầu sử dụng lịch của bên thứ ba."
+    }
+  ],
+  "charter": {
+    "schema": 1,
+    "project": {
+      "goal": "mot-khung-gio-chi-co-mot-luot-giu-phong",
+      "vision": "tu-phuc-vu-voi-lich-phong-tin-cay",
+      "scope": [
+        "tra-cuu-gio-trong",
+        "giu-phong-khong-trung",
+        "huy-luot-cua-minh",
+        "thong-ke-tan-suat-su-dung"
+      ],
+      "wont": ["wont"]
+    },
+    "default_branch": "main"
+  }
+}

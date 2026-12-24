@@ -118,6 +118,7 @@ ALIASES: dict[str, str] = {**VISIBLE_ALIASES, **COMPAT_ALIASES}
 #: The visible leaf paths, used to leave an already-grouped command untouched.
 VISIBLE_PATHS: frozenset[str] = frozenset(VISIBLE_ALIASES) | {
     "init",
+    "import",
     "approve",
     "consent",
     "check list",

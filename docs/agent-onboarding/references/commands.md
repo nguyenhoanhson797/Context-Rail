@@ -82,6 +82,7 @@ rail init [--dir DIR] [--pack NAME] [--root DIR] [--scaffold] [--dry-run] [--cod
           [--no-approve] [--no-git-drivers] [--harness ID]... [--confirmer NAME]
           [--interview | --answers-file FILE | --draft-file FILE]
           [--solo] [--key KEY]
+rail import <file> [--dry-run] [--key KEY]
 rail approve <target> --confirm "APPROVE <target>" --confirmer NAME [--user-approval "WORDS"] [--expect DIGEST]
 rail consent <item> --on-behalf-of NAME --text "WORDS" --expect ETAG
 rail overview [--max-chars N] [--item-limit N]
@@ -129,6 +130,13 @@ without it, approval stays missing and `rail approve ...` does it later.
 `--answers-file` and `--draft-file` share one JSON shape, documented under
 [The picture file](../README.md#the-picture-file). `--dry-run` plans the stages
 but does not read the picture file.
+
+`import <file>` validates and imports a JSON file exported by the
+`context-rail-project-picture` skill: either a picture schema 1 (into a store
+without a picture) or a work-plan bundle schema 1 (all documents in one commit).
+`--dry-run` validates and prints the planned slugs or paths without writing.
+Unknown presets, duplicate slugs, malformed fields, bad relation endpoints and
+pack mismatches refuse the whole file.
 
 `model` prints the compiled operating model, presentation labels/screens/canvas
 config and its three digests.
@@ -553,7 +561,7 @@ MCP clients see the canonical table, generated from the same source as the CLI:
 
 | Group | Canonical names |
 |---|---|
-| Setup | `init`, `migrate`, `approve` |
+| Setup | `init`, `import`, `migrate`, `approve` |
 | Read | `cto brief`, `status`, `digest`, `find`, `show`, `ledger`, `loops`, `types`, `next`, `model`, `explain`, `why` |
 | Change | `add`, `update`, `move`, `link`, `rename`, `relocate`, `do` |
 | Proof | `check`, `verify` |

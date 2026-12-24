@@ -13,6 +13,7 @@ reading the engine source.
 | `context-rail-surface` | Working from `model`, `types`, `next`, `show`, `explain` and `why` without reading the pack |
 | `context-rail-loop` | Handing out and recording agent work: brief → candidate → verify → review → report; plus modeled loops and recipe steps |
 | `context-rail-ops` | Doctor, reindex, recovery, git sync, budgets, cost, steering, test lanes |
+| `context-rail-project-picture` | Turn an idea or brief into a project picture and an importable work plan before creating work |
 
 Each `SKILL.md` is short and routes to `references/` only when needed:
 `context-rail/references/commands.md` for exact flags,

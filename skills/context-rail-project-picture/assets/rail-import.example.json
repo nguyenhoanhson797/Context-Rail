@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "pack": "vibe",
+  "documents": [
+    {
+      "ref": "F01",
+      "preset": "feature",
+      "title": "Tu giu phong",
+      "body": "Nhan vien tu giu cho ma khong can quan ly.",
+      "relations": {"part_of": ["mot-khung-gio-chi-co-mot-luot-giu-phong"]}
+    },
+    {
+      "ref": "E01",
+      "preset": "epic",
+      "title": "Giu cho nhat quan",
+      "body": "Hai yeu cau dong thoi chi tao mot luot giu.",
+      "relations": {"part_of": ["F01"]}
+    },
+    {
+      "ref": "US01",
+      "preset": "story",
+      "title": "Nhan vien giu mot khung con trong",
+      "body": "Chon phong, ngay va khung gio trong roi nhan xac nhan.",
+      "fields": {"priority": "must"},
+      "relations": {"part_of": ["E01"], "references": ["UF01", "UA01", "WF01"]}
+    },
+    {
+      "ref": "UF01",
+      "preset": "user-flow",
+      "title": "Luong giu phong",
+      "body": "Chon cho, xac nhan, tai lai."
+    },
+    {
+      "ref": "UA01",
+      "preset": "uat",
+      "title": "UAT giu phong",
+      "body": "Hai tai khoan cung giu mot khung."
+    },
+    {
+      "ref": "WF01",
+      "preset": "wireframe",
+      "title": "Man hinh giu phong",
+      "body": "Danh sach khung gio trong va ban."
+    },
+    {
+      "ref": "T01",
+      "preset": "task",
+      "title": "Chot hop dong giu cho",
+      "body": "Dinh nghia lenh giu cho, bien nhan chong lap va tu choi.",
+      "relations": {"part_of": ["US01"]}
+    }
+  ]
+}

@@ -10,7 +10,8 @@ allowed_methods: [do, find, show, cto brief, brief, ledger, result, report, add,
                   sync, sync driver, mcp serve]
 budget: {max_chars: 12000, max_docs: 20}
 skills: [workspace/cto/skills/rail-coordinate.md, workspace/cto/skills/rail-triage.md,
-         workspace/cto/skills/rail-recover.md, workspace/cto/skills/sprint-cadence.md]
+         workspace/cto/skills/rail-recover.md, workspace/cto/skills/sprint-cadence.md,
+         workspace/cto/skills/context-rail-project-picture.md]
 budgets: {attempts: 1, seconds: 7200, tokens: null, credits: null}
 ---
 # CTO

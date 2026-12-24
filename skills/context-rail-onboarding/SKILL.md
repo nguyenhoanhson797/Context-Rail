@@ -103,6 +103,23 @@ that sets `approval.agents: false` accepts only a human signature. To require
 that, a human sets `approval: {agents: false}` in the frontmatter of
 `charter.md` (a protected edit) before approving.
 
+The `context-rail-project-picture` skill exports the same picture JSON plus an
+optional `work-plan.json` bundle. When a store already exists or was scaffolded,
+import them without hand-writing each command:
+
+```powershell
+rail import picture.draft.json --dry-run      # validate and print the planned slugs
+rail import picture.draft.json --key <key>    # write the picture; approval stays missing
+rail import work-plan.json --dry-run          # validate and print the planned paths
+rail import work-plan.json --key <key>        # write every document in one commit
+```
+
+A work plan names the active `pack` and a list of `documents` with `ref`,
+`preset`, `title` and optional `body`, `fields`, `tags`, `relations`. Import
+refuses the whole file on unknown presets, duplicate slugs, reserved fields, bad
+relation endpoints, cycles or pack mismatches; fix `error.details` and retry
+with a fresh key.
+
 An agent that cannot earn a status yet - a done status for work completed under
 an older pack - proposes it instead of forcing it:
 
@@ -213,6 +230,7 @@ The store is ready when:
 | Work from `types`, `next`, `show`, `explain`, `why` | `context-rail-surface` |
 | Brief, record candidates, verify, review, report; run a modeled loop | `context-rail-loop` |
 | Doctor, reindex, recovery, budgets, cost and steering | `context-rail-ops` |
+| Shape an idea or brief into a project picture and an importable work plan | `context-rail-project-picture` |
 
 ## Onboarding an existing project (no picture rewrite)
 

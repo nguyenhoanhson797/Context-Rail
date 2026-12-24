@@ -30,6 +30,7 @@ FORBIDDEN = (
 
 def test_engine_skills_load_and_validate() -> None:
     assert sorted(load_engine_skills()) == [
+        "context-rail-project-picture",
         "lean-testing",
         "rail-coordinate",
         "rail-recover",

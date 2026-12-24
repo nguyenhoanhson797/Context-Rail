@@ -29,6 +29,7 @@ Exit codes: `0` success, `1` refusal, `2` infrastructure failure.
 rail init [--dir DIR] [--pack NAME] [--root DIR] [--scaffold] [--dry-run] [--code-graph PROVIDER]
           [--no-approve] [--no-git-drivers] [--harness ID]... [--confirmer NAME]
           [--interview | --answers-file FILE | --draft-file FILE]
+rail import <file> [--dry-run] [--key KEY]
 rail overview [--max-chars N] [--item-limit N]
 rail read status
 rail read map [<item>] [--depth N] [--find WORDS] [--since ISO] [--max-chars N]
@@ -84,6 +85,13 @@ a skill copied into each profile.
 `init --answers-file` runs the full onboarding pipeline and reports each stage
 plus the next steps. Add `--confirmer NAME` with the `--confirm` phrase to
 record the charter approval in the same call; otherwise approve separately.
+
+`import <file>` validates and imports a JSON file exported by the
+`context-rail-project-picture` skill: either a picture schema 1 (into a store
+without a picture) or a work-plan bundle schema 1 (all documents in one commit).
+`--dry-run` validates and prints the planned slugs or paths without writing.
+Unknown presets, duplicate slugs, malformed fields, bad relation endpoints and
+pack mismatches refuse the whole file.
 
 ## Bots and workspaces
 

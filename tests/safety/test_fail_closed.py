@@ -21,6 +21,7 @@ _REFUSED_TOOLS = (
     "consent",
     "delegate",
     "add",
+    "import",
     "update",
     "move",
     "link",
@@ -133,6 +134,7 @@ _ARGS: dict[str, dict[str, Any]] = {
         "expect": "0123456789abcdef",
     },
     "add": {"preset": "task", "title": "Refused"},
+    "import": {"file": "missing.json"},
     "update": {"slug": "t0", "expect": "0123456789abcdef", "set": ["estimate=1"]},
     "move": {"slug": "t0", "status": "doing", "expect": "0123456789abcdef"},
     "link": {

@@ -331,6 +331,7 @@ rail read loops [<loop>]                 # every live loop as one lane
 | Picture source | `rail init --interview` **or** `rail init --answers-file file.json --confirm "APPROVE charter" [--confirmer "<you>"]` (human) **or** `rail init --draft-file file.json` (CTO) | goal, vision, Won't, scope docs, `charter.md`, the 3 profiles, the engine skills and the pack's skills (the store's own copies); the answers-file path also renders agent files and git drivers |
 | Approve | `rail approve charter --confirm "APPROVE charter" --confirmer "<you>"` (a named lead; `--actor human` for a human signature) | an approval record with the protected-file hashes and its signer |
 | Agent files | `rail ops adapters render [--harness agents\|claude\|cursor\|gemini]` | `AGENTS.md` (managed block: read-first table, write protocol, a "Start here" pointer and a skills index without bodies) and `.agents/skills/<name>/SKILL.md` per skill |
+| Skill import | `rail import file.json [--dry-run] [--key <key>]` | a picture into an empty store or every document of a `work-plan.json` bundle in one commit; `--dry-run` validates and writes nothing |
 | Git drivers | `rail ops sync install` | `.gitattributes` and clone-local merge drivers |
 
 - Bare `init` is resumable: it keeps what exists and continues from the next
@@ -457,6 +458,7 @@ Exact flags: `references/commands.md` in this skill.
 | Work from the compiled surface: types, next, show, explain, why | `context-rail-surface` |
 | Hand out and record agent work: brief → result → candidate (code) → verify → review → report | `context-rail-loop` |
 | Doctor, reindex, recovery, git sync, budgets, cost and steering | `context-rail-ops` |
+| Shape an idea or brief into a project picture and an importable work plan | `context-rail-project-picture` |
 | Every flag for every command | `references/commands.md` |
 
 ## First-run refusals
