@@ -900,7 +900,7 @@ TOOLS: tuple[Tool, ...] = (
             Param("key", "str", help="idempotency key"),
         ),
         handler="context_rail.gateway.handlers.proposals:propose",
-        surface="agent",
+        surface="operator",
     ),
     Tool(
         name="link",
