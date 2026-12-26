@@ -116,6 +116,30 @@ def test_a_card_only_change_changes_presentation_and_full_only(
     assert before.full_digest != after.full_digest
 
 
+@pytest.mark.parametrize(
+    ("key", "changed"),
+    [("icons", {"shot": "layers"}), ("colors", {"shot": "red"})],
+)
+def test_an_icon_or_color_change_changes_presentation_and_full_only(
+    tmp_path: Path, key: str, changed: dict[str, str]
+) -> None:
+    styled = {
+        **_SURFACE,
+        "icons": {"shot": "monitor"},
+        "colors": {"shot": "blue"},
+    }
+    _write_surface(tmp_path, styled)
+    before = _model(tmp_path)
+    changed_surface = copy.deepcopy(styled)
+    changed_surface[key] = changed
+    _write_surface(tmp_path, changed_surface)
+    after = _model(tmp_path)
+
+    assert before.semantic_digest == after.semantic_digest
+    assert before.presentation_digest != after.presentation_digest
+    assert before.full_digest != after.full_digest
+
+
 def test_an_operating_change_changes_the_semantic_digest(tmp_path: Path) -> None:
     _write_surface(tmp_path, _SURFACE)
     before = _model(tmp_path)

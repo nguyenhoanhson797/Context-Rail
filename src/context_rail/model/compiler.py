@@ -230,6 +230,8 @@ class ProjectModel:
                     role: list(values)
                     for role, values in self.presentation.fields.items()
                 },
+                "icons": dict(self.presentation.icons),
+                "colors": dict(self.presentation.colors),
                 **(
                     {"canvas": canvas_as_dict(self.presentation.canvas)}
                     if self.presentation.canvas is not None

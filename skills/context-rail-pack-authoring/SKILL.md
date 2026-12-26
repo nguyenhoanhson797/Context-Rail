@@ -27,7 +27,7 @@ If the project fits `vibe`, `scrum` or `waterfall`, copy one with
 packs/<name>/
   pack.yaml        # name, version, statuses, transitions, presets, policy, operating
   layout.yaml      # optional: initial placement + preset placements
-  surface.yaml     # optional: labels, screens, card/filter/column fields, canvas config
+  surface.yaml     # optional: labels, screens, fields, icons, colors, canvas config
   profiles/        # implementer.md, reviewer.md, ...
   skills/          # worker skills copied into the store's workspace
   templates/       # one body template per primitive or preset
@@ -369,6 +369,12 @@ fields:
   card: [model, duration, status]
   filters: [scene, model, status]
   columns: [kind, model, duration]
+icons:
+  shot: monitor
+  scene: layers
+colors:
+  shot: blue
+  scene: violet
 canvas:
   orientation: vertical        # vertical or horizontal
   layers:
@@ -387,17 +393,29 @@ pack and against declared fields. A `canvas` screen needs a pack that declares
 a loop preset; it draws layer bands, reference edges, gate indicators and
 optional loop lanes with step chips.
 
+The optional `icons:` and `colors:` maps name declared presets and a fixed
+icon or semantic color. Colors are `gray`, `blue`, `green`, `amber`, `red`,
+`violet`, `teal`, `rose`, `orange` and `accent`; icons are `alert-circle`,
+`ban`, `book-open`, `check`, `circle`, `circle-check`, `circle-dashed`,
+`circle-dot`, `circle-help`, `circle-x`, `clipboard-check`, `file`, `files`,
+`file-text`, `flag`, `folders`, `git-branch`, `git-merge`, `history`, `house`,
+`layers`, `list-checks`, `lock`, `map`, `monitor`, `route`, `search`, `settings`,
+`shield-alert`, `shield-check`, `square-kanban`, `target`, `terminal`,
+`triangle-alert` and `users`. The map renders them on cards and outline rows;
+an unknown icon or color is refused.
+
 The optional `canvas:` block is presentation only and validated against the
 pack: keys are `orientation` (`vertical` or `horizontal`), `layers` (ordered
 `{id, title, presets}` with unique safe ids and non-empty item preset lists,
 each preset declared and appearing in at most one layer), `show_references`
 and `show_loops` booleans, `default_depth` (integer 0-12) and `metrics` (unique
-subset of `progress`, `gates`, `stale`, `loops`). Labels, fields and layers may
-only name presets and fields the pack declares. `surface.yaml` cannot introduce
-a preset, workflow, status or action. The shell renders the screens in the
-pack's order and under the pack's titles; an unknown kind, key, reference or
-field is a `surface.yaml` validation error, never a guess. A label, screen,
-field or canvas-config change touches only the presentation digest.
+subset of `progress`, `gates`, `stale`, `loops`). Labels, icons, colors, fields
+and layers may only name presets, icons, colors and fields the pack and engine
+declare. `surface.yaml` cannot introduce a preset, workflow, status or action.
+The shell renders the screens in the pack's order and under the pack's titles;
+an unknown kind, key, reference or field is a `surface.yaml` validation error,
+never a guess. A label, icon, color, screen, field or canvas-config change
+touches only the presentation digest.
 
 Semantic versus presentation, in one line: a label, screen, card or canvas
 change is presentation and keeps the human approval; a unit, focus, queue,
@@ -602,5 +620,5 @@ A named lead may sign instead: drop `--actor human` and name the human in
 `--confirmer`. A charter with `approval.agents: false` accepts only the human
 signature shown above.
 
-A label, screen, card-field or canvas-config change touches only the
+A label, icon, color, screen, card-field or canvas-config change touches only the
 presentation digest and never needs reapproval.

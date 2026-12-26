@@ -62,7 +62,7 @@ a pack name.
 packs/<name>/
   pack.yaml        # name, version, statuses, transitions, presets, policy, operating
   layout.yaml      # optional: seed placement + preset placements
-  surface.yaml     # optional presentation: labels, screens, fields, canvas config
+  surface.yaml     # optional presentation: labels, screens, fields, icons, colors, canvas config
   profiles/        # implementer, reviewer, ...
   skills/          # worker skills copied into the store's workspace
   templates/       # one body template per primitive or preset
@@ -389,8 +389,9 @@ runs its own sub-agents and merges in git, and the rail records and gates.
 ## Presentation and canvas
 
 `surface.yaml` is presentation only: labels, screens, card/filter/column
-fields and an optional top-level `canvas:` block. It is validated against the
-pack and never changes the semantic approval. A screen may pin one `preset` (or
+fields, optional per-preset `icons` and `colors` maps and an optional top-level
+`canvas:` block. It is validated against the pack and never changes the
+semantic approval. A screen may pin one `preset` (or
 a `presets` list) and a `group_by`; a `canvas` screen kind requires a pack that
 declares a loop preset. Unknown kinds, keys, presets or fields are refused.
 
@@ -406,9 +407,14 @@ The `canvas:` block configures the project canvas:
 | `metrics` | subset of `progress`, `gates`, `stale`, `loops`; default `progress, gates, stale` |
 
 The map draws the declared layer bands, reference edges, gate requirements and
-loop markers; the item sheet lists gate requirements and references with their
-origin, staleness and changes. The `canvas` block belongs to the presentation
-digest only, so editing it never triggers `approval_mismatch`.
+loop markers; cards and outline rows also show each preset's declared icon and
+semantic color. The item sheet lists gate requirements and references with
+their origin, staleness and changes. `icons` and `colors` map declared preset
+names to one of the fixed icon names/semantic color names (`gray`, `blue`,
+`green`, `amber`, `red`, `violet`, `teal`, `rose`, `orange`, `accent`); an
+unknown preset, icon or color is refused. Icons, colors, `canvas` and the other
+surface fields belong to the presentation digest only, so editing them never
+triggers `approval_mismatch`.
 
 ## Transports
 
@@ -433,7 +439,7 @@ idle minutes. `--no-daemon` or `RAIL_NO_DAEMON=1` bypasses it;
 | Digest | Covers | Use |
 |---|---|---|
 | `semantic_digest` | statuses, workflows, quality (including `requires`), presets, fields, actions, operating, placement, policy | approval and index compatibility |
-| `presentation_digest` | labels, screens, card/filter/column fields, canvas config | UI and API cache |
+| `presentation_digest` | labels, screens, card/filter/column fields, icons, colors, canvas config | UI and API cache |
 | `full_digest` | canonical bytes of both | diagnostics |
 
 A label, screen, card or canvas-config change touches only the presentation
@@ -466,7 +472,7 @@ A change that needs more time is a bug in the change. Never raise the budget.
 
 1. **A pack** — new presets, fields, workflows, quality rules and verbs.
 2. **A layout** — new placement and required metadata.
-3. **A surface** - labels, screens, fields and canvas config, no semantic change.
+3. **A surface** - labels, screens, fields, icons, colors and canvas config, no semantic change.
 4. **A profile or skill** — agent behaviour and reusable methods.
 5. **An action** — a declarative verb over allowlisted tools.
 6. **Engine code** — only for a new automatic rule; it must keep the kernel pure

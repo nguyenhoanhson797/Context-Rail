@@ -24,6 +24,30 @@
 .tone-bad { --tone: var(--red); --tone-text: var(--red); --tone-soft: color-mix(in srgb, var(--red) 10%, var(--surface)); }
 .tone-info { --tone: var(--blue); --tone-text: var(--blue); --tone-soft: color-mix(in srgb, var(--blue) 12%, var(--surface)); }
 
+/* Per-preset node color and icon from surface.yaml. Node color is independent
+   of status category: the icon and left edge carry the preset, the status pill
+   and meter keep the category tone. */
+.node-color-gray { --node-tone: var(--gray); }
+.node-color-blue { --node-tone: var(--blue); }
+.node-color-green { --node-tone: var(--green); }
+.node-color-amber { --node-tone: var(--amber); }
+.node-color-red { --node-tone: var(--red); }
+.node-color-violet { --node-tone: var(--violet); }
+.node-color-teal { --node-tone: var(--teal); }
+.node-color-rose { --node-tone: var(--rose); }
+.node-color-orange { --node-tone: var(--orange); }
+.node-color-accent { --node-tone: var(--accent); }
+.node-glyph {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--node-tone, var(--text-4)) 12%, var(--surface));
+  color: var(--node-tone, var(--text-4));
+}
+
 /* ---------- page frame ---------- */
 .rm-page, .rq-page, .rh-page {
   display: flex;
@@ -608,7 +632,7 @@
   min-height: 72px;
   padding: 8px 10px 8px 12px;
   border: 1px solid var(--border);
-  border-left: 4px solid var(--tone);
+  border-left: 4px solid var(--node-tone, var(--tone));
   border-radius: var(--r);
   background: var(--surface);
   box-shadow: var(--shadow-sm);
@@ -616,13 +640,15 @@
   transition: box-shadow .15s ease, border-color .15s ease, transform .15s ease;
 }
 .rc-card:hover { box-shadow: var(--shadow-card); }
-.rc-card.on-path { border-color: var(--accent-line); border-left-color: var(--tone); }
+.rc-card.on-path { border-color: var(--accent-line); border-left-color: var(--node-tone, var(--tone)); }
 .rc-card.focused { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow-sm); }
 .rc-card.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent), var(--shadow-card); }
 .rc-card.hit { background: color-mix(in srgb, var(--amber) 9%, var(--surface)); border-color: color-mix(in srgb, var(--amber) 50%, var(--border)); }
 .react-flow__node.drop-target .rc-card { border-color: var(--accent); border-style: dashed; background: var(--accent-soft); transform: scale(1.03); }
 .react-flow__node.dragging .rc-card { box-shadow: var(--shadow-drag); opacity: .92; }
 .rc-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+.rc-node { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.rc-node .rc-kind { min-width: 0; }
 .rc-loops { display: flex; flex-wrap: wrap; gap: 4px; }
 .rc-loop {
   display: inline-flex;

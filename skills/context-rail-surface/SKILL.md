@@ -29,9 +29,9 @@ inside the focus. `explain` accepts a preset, a workflow or an action.
 
 `model` is the one place the operating structure is spelled out: `unit`,
 `hierarchy`, `focus`, `queue`, `progress`, `execution`, the recipes and loop
-workflows of a v3 pack, the presentation labels, screens and canvas config
-(`orientation`, `layers`, `show_references`, `show_loops`, `default_depth`,
-`metrics`), and the semantic, presentation and full digests. Read it once
+workflows of a v3 pack, the presentation labels, icons, colors, screens and
+canvas config (`orientation`, `layers`, `show_references`, `show_loops`,
+`default_depth`, `metrics`), and the semantic, presentation and full digests. Read it once
 rather than inferring any of that from item names.
 
 ## What a card means

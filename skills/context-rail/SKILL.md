@@ -377,11 +377,12 @@ records attached to an item are counted on it. Each node carries its kind,
 status, a done/total rollup and markers: `FOCUS`, `PATH` (leads to the focus),
 `NEXT`, `BLOCKED`, `CHANGED`. The pack decides the levels and the progress
 rule; the map only reads the compiled model. A pack whose `surface.yaml`
-declares a `canvas:` block (`orientation`, `layers`, `show_references`,
-`show_loops`, `default_depth`, `metrics`) and a `canvas` screen renders a
+names per-preset `icons` and `colors` shows them on map nodes, and it may
+declare a `canvas:` block (`orientation`, `layers`, `show_references`,
+`show_loops`, `default_depth`, `metrics`) with a `canvas` screen to render a
 layered canvas with reference edges, gate requirements and loop markers; the
-canvas config is presentation only and keeps approval, while the compiler
-still validates it against the pack.
+icons, colors and canvas config are presentation only and keep approval, while
+the compiler still validates them against the pack.
 
 | Question | Command |
 |---|---|

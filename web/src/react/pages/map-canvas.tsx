@@ -25,6 +25,7 @@ import '@xyflow/react/dist/style.css';
 import { ChevronDown, GitBranch, Maximize2, Minimize2, Target } from '../icons';
 import { cn } from '../ui';
 import { LoopFlowNode, type LoopNodeType } from './loop-node';
+import { NodeGlyph, nodeColorClass } from './node-glyph';
 import { requirementText, type CanvasConfig } from './operating';
 import {
   MARKER_LABEL,
@@ -54,6 +55,8 @@ const LAYER_TOP = 24;
 
 interface CardData extends Record<string, unknown> {
   node: MapNode;
+  icon: string;
+  color: string;
   markers: string[];
   loops: LoopLane[];
   doneLoops: LoopLane[];
@@ -93,6 +96,8 @@ export interface MapCanvasProps {
   doneLoops: Map<string, LoopLane>;
   referenceEdges: ReferenceEdge[];
   canvas: CanvasConfig;
+  icons: Record<string, string>;
+  colors: Record<string, string>;
   selected: string;
   expandedLoop: string;
   theme: 'light' | 'dark' | 'system';
@@ -113,7 +118,7 @@ export default function MapCanvas(props: MapCanvasProps) {
 }
 
 const Card = memo(function Card({ data, selected }: NodeProps<CardNode>) {
-  const { node, markers, loops, doneLoops, children, open, hit, toggle, openDoc } = data;
+  const { node, icon, color, markers, loops, doneLoops, children, open, hit, toggle, openDoc } = data;
   const share = node.rollup?.total ? Math.round((node.rollup.complete / node.rollup.total) * 100) : 0;
   const waiting = loops.some(isWaiting);
   const openGates = node.gateRequirements.filter((entry) => !entry.satisfied);
@@ -140,6 +145,7 @@ const Card = memo(function Card({ data, selected }: NodeProps<CardNode>) {
       className={cn(
         'rc-card',
         `cat-${node.category}`,
+        nodeColorClass(color),
         markers.includes('focus') && 'focused',
         markers.includes('path') && 'on-path',
         hit && 'hit',
@@ -152,7 +158,10 @@ const Card = memo(function Card({ data, selected }: NodeProps<CardNode>) {
       <Handle type="target" position={Position.Top} id="dep-in" isConnectable={false} />
       <Handle type="source" position={Position.Bottom} id="dep-out" isConnectable={false} />
       <div className="rc-top">
-        <span className="rc-kind">{node.label}</span>
+        <span className="rc-node">
+          <NodeGlyph icon={icon} color={color} size={13} />
+          <span className="rc-kind">{node.label}</span>
+        </span>
         {node.status ? <span className={cn('rm-status', `cat-${node.category}`)}>{node.status}</span> : null}
       </div>
       <div className="rc-title" title={`${node.title} (${node.slug})`}>{node.title}</div>
@@ -461,6 +470,8 @@ function Canvas({
   doneLoops,
   referenceEdges,
   canvas,
+  icons,
+  colors,
   selected,
   expandedLoop,
   theme,
@@ -589,9 +600,11 @@ function Canvas({
         position,
         selected: slug === selected,
         draggable: canMove,
-        className: `cat-${node.category}`,
+        className: cn(`cat-${node.category}`, nodeColorClass(colors[node.preset])),
         data: {
           node,
+          icon: icons[node.preset] ?? '',
+          color: colors[node.preset] ?? '',
           markers: changed.has(slug) ? [...node.markers, 'changed'] : node.markers,
           loops: showLoops
             ? node.loops.map((name) => loops.get(name)).filter((lane): lane is LoopLane => !!lane)
@@ -633,7 +646,7 @@ function Canvas({
       };
     });
     return [...layerNodes, ...loopNodes, ...tree];
-  }, [displayPositions, loopPositions, bySlug, kids, keep, isOpen, selected, expandedLoop, canMove, changed, hits, loops, doneLoops, lanes, toggle, selectLoop, approve, openDoc, layerSlots, showLoops]);
+  }, [displayPositions, loopPositions, bySlug, kids, keep, isOpen, selected, expandedLoop, canMove, changed, hits, loops, doneLoops, lanes, toggle, selectLoop, approve, openDoc, layerSlots, showLoops, icons, colors]);
 
   const [shown, setShown, onNodesChange] = useNodesState<CanvasNode>(laidOut);
   useEffect(() => setShown(laidOut), [laidOut, setShown]);

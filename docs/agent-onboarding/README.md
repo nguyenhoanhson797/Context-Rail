@@ -206,9 +206,9 @@ in. A task's effective references also include those of the loop it runs in;
 changing a referenced item marks a gate snapshot stale. Onboarding seeds every
 gate the pack workflow names: custom gates start with all four flags false and
 enforce only their reference requirements, while standard gates keep their
-defaults. A pack's `surface.yaml` may declare a layered canvas (`orientation`,
-`layers`, `show_references`, `show_loops`, `default_depth`, `metrics`), which is
-presentation only.
+defaults. A pack's `surface.yaml` may declare per-preset `icons` and `colors`
+and a layered canvas (`orientation`, `layers`, `show_references`, `show_loops`,
+`default_depth`, `metrics`), which are presentation only.
 
 ## Bots and workspaces
 

@@ -62,9 +62,10 @@ the focus) by following the sprint workflow; the operating block only declares
 that the active sprint is the focus. Do not encode a transition in `operating`,
 and do not widen a gate from a presentation file.
 
-`surface.yaml` is the third layer: labels, screens, card/filter/column fields
-and an optional top-level `canvas:` block (`orientation`, `layers`,
-`show_references`, `show_loops`, `default_depth`, `metrics`). A screen may pin
+`surface.yaml` is the third layer: labels, screens, card/filter/column fields,
+per-preset `icons` and `colors` maps and an optional top-level `canvas:` block
+(`orientation`, `layers`, `show_references`, `show_loops`, `default_depth`,
+`metrics`). A screen may pin
 one `preset` (or `presets`) and a `group_by`; all are checked against the pack.
 A `canvas` screen is accepted only when the pack declares a loop preset. The
 canvas block is validated against the pack and changes only the presentation

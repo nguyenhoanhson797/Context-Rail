@@ -305,6 +305,36 @@ def test_the_built_in_pack_is_the_fallback_surface(tmp_path: Path) -> None:
     presentation = load_presentation("vibe", tmp_path, pack)
 
     assert presentation.labels["story"].one == "Story"
+    assert presentation.icons["story"] == "book-open"
+    assert presentation.colors["story"] == "blue"
+
+
+def test_icons_and_colors_load_and_change_only_the_presentation_hash(
+    tmp_path: Path,
+) -> None:
+    pack = _pack(tmp_path)
+    styled = {
+        **_SURFACE,
+        "icons": {"shot": "monitor", "scene": "layers"},
+        "colors": {"shot": "blue", "scene": "violet"},
+    }
+    _write_surface(tmp_path, styled)
+    before = load_presentation("studio", tmp_path, pack)
+
+    assert before.icons == {"shot": "monitor", "scene": "layers"}
+    assert before.colors == {"shot": "blue", "scene": "violet"}
+
+    changed = {
+        **styled,
+        "colors": {"shot": "red", "scene": "violet"},
+    }
+    _write_surface(tmp_path, changed)
+    after = load_presentation("studio", tmp_path, pack)
+
+    assert before.labels == after.labels
+    assert before.screens == after.screens
+    assert before.fields == after.fields
+    assert presentation_hash(before) != presentation_hash(after)
 
 
 @pytest.mark.parametrize(
@@ -330,6 +360,10 @@ def test_the_built_in_pack_is_the_fallback_surface(tmp_path: Path) -> None:
         (("fields.card", ["scene"]), "scene"),
         (("fields.columns", ["no_such_field"]), "no_such_field"),
         (("fields.rows", ["title"]), "rows"),
+        (("icons", {"ghost": "check"}), "ghost"),
+        (("icons", {"shot": "rocket"}), "icons.shot"),
+        (("colors", {"ghost": "blue"}), "ghost"),
+        (("colors", {"shot": "pink"}), "colors.shot"),
     ],
 )
 def test_an_invalid_surface_is_refused(

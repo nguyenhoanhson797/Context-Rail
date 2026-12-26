@@ -11,7 +11,9 @@ import { cn } from '../ui';
 import { CATEGORY_LABEL } from '../capabilities';
 import {
   canvasOf,
+  colorsOf,
   hierarchyLevels,
+  iconsOf,
   parseGateRequirements,
   parseReferences,
   parseStaleness,
@@ -25,6 +27,7 @@ import {
 } from './operating';
 import { LoopApproval } from './loop-approval';
 import { isWaiting, parseLanes, stepName, type LoopLane } from './loop-model';
+import { NodeGlyph, nodeColorClass } from './node-glyph';
 
 export { isWaiting, stepName, stepText } from './loop-model';
 
@@ -232,6 +235,8 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
 
   const progress = progressOf(snapshot);
   const levels = hierarchyLevels(snapshot);
+  const icons = useMemo(() => iconsOf(snapshot), [snapshot]);
+  const colors = useMemo(() => colorsOf(snapshot), [snapshot]);
   const query = params.get('q') ?? '';
   const itemParam = params.get('item') ?? '';
   const docParam = params.get('doc') ?? '';
@@ -415,7 +420,7 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
         className={cn('rm-node', container && 'branch', markers.includes('focus') && 'focused', node.slug === selected && 'selected')}
         key={node.slug}
       >
-        <div className={cn('rm-row', `cat-${node.category}`)}>
+        <div className={cn('rm-row', `cat-${node.category}`, nodeColorClass(colors[node.preset]))}>
           {children.length ? (
             <button
               type="button"
@@ -430,6 +435,7 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
             <span className="rm-dot" aria-hidden="true" />
           )}
           <button type="button" className="rm-title" onClick={() => select(node.slug)}>
+            <NodeGlyph icon={icons[node.preset]} color={colors[node.preset]} size={13} />
             <span className="trunc">{node.title}</span>
             {!isOpen && node.below ? <span className="rm-below">{`+${node.below}`}</span> : null}
           </button>
@@ -745,6 +751,8 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
                 doneLoops={data.doneLoops}
                 referenceEdges={data.referenceEdges}
                 canvas={canvas}
+                icons={icons}
+                colors={colors}
                 selected={selected}
                 expandedLoop={expandedLoop}
                 theme={theme}

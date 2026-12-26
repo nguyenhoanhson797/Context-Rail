@@ -373,9 +373,10 @@ true}`, and `approval.agents: false` keeps consent human-only too.
 
 `rail ops pack show` reports `operating` (or `"neutral"`), `semantic_digest`,
 `presentation_digest`, `full_digest` and the approval state. Approval binds to
-the semantic digest; `surface.yaml` (including its optional `canvas:` block:
-`orientation`, `layers`, `show_references`, `show_loops`, `default_depth`,
-`metrics`) changes only the presentation digest.
+the semantic digest; `surface.yaml` (labels, screens, fields, `icons`,
+`colors` and its optional `canvas:` block: `orientation`, `layers`,
+`show_references`, `show_loops`, `default_depth`, `metrics`) changes only the
+presentation digest.
 
 ## Operations
 

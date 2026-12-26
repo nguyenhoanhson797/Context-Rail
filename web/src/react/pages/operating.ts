@@ -19,6 +19,17 @@ export const fieldsOf = (snapshot: Snapshot | Data): Record<string, string[]> =>
   }
   return out;
 };
+const stringMapOf = (value: unknown): Record<string, string> => {
+  const out: Record<string, string> = {};
+  for (const [key, entry] of Object.entries(object(value))) {
+    if (typeof entry === 'string' && entry) out[key] = entry;
+  }
+  return out;
+};
+export const iconsOf = (snapshot: Snapshot | Data): Record<string, string> =>
+  stringMapOf(operatingOf(snapshot).icons);
+export const colorsOf = (snapshot: Snapshot | Data): Record<string, string> =>
+  stringMapOf(operatingOf(snapshot).colors);
 export const cardFieldsOf = (snapshot: Snapshot | Data): string[] => fieldsOf(snapshot).card ?? [];
 export const filterFieldsOf = (snapshot: Snapshot | Data): string[] => fieldsOf(snapshot).filters ?? [];
 export const columnFieldsOf = (snapshot: Snapshot | Data): string[] => fieldsOf(snapshot).columns ?? [];

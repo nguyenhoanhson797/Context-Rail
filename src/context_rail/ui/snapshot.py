@@ -507,6 +507,8 @@ def _operating(context: Any, model: Any) -> dict[str, Any]:
         "fields": {
             role: list(values) for role, values in presentation.fields.items()
         },
+        "icons": dict(presentation.icons),
+        "colors": dict(presentation.colors),
         "canvas": canvas_as_dict(presentation.canvas),
     }
 

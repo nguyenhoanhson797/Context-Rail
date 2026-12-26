@@ -119,8 +119,8 @@ rail ops pack use --name ui-loop --expect <rail.yaml etag> --approved-by "<human
 - `semantic_digest` covers statuses, workflows, quality, presets, fields,
   actions, `operating`, placement and policy. It is the approval and
   compatibility target.
-- `presentation_digest` covers `surface.yaml` labels, screens, fields and canvas
-  config; it is only the UI/API cache key.
+- `presentation_digest` covers `surface.yaml` labels, screens, fields, icons,
+  colors and canvas config; it is only the UI/API cache key.
 - `full_digest` is both, for diagnostics.
 - The shipped packs are v2 or v3, so their semantic digest changed. A store on a
   package built-in reports `approval_mismatch`; inspect and reapprove:

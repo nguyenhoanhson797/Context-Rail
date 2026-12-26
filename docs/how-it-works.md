@@ -442,8 +442,11 @@ branches on a pack name.
 
 The Map screen draws the same tree as `rail read map` on a pannable canvas:
 cards carry kind, status, markers and rollups; `part_of` edges form the spine
-and `depends_on` edges can be shown on top. A pack's `surface.yaml` may declare
-an optional `canvas:` block to present a layered project canvas: `orientation`
+and `depends_on` edges can be shown on top. A pack's `surface.yaml` may give
+each preset an `icon` and a semantic `color` (`icons:` and `colors:` maps,
+validated against the pack and the fixed icon/color sets), shown on canvas
+cards and outline rows. It may also declare an optional `canvas:` block to
+present a layered project canvas: `orientation`
 (`vertical` or `horizontal`), ordered `layers` (`id`, `title`, and item
 `presets`), `show_references`, `show_loops`, `default_depth` (default 2, range
 0-12) and `metrics` (`progress`, `gates`, `stale`, `loops`). Every preset in a

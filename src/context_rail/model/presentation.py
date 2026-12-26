@@ -28,7 +28,9 @@ __all__ = [
     "CANVAS_KEYS",
     "CANVAS_METRICS",
     "CANVAS_ORIENTATIONS",
+    "COLOR_NAMES",
     "FIELD_ROLES",
+    "ICON_NAMES",
     "LABEL_KEYS",
     "PRESENTATION_FILE",
     "PRESENTATION_VERSION",
@@ -62,6 +64,55 @@ CANVAS_ORIENTATIONS = ("vertical", "horizontal")
 CANVAS_METRICS = ("progress", "gates", "stale", "loops")
 CANVAS_MAX_DEPTH = 12
 FIELD_ROLES = ("card", "filters", "columns")
+ICON_NAMES = (
+    "alert-circle",
+    "ban",
+    "book-open",
+    "check",
+    "circle",
+    "circle-check",
+    "circle-dashed",
+    "circle-dot",
+    "circle-help",
+    "circle-x",
+    "clipboard-check",
+    "file",
+    "file-text",
+    "files",
+    "flag",
+    "folders",
+    "git-branch",
+    "git-merge",
+    "history",
+    "house",
+    "layers",
+    "list-checks",
+    "lock",
+    "map",
+    "monitor",
+    "route",
+    "search",
+    "settings",
+    "shield-alert",
+    "shield-check",
+    "square-kanban",
+    "target",
+    "terminal",
+    "triangle-alert",
+    "users",
+)
+COLOR_NAMES = (
+    "gray",
+    "blue",
+    "green",
+    "amber",
+    "red",
+    "violet",
+    "teal",
+    "rose",
+    "orange",
+    "accent",
+)
 SCREEN_KINDS = (
     "summary",
     "board",
@@ -144,6 +195,8 @@ class Presentation:
     screens: tuple[Screen, ...]
     fields: dict[str, tuple[str, ...]] = field(default_factory=dict)
     canvas: CanvasConfig | None = None
+    icons: dict[str, str] = field(default_factory=dict)
+    colors: dict[str, str] = field(default_factory=dict)
 
 
 def canvas_as_dict(canvas: CanvasConfig | None) -> dict[str, Any] | None:
@@ -202,7 +255,9 @@ def parse_presentation(raw: Any, pack: Pack) -> Presentation:
     """Validate one presentation mapping against its own pack."""
     data = mapping(raw, PRESENTATION_FILE)
     no_unknown(
-        data, ("version", "labels", "screens", "fields", "canvas"), PRESENTATION_FILE
+        data,
+        ("version", "labels", "screens", "fields", "canvas", "icons", "colors"),
+        PRESENTATION_FILE,
     )
     if "version" not in data:
         refuse(f"{PRESENTATION_FILE} is missing version")
@@ -218,6 +273,8 @@ def parse_presentation(raw: Any, pack: Pack) -> Presentation:
     screens = _screens(data.get("screens"), pack)
     fields = _fields(data.get("fields", {}), pack)
     canvas = _canvas(data.get("canvas"), pack)
+    icons = _styles(data.get("icons", {}), pack, "icons", ICON_NAMES)
+    colors = _styles(data.get("colors", {}), pack, "colors", COLOR_NAMES)
     defaults = default_presentation(pack)
     if screens is None:
         screens = defaults.screens
@@ -231,6 +288,8 @@ def parse_presentation(raw: Any, pack: Pack) -> Presentation:
         screens=screens,
         fields=complete_fields,
         canvas=canvas,
+        icons=icons,
+        colors=colors,
     )
 
 
@@ -282,6 +341,8 @@ def presentation_hash(presentation: Presentation) -> str:
         "fields": {
             role: list(values) for role, values in presentation.fields.items()
         },
+        "icons": dict(presentation.icons),
+        "colors": dict(presentation.colors),
     }
     if presentation.canvas is not None:
         payload["canvas"] = canvas_as_dict(presentation.canvas)
@@ -306,6 +367,27 @@ def _labels(raw: Any, pack: Pack) -> dict[str, Label]:
         many = string(body.get("many"), f"{PRESENTATION_FILE} labels.{name}.many")
         labels[name] = Label(one=one, many=many)
     return labels
+
+
+def _styles(
+    raw: Any, pack: Pack, key: str, allowed: tuple[str, ...]
+) -> dict[str, str]:
+    declared = mapping(raw, f"{PRESENTATION_FILE} {key}")
+    values: dict[str, str] = {}
+    for name, entry in declared.items():
+        if name not in pack.presets:
+            refuse(
+                f"{PRESENTATION_FILE} {key} names a preset the pack does not "
+                f"declare: {name!r}"
+            )
+        value = string(entry, f"{PRESENTATION_FILE} {key}.{name}")
+        if value not in allowed:
+            refuse(
+                f"{PRESENTATION_FILE} {key}.{name} must be one of "
+                + ", ".join(allowed)
+            )
+        values[name] = value
+    return values
 
 
 def _screens(raw: Any, pack: Pack) -> tuple[Screen, ...] | None:

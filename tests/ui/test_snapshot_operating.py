@@ -22,6 +22,8 @@ _SURFACE = {
     "labels": {"story": {"one": "Story", "many": "Takes"}},
     "screens": [{"id": "board", "kind": "board", "title": "Shots"}],
     "fields": {"card": ["priority"], "filters": ["status"], "columns": ["title"]},
+    "icons": {"story": "monitor"},
+    "colors": {"story": "blue"},
 }
 
 
@@ -67,6 +69,8 @@ def test_the_snapshot_projects_each_operating_model(
     assert operating["progress"]["runs"] is None
     assert operating["execution"]["actions"] == actions
     assert operating["labels"][unit]["one"]
+    assert operating["icons"][unit]
+    assert operating["colors"][unit]
     assert any(screen["title"] == board for screen in operating["screens"])
     assert value["digests"]["semantic"]
     assert value["digests"]["presentation"]
@@ -105,6 +109,8 @@ def test_a_label_only_change_changes_only_the_presentation_digest(
     assert before["digests"]["semantic"] == after["digests"]["semantic"]
     assert before["digests"]["presentation"] != after["digests"]["presentation"]
     assert after["operating"]["labels"]["story"]["one"] == "Take"
+    assert after["operating"]["icons"] == {"story": "monitor"}
+    assert after["operating"]["colors"] == {"story": "blue"}
 
 
 def test_the_api_context_document_exposes_no_pack_internals(
