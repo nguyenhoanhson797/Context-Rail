@@ -1,7 +1,9 @@
 /* The canvas view of the project map. It draws the tree the engine's `map`
-   read resolved: placement, markers and rollups arrive ready, the canvas only
-   lays them out left to right. Dropping a node on another proposes a branch
-   move; the page confirms it and the engine decides (`link --replace`). */
+   read resolved: placement, markers and rollups arrive ready, the canvas lays
+   them out top to bottom. A node with no parent of its own (a spec) is shown
+   as a chip under the node that references it, so the tree stays one tree.
+   Dropping a node on another proposes a branch move; the page confirms it and
+   the engine decides (`link --replace`). */
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import {
   Background,
@@ -37,48 +39,27 @@ import {
   type ReferenceEdge,
 } from './map';
 
-const COL = 296;
-const ROW = 96;
+/* The tree reads top to bottom: a level is a row, siblings flow left to right
+   in columns, and a parent sits centered over the span of its shown children.
+   A row of children wraps at CHILD_SLOTS columns so a wide branch does not
+   become one endless strip. */
+const SLOT = 292;
+const GAP_X = 40;
+const GAP_Y = 52;
 const WIDTH = 252;
-const ROOT_GAP = 0.5;
+const CARD_BASE = 92;
+const ROW_EXTRA = 26;
+const CARD_H = 100;
+const CHILD_SLOTS = 7;
+const ROOT_SLOTS = 12;
 
-const LAYER_PAD = 26;
-const LAYER_HEAD = 40;
-const LAYER_GAP = 38;
-const LAYER_MIN_WIDTH = 320;
-const LAYER_MIN_HEIGHT = 220;
-const LAYER_CARD_H = 178;
-const LAYER_CARD_GAP_X = 30;
-const LAYER_CARD_GAP_Y = 22;
-const LAYER_MAX_PER_AXIS = 4;
-const LAYER_TOP = 24;
-
-interface CardData extends Record<string, unknown> {
-  node: MapNode;
-  icon: string;
-  color: string;
-  markers: string[];
-  loops: LoopLane[];
-  doneLoops: LoopLane[];
-  children: number;
-  open: boolean;
-  hit: boolean;
-  toggle: (slug: string) => void;
-  openDoc: (id: string) => void;
-}
-
-interface LayerData extends Record<string, unknown> {
-  id: string;
-  title: string;
-  presets: string[];
-  count: number;
-}
-
-type CardNode = Node<CardData, 'rail'>;
-type LayerNodeType = Node<LayerData, 'layer'>;
-type CanvasNode = CardNode | LoopNodeType | LayerNodeType;
+const CHIP_TOP = 8;
+const CHIP_H = 26;
+const CHIPS_PER_ROW = 2;
+const CHIPS_MAX = 6;
 
 const LOOP_WIDTH = 300;
+const LOOP_HEIGHT = 156;
 const LOOP_GAP = 24;
 const LOOP_Y = -190;
 const FRAME_GAP = 620;
@@ -109,6 +90,36 @@ export interface MapCanvasProps {
   propose: (src: string, dst: string) => void;
 }
 
+interface ChipData {
+  slug: string;
+  label: string;
+  title: string;
+  category: string;
+  icon: string;
+  color: string;
+  hit: boolean;
+}
+
+interface CardData extends Record<string, unknown> {
+  node: MapNode;
+  icon: string;
+  color: string;
+  markers: string[];
+  loops: LoopLane[];
+  doneLoops: LoopLane[];
+  children: number;
+  open: boolean;
+  hit: boolean;
+  chips: ChipData[];
+  chipsOpen: boolean;
+  toggleChips: (slug: string) => void;
+  toggle: (slug: string) => void;
+  openDoc: (id: string) => void;
+}
+
+type CardNode = Node<CardData, 'rail'>;
+type CanvasNode = CardNode | LoopNodeType;
+
 export default function MapCanvas(props: MapCanvasProps) {
   return (
     <ReactFlowProvider>
@@ -118,7 +129,9 @@ export default function MapCanvas(props: MapCanvasProps) {
 }
 
 const Card = memo(function Card({ data, selected }: NodeProps<CardNode>) {
-  const { node, icon, color, markers, loops, doneLoops, children, open, hit, toggle, openDoc } = data;
+  const { node, icon, color, markers, loops, doneLoops, children, open, hit, chips, chipsOpen, toggleChips, toggle, openDoc } = data;
+  const visibleChips = chipsOpen ? chips : chips.slice(0, CHIPS_MAX);
+  const hiddenChips = chips.length - visibleChips.length;
   const share = node.rollup?.total ? Math.round((node.rollup.complete / node.rollup.total) * 100) : 0;
   const waiting = loops.some(isWaiting);
   const openGates = node.gateRequirements.filter((entry) => !entry.satisfied);
@@ -153,10 +166,10 @@ const Card = memo(function Card({ data, selected }: NodeProps<CardNode>) {
         selected && 'selected',
       )}
     >
-      <Handle type="target" position={Position.Left} id="in" isConnectable={false} />
-      <Handle type="source" position={Position.Right} id="out" isConnectable={false} />
-      <Handle type="target" position={Position.Top} id="dep-in" isConnectable={false} />
-      <Handle type="source" position={Position.Bottom} id="dep-out" isConnectable={false} />
+      <Handle type="target" position={Position.Top} id="in" isConnectable={false} />
+      <Handle type="source" position={Position.Bottom} id="out" isConnectable={false} />
+      <Handle type="target" position={Position.Left} id="dep-in" isConnectable={false} />
+      <Handle type="source" position={Position.Right} id="dep-out" isConnectable={false} />
       <div className="rc-top">
         <span className="rc-node">
           <NodeGlyph icon={icon} color={color} size={13} />
@@ -259,202 +272,206 @@ const Card = memo(function Card({ data, selected }: NodeProps<CardNode>) {
           </button>
         ) : null}
       </div>
+      {chips.length ? (
+        <div className="rc-chips">
+          {visibleChips.map((chip) => (
+            <button
+              type="button"
+              key={chip.slug}
+              className={cn('rc-chip', `cat-${chip.category}`, nodeColorClass(chip.color), chip.hit && 'hit')}
+              title={`${chip.label}: ${chip.title} (${chip.slug})`}
+              onClick={(event: MouseEvent) => {
+                event.stopPropagation();
+                openDoc(chip.slug);
+              }}
+            >
+              <span className="rc-chip-kind">
+                <NodeGlyph icon={chip.icon} color={chip.color} size={11} />
+                <span className="trunc">{chip.label}</span>
+              </span>
+              <span className="rc-chip-title">{chip.title}</span>
+            </button>
+          ))}
+          {hiddenChips > 0 ? (
+            <button
+              type="button"
+              className="rc-chip rc-chip-more nodrag"
+              aria-expanded={false}
+              title={`Show ${hiddenChips} more spec${hiddenChips === 1 ? '' : 's'}`}
+              onClick={(event: MouseEvent) => {
+                event.stopPropagation();
+                toggleChips(node.slug);
+              }}
+            >
+              {`+${hiddenChips} more`}
+            </button>
+          ) : chipsOpen && chips.length > CHIPS_MAX ? (
+            <button
+              type="button"
+              className="rc-chip rc-chip-more nodrag"
+              aria-expanded
+              title="Show fewer specs"
+              onClick={(event: MouseEvent) => {
+                event.stopPropagation();
+                toggleChips(node.slug);
+              }}
+            >
+              Show fewer
+            </button>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 });
 
-const LayerBand = memo(function LayerBand({ data }: NodeProps<LayerNodeType>) {
-  return (
-    <div className="rc-layer" data-layer={data.id}>
-      <div className="rc-layer-head">
-        <span className="rc-layer-title">{data.title}</span>
-        <span className="rc-layer-count">{data.count}</span>
-      </div>
-      {data.presets.length ? <span className="rc-layer-presets">{data.presets.join(' / ')}</span> : null}
-    </div>
-  );
-});
+const NODE_TYPES = { rail: Card, loop: LoopFlowNode };
 
-const NODE_TYPES = { rail: Card, loop: LoopFlowNode, layer: LayerBand };
+interface Block {
+  w: number;
+  h: number;
+  nx: number;
+  slots: number;
+  items: { id: string; x: number; y: number }[];
+}
 
-/* A tidy left-to-right tree: leaves take consecutive rows, a parent sits
-   midway between its first and last shown child, depth sets the column. A
-   loop node takes the row its member tasks would have taken. */
+function chipHeight(count: number, open: boolean): number {
+  const shown = open ? count : Math.min(count, CHIPS_MAX);
+  const more = count > CHIPS_MAX && !open ? 1 : count > CHIPS_MAX && open ? 1 : 0;
+  const cells = shown + more;
+  return cells ? CHIP_TOP + Math.ceil(cells / CHIPS_PER_ROW) * CHIP_H : 0;
+}
+
+function cardHeight(node: MapNode, chips: number, chipsOpen: boolean): number {
+  const indicators =
+    node.references.length > 0 ||
+    node.gateRequirements.length > 0 ||
+    node.staleness.stale ||
+    node.staleness.state === 'fresh';
+  const loops = node.loops.length > 0 || node.loopsDone.length > 0;
+  return CARD_BASE + (indicators ? ROW_EXTRA : 0) + (loops ? ROW_EXTRA : 0) + chipHeight(chips, chipsOpen);
+}
+
+interface Placement {
+  cards: Map<string, { x: number; y: number }>;
+  loops: Map<string, { x: number; y: number }>;
+}
+
+/* Tidy top-down tree: each block is a subtree with its node on top and its
+   children (shown children, anchored loops) wrapped into rows below. A block
+   reports its own width, height and the x of its node so the parent can
+   center over the span of its first and last child. */
 function layout(
   roots: string[],
   kids: Map<string, MapNode[]>,
   keep: (slug: string) => boolean,
   isOpen: (slug: string) => boolean,
   loopsAt: Map<string, string[]>,
-): { cards: Map<string, { x: number; y: number }>; loops: Map<string, { x: number; y: number }> } {
+  attached: Map<string, string[]>,
+  bySlug: Map<string, MapNode>,
+  measured: Map<string, number>,
+  openChips: Set<string>,
+): Placement {
+  const placed = new Set<string>();
+  const items: { id: string; x: number; y: number }[] = [];
+
+  const wrap = (blocks: Block[], slots: number): Block[][] => {
+    const rows: Block[][] = [];
+    let row: Block[] = [];
+    let used = 0;
+    for (const block of blocks) {
+      if (row.length && used + block.slots > slots) {
+        rows.push(row);
+        row = [];
+        used = 0;
+      }
+      row.push(block);
+      used += block.slots;
+    }
+    if (row.length) rows.push(row);
+    return rows;
+  };
+
+  const rowWidth = (row: Block[]): number => row.reduce((sum, block) => sum + block.w, 0) + GAP_X * (row.length - 1);
+
+  const place = (slug: string): Block => {
+    placed.add(slug);
+    const node = bySlug.get(slug)!;
+    const chipCount = attached.get(slug)?.length ?? 0;
+    const height = measured.get(slug) ?? cardHeight(node, chipCount, openChips.has(slug));
+    const blocks: Block[] = [];
+    if (isOpen(slug)) {
+      for (const child of kids.get(slug) ?? []) {
+        if (!keep(child.slug) || placed.has(child.slug)) continue;
+        blocks.push(place(child.slug));
+      }
+    }
+    for (const id of loopsAt.get(slug) ?? []) {
+      blocks.push({
+        w: LOOP_WIDTH,
+        h: LOOP_HEIGHT,
+        nx: LOOP_WIDTH / 2,
+        slots: Math.ceil(LOOP_WIDTH / SLOT),
+        items: [{ id, x: 0, y: 0 }],
+      });
+    }
+    if (!blocks.length) {
+      return { w: WIDTH, h: height, nx: WIDTH / 2, slots: 1, items: [{ id: slug, x: 0, y: 0 }] };
+    }
+    const rows = wrap(blocks, CHILD_SLOTS);
+    const width = Math.max(WIDTH, ...rows.map(rowWidth));
+    let y = height + GAP_Y;
+    const placedRows: { block: Block; ox: number; oy: number }[] = [];
+    for (const row of rows) {
+      let ox = (width - rowWidth(row)) / 2;
+      let rowHeight = 0;
+      for (const block of row) {
+        placedRows.push({ block, ox, oy: y });
+        ox += block.w + GAP_X;
+        rowHeight = Math.max(rowHeight, block.h);
+      }
+      y += rowHeight + GAP_Y;
+    }
+    const first = placedRows[0];
+    const last = placedRows[placedRows.length - 1];
+    const nx = (first.ox + first.block.nx + last.ox + last.block.nx) / 2;
+    const own: Block = {
+      w: Math.max(width, nx + WIDTH / 2),
+      h: y - GAP_Y,
+      nx,
+      slots: Math.max(1, Math.ceil(Math.max(width, nx + WIDTH / 2) / SLOT)),
+      items: [{ id: slug, x: nx - WIDTH / 2, y: 0 }],
+    };
+    for (const { block, ox, oy } of placedRows) {
+      for (const item of block.items) {
+        own.items.push({ id: item.id, x: ox + item.x, y: oy + item.y });
+      }
+    }
+    return own;
+  };
+
+  const blocks = roots.filter((root) => keep(root) && bySlug.has(root) && !placed.has(root)).map(place);
+  const rows = wrap(blocks, ROOT_SLOTS);
+  const width = Math.max(WIDTH, ...rows.map(rowWidth));
+  let y = 0;
+  for (const row of rows) {
+    let ox = (width - rowWidth(row)) / 2;
+    let rowHeight = 0;
+    for (const block of row) {
+      for (const item of block.items) items.push({ id: item.id, x: ox + item.x, y: y + item.y });
+      ox += block.w + GAP_X;
+      rowHeight = Math.max(rowHeight, block.h);
+    }
+    y += rowHeight + GAP_Y;
+  }
+
   const cards = new Map<string, { x: number; y: number }>();
   const loops = new Map<string, { x: number; y: number }>();
-  let cursor = 0;
-  const placeLoop = (id: string, depth: number): number => {
-    const y = cursor * ROW;
-    cursor += 1;
-    loops.set(id, { x: depth * COL, y });
-    return y;
-  };
-  const place = (slug: string, depth: number): number => {
-    cards.set(slug, { x: depth * COL, y: 0 });
-    const children = isOpen(slug)
-      ? (kids.get(slug) ?? []).filter((child) => keep(child.slug) && !cards.has(child.slug))
-      : [];
-    const loopIds = loopsAt.get(slug) ?? [];
-    const leaves = [
-      ...children.map((child) => ({ id: child.slug, loop: false })),
-      ...loopIds.map((id) => ({ id, loop: true })),
-    ];
-    let y: number;
-    if (!leaves.length) {
-      y = cursor * ROW;
-      cursor += 1;
-    } else {
-      const ys = leaves.map((leaf) => (leaf.loop ? placeLoop(leaf.id, depth + 1) : place(leaf.id, depth + 1)));
-      y = (ys[0] + ys[ys.length - 1]) / 2;
-    }
-    cards.set(slug, { x: depth * COL, y });
-    return y;
-  };
-  for (const root of roots) {
-    if (!keep(root) || cards.has(root)) continue;
-    place(root, 0);
-    cursor += ROOT_GAP;
+  for (const item of items) {
+    if (item.id.startsWith('loop:')) loops.set(item.id, { x: item.x, y: item.y });
+    else cards.set(item.id, { x: item.x, y: item.y });
   }
   return { cards, loops };
-}
-
-interface LayerSlot {
-  id: string;
-  title: string;
-  presets: string[];
-  count: number;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-interface LayerLayout {
-  cards: Map<string, { x: number; y: number }>;
-  loops: Map<string, { x: number; y: number }>;
-  layers: LayerSlot[];
-}
-
-function layerLayout(
-  nodes: MapNode[],
-  bySlug: Map<string, MapNode>,
-  keep: (slug: string) => boolean,
-  isOpen: (slug: string) => boolean,
-  canvas: CanvasConfig,
-): LayerLayout {
-  const cards = new Map<string, { x: number; y: number }>();
-  const layers: LayerSlot[] = [];
-  const visibleNodes = nodes.filter((node) => {
-    if (!keep(node.slug)) return false;
-    let ancestor = node.parent;
-    const seen = new Set<string>();
-    while (ancestor && !seen.has(ancestor)) {
-      seen.add(ancestor);
-      if (bySlug.has(ancestor) && !isOpen(ancestor)) return false;
-      ancestor = bySlug.get(ancestor)?.parent ?? null;
-    }
-    return true;
-  });
-  const groups = canvas.layers.map((layer) => ({
-    id: layer.id,
-    title: layer.title,
-    presets: layer.presets,
-    cards: visibleNodes.filter((node) => layer.presets.includes(node.preset)),
-  }));
-  const layered = new Set(groups.flatMap((group) => group.presets));
-  const extras = visibleNodes.filter((node) => !layered.has(node.preset));
-  if (extras.length) {
-    groups.push({ id: 'other', title: 'Other', presets: [], cards: extras });
-  }
-  const axis = canvas.orientation === 'vertical' ? 'vertical' : 'horizontal';
-  const bands = groups.map((group) => {
-    const count = group.cards.length;
-    let cols: number;
-    let rows: number;
-    if (axis === 'vertical') {
-      cols = count ? Math.min(LAYER_MAX_PER_AXIS, count) : 1;
-      rows = count ? Math.ceil(count / cols) : 0;
-    } else {
-      rows = count ? Math.min(LAYER_MAX_PER_AXIS, count) : 1;
-      cols = count ? Math.ceil(count / rows) : 0;
-    }
-    return { ...group, count, cols, rows };
-  });
-
-  if (axis === 'vertical') {
-    const maxCols = Math.max(1, ...bands.map((band) => band.cols));
-    const width = Math.max(
-      LAYER_MIN_WIDTH,
-      LAYER_PAD * 2 + maxCols * WIDTH + Math.max(0, maxCols - 1) * LAYER_CARD_GAP_X,
-    );
-    let top = LAYER_TOP;
-    for (const band of bands) {
-      const height = band.count
-        ? LAYER_HEAD + LAYER_PAD * 2 + band.rows * LAYER_CARD_H + Math.max(0, band.rows - 1) * LAYER_CARD_GAP_Y
-        : LAYER_HEAD + 54;
-      layers.push({
-        id: band.id,
-        title: band.title,
-        presets: band.presets,
-        count: band.count,
-        x: 0,
-        y: top,
-        width,
-        height,
-      });
-      band.cards.forEach((node, index) => {
-        const col = index % band.cols;
-        const row = Math.floor(index / band.cols);
-        cards.set(node.slug, {
-          x: LAYER_PAD + col * (WIDTH + LAYER_CARD_GAP_X),
-          y: top + LAYER_HEAD + LAYER_PAD + row * (LAYER_CARD_H + LAYER_CARD_GAP_Y),
-        });
-      });
-      top += height + LAYER_GAP;
-    }
-  } else {
-    const maxRows = Math.max(1, ...bands.map((band) => band.rows));
-    const height = Math.max(
-      LAYER_MIN_HEIGHT,
-      LAYER_HEAD + LAYER_PAD * 2 + maxRows * LAYER_CARD_H + Math.max(0, maxRows - 1) * LAYER_CARD_GAP_Y,
-    );
-    let left = 0;
-    for (const band of bands) {
-      const cols = Math.max(1, band.cols);
-      const width = Math.max(
-        LAYER_MIN_WIDTH,
-        LAYER_PAD * 2 + cols * WIDTH + Math.max(0, cols - 1) * LAYER_CARD_GAP_X,
-      );
-      layers.push({
-        id: band.id,
-        title: band.title,
-        presets: band.presets,
-        count: band.count,
-        x: left,
-        y: LAYER_TOP,
-        width,
-        height,
-      });
-      band.cards.forEach((node, index) => {
-        const rows = Math.max(1, band.rows);
-        const col = Math.floor(index / rows);
-        const row = index % rows;
-        cards.set(node.slug, {
-          x: left + LAYER_PAD + col * (WIDTH + LAYER_CARD_GAP_X),
-          y: LAYER_TOP + LAYER_HEAD + LAYER_PAD + row * (LAYER_CARD_H + LAYER_CARD_GAP_Y),
-        });
-      });
-      left += width + LAYER_GAP;
-    }
-  }
-  return { cards, loops: new Map(), layers };
 }
 
 function Canvas({
@@ -484,11 +501,22 @@ function Canvas({
 }: MapCanvasProps) {
   const flow = useReactFlow<CanvasNode, Edge>();
   const initialized = useNodesInitialized();
-  const [links, setLinks] = useState(true);
+  const [links, setLinks] = useState(false);
+  const [showChips, setShowChips] = useState(true);
+  const [openChips, setOpenChips] = useState<Set<string>>(() => new Set());
+  const toggleChips = useCallback((slug: string) => {
+    setOpenChips((current) => {
+      const next = new Set(current);
+      if (next.has(slug)) next.delete(slug);
+      else next.add(slug);
+      return next;
+    });
+  }, []);
   const [maxed, setMaxed] = useState(false);
+  const [hovered, setHovered] = useState('');
+  const canvasRef = useRef<HTMLDivElement>(null);
   const [moved, setMoved] = useState<Map<string, { x: number; y: number }>>(() => new Map());
   const fromCanvas = useRef(false);
-  const fitted = useRef(false);
   const target = useRef('');
 
   const bySlug = useMemo(() => new Map(nodes.map((node) => [node.slug, node])), [nodes]);
@@ -510,6 +538,60 @@ function Canvas({
   );
   const isOpen = useCallback((slug: string) => !!visible || opened.has(slug), [visible, opened]);
 
+  /* Every node the tree actually draws: reachable from a root through kept,
+     open nodes. The chip placement and the loop anchors both read it. */
+  const shown = useMemo(() => {
+    const out = new Set<string>();
+    const visit = (slug: string) => {
+      if (out.has(slug) || !keep(slug) || !bySlug.has(slug)) return;
+      out.add(slug);
+      if (isOpen(slug)) for (const child of kids.get(slug) ?? []) visit(child.slug);
+    };
+    for (const root of roots) visit(root);
+    for (const node of nodes) if (!node.parent) visit(node.slug);
+    return out;
+  }, [roots, nodes, kids, keep, isOpen, bySlug]);
+
+  /* A spec has no part_of parent of its own: it is shown as a chip under the
+     node that references it (the deepest shown referencer or its nearest
+     shown container). A spec nothing references stays a root card. */
+  const chipPlacement = useMemo(() => {
+    const hasChild = (slug: string) => (kids.get(slug) ?? []).some((child) => keep(child.slug));
+    const anchorOf = (slug: string): string => {
+      let current: string | null | undefined = slug;
+      const seen = new Set<string>();
+      while (current && !seen.has(current)) {
+        seen.add(current);
+        const node = bySlug.get(current);
+        if (!node) return '';
+        if (keep(node.slug) && shown.has(node.slug) && hasChild(node.slug)) return node.slug;
+        current = node.parent;
+      }
+      return '';
+    };
+    const best = new Map<string, { anchor: string; depth: number }>();
+    for (const edge of referenceEdges) {
+      const dst = bySlug.get(edge.dst);
+      const src = bySlug.get(edge.src);
+      if (!dst || !src || dst.slug === src.slug) continue;
+      if (!keep(dst.slug) || !shown.has(dst.slug) || hasChild(dst.slug)) continue;
+      if (dst.parent && shown.has(dst.parent)) continue;
+      const anchor = anchorOf(src.slug);
+      if (!anchor) continue;
+      const depth = bySlug.get(anchor)!.depth;
+      const previous = best.get(dst.slug);
+      if (!previous || depth > previous.depth) best.set(dst.slug, { anchor, depth });
+    }
+    const at = new Map<string, string[]>();
+    const order = new Map(nodes.map((node, index) => [node.slug, index]));
+    const slugs = [...best.keys()].sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
+    for (const slug of slugs) {
+      const anchor = best.get(slug)!.anchor;
+      at.set(anchor, [...(at.get(anchor) ?? []), slug]);
+    }
+    return { at, chips: new Set(best.keys()) };
+  }, [referenceEdges, bySlug, kids, keep, shown, nodes]);
+
   const loopAnchors = useMemo(() => {
     const at = new Map<string, string[]>();
     const anchored = new Set<string>();
@@ -517,29 +599,58 @@ function Canvas({
       const parents = new Set(
         lane.tasks
           .map((task) => bySlug.get(task.slug)?.parent)
-          .filter((parent): parent is string => !!parent && keep(parent)),
+          .filter((parent): parent is string => !!parent),
       );
       if (parents.size !== 1) continue;
-      const parent = [...parents][0];
+      let current: string | null | undefined = [...parents][0];
+      const seen = new Set<string>();
+      let anchor = '';
+      while (current && !seen.has(current)) {
+        seen.add(current);
+        if (keep(current) && shown.has(current)) {
+          anchor = current;
+          break;
+        }
+        current = bySlug.get(current)?.parent ?? null;
+      }
+      if (!anchor) continue;
       const id = `loop:${lane.slug}`;
-      at.set(parent, [...(at.get(parent) ?? []), id]);
+      at.set(anchor, [...(at.get(anchor) ?? []), id]);
       anchored.add(lane.slug);
     }
     return { at, anchored };
-  }, [lanes, bySlug, keep]);
+  }, [lanes, bySlug, keep, shown]);
 
-  const layered = useMemo(
-    () =>
-      canvas.layers.length
-        ? layerLayout(nodes, bySlug, keep, isOpen, canvas)
-        : null,
-    [canvas, nodes, bySlug, keep, isOpen],
+  const rootList = useMemo(() => {
+    const list = [...roots];
+    const seen = new Set(list);
+    for (const node of nodes) {
+      if (node.parent || seen.has(node.slug)) continue;
+      seen.add(node.slug);
+      list.push(node.slug);
+    }
+    const specs = new Set(canvas.layers.flatMap((layer) => layer.presets));
+    const kept = list.filter((root) => keep(root) && shown.has(root) && !chipPlacement.chips.has(root));
+    /* A spec that nothing references stays a root, but sits after the real
+       tree so it never competes with the goal for the top row. */
+    return kept.sort((a, b) => {
+      const sa = bySlug.get(a)?.preset;
+      const sb = bySlug.get(b)?.preset;
+      const aSpec = !!sa && specs.has(sa) && !(kids.get(a) ?? []).length;
+      const bSpec = !!sb && specs.has(sb) && !(kids.get(b) ?? []).length;
+      return Number(aSpec) - Number(bSpec);
+    });
+  }, [roots, nodes, keep, shown, chipPlacement, canvas, bySlug, kids]);
+
+  const attached = useMemo(
+    () => (showChips ? chipPlacement.at : new Map<string, string[]>()),
+    [showChips, chipPlacement],
   );
+  const [heights, setHeights] = useState<Map<string, number>>(() => new Map());
   const placement = useMemo(
-    () => layered ?? layout(roots, kids, keep, isOpen, loopAnchors.at),
-    [layered, roots, kids, keep, isOpen, loopAnchors],
+    () => layout(rootList, kids, keep, isOpen, loopAnchors.at, attached, bySlug, heights, openChips),
+    [rootList, kids, keep, isOpen, loopAnchors, attached, bySlug, heights, openChips],
   );
-  const layerSlots = useMemo(() => layered?.layers ?? [], [layered]);
   const positions = placement.cards;
   const displayPositions = useMemo(() => {
     if (!moved.size) return positions;
@@ -573,27 +684,85 @@ function Canvas({
     return placed;
   }, [lanes, expandedLoop, placement, moved]);
 
+  const placedChips = useMemo(() => {
+    const anchors = new Map<string, string>();
+    for (const [anchor, chips] of chipPlacement.at) for (const chip of chips) anchors.set(chip, anchor);
+    return anchors;
+  }, [chipPlacement]);
+
+  /* A selected node keeps the highlight; hover only applies while nothing is
+     selected. A selected spec chip highlights the card that holds it, since
+     the chip lives inside it; a selected card always highlights itself. */
+  const active = useMemo(() => {
+    const onCanvas = (id: string) => positions.has(id) || loopPositions.has(id);
+    if (selected) {
+      if (onCanvas(selected)) return selected;
+      const anchor = placedChips.get(selected);
+      if (anchor && positions.has(anchor)) return anchor;
+      return '';
+    }
+    if (hovered && onCanvas(hovered)) return hovered;
+    return '';
+  }, [hovered, selected, positions, loopPositions, placedChips]);
+
+  /* The active node stays lit with the one parent that holds it, every
+     descendant at any depth, and every node tied to it by a reference edge.
+     Loops anchored to a lit node stay lit with it. */
+  const highlight = useMemo(() => {
+    const lit = new Set<string>();
+    if (!active) return { active: '', lit, on: false };
+    lit.add(active);
+    if (active.startsWith('loop:')) {
+      for (const [anchor, ids] of loopAnchors.at) if (ids.includes(active)) lit.add(anchor);
+    } else {
+      const node = bySlug.get(active);
+      if (node) {
+        if (node.parent && positions.has(node.parent)) lit.add(node.parent);
+        for (const edge of referenceEdges) {
+          if (edge.src === active) lit.add(edge.dst);
+          if (edge.dst === active) lit.add(edge.src);
+        }
+        for (const parent of node.also) lit.add(parent);
+        for (const other of nodes) if (other.also.includes(active)) lit.add(other.slug);
+        const stack = [active];
+        const seen = new Set<string>([active]);
+        while (stack.length) {
+          for (const child of kids.get(stack.pop()!) ?? []) {
+            if (seen.has(child.slug)) continue;
+            seen.add(child.slug);
+            lit.add(child.slug);
+            stack.push(child.slug);
+          }
+        }
+      }
+    }
+    for (const [anchor, ids] of loopAnchors.at) {
+      if (lit.has(anchor)) for (const id of ids) lit.add(id);
+    }
+    for (const id of [...lit]) {
+      if (!positions.has(id) && !loopPositions.has(id)) lit.delete(id);
+    }
+    return { active, lit, on: true };
+  }, [active, positions, loopPositions, kids, bySlug, referenceEdges, loopAnchors, nodes]);
+
   const laidOut = useMemo<CanvasNode[]>(() => {
-    const layerNodes: LayerNodeType[] = layerSlots.map((layer) => ({
-      id: `layer:${layer.id}`,
-      type: 'layer',
-      position: { x: layer.x, y: layer.y },
-      style: { width: layer.width, height: layer.height },
-      selectable: false,
-      draggable: false,
-      focusable: false,
-      zIndex: -1,
-      className: 'rc-layer-node',
-      data: {
-        id: layer.id,
-        title: layer.title,
-        presets: layer.presets,
-        count: layer.count,
-      },
-    }));
     const tree: CardNode[] = [...displayPositions].map(([slug, position]) => {
       const node = bySlug.get(slug)!;
       const children = (kids.get(slug) ?? []).filter((child) => keep(child.slug)).length;
+      const chips: ChipData[] = showChips
+        ? (chipPlacement.at.get(slug) ?? []).map((chip) => {
+            const entry = bySlug.get(chip)!;
+            return {
+              slug: chip,
+              label: entry.label,
+              title: entry.title,
+              category: entry.category,
+              icon: icons[entry.preset] ?? '',
+              color: colors[entry.preset] ?? '',
+              hit: hits.has(chip),
+            };
+          })
+        : [];
       return {
         id: slug,
         type: 'rail',
@@ -617,6 +786,9 @@ function Canvas({
           children,
           open: children > 0 && isOpen(slug),
           hit: hits.has(slug),
+          chips,
+          chipsOpen: openChips.has(slug),
+          toggleChips,
           toggle,
           openDoc,
         },
@@ -645,11 +817,29 @@ function Canvas({
         },
       };
     });
-    return [...layerNodes, ...loopNodes, ...tree];
-  }, [displayPositions, loopPositions, bySlug, kids, keep, isOpen, selected, expandedLoop, canMove, changed, hits, loops, doneLoops, lanes, toggle, selectLoop, approve, openDoc, layerSlots, showLoops, icons, colors]);
+    return [...loopNodes, ...tree];
+  }, [displayPositions, loopPositions, bySlug, kids, keep, isOpen, selected, expandedLoop, canMove, changed, hits, loops, doneLoops, lanes, toggle, selectLoop, approve, openDoc, showLoops, showChips, chipPlacement, openChips, toggleChips, icons, colors]);
 
-  const [shown, setShown, onNodesChange] = useNodesState<CanvasNode>(laidOut);
+  const [shownNodes, setShown, onNodesChange] = useNodesState<CanvasNode>(laidOut);
   useEffect(() => setShown(laidOut), [laidOut, setShown]);
+
+  /* Cards wrap their chips and titles differently once rendered; feeding the
+     measured heights back into the layout keeps rows from overlapping. The
+     ref keeps a height for nodes React Flow has not measured yet, so a
+     relayout never drops back to the estimated height. */
+  const measuredHeights = useRef(new Map<string, number>());
+  useEffect(() => {
+    let changed = false;
+    for (const node of shownNodes) {
+      if (node.type !== 'rail' || !node.measured?.height) continue;
+      const height = Math.round(node.measured.height);
+      if (measuredHeights.current.get(node.id) !== height) {
+        measuredHeights.current.set(node.id, height);
+        changed = true;
+      }
+    }
+    if (changed) setHeights(new Map(measuredHeights.current));
+  }, [shownNodes]);
 
   const edges = useMemo<Edge[]>(() => {
     const out: Edge[] = [];
@@ -705,6 +895,7 @@ function Canvas({
           target: slug,
           sourceHandle: 'dep-out',
           targetHandle: 'dep-in',
+          type: 'default',
           className: cn('rc-edge dep', !done && 'waiting'),
           markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14 },
           label: done ? undefined : 'needs',
@@ -715,6 +906,10 @@ function Canvas({
     if (showReferences) {
       for (const reference of referenceEdges) {
         if (!positions.has(reference.src) || !positions.has(reference.dst)) continue;
+        /* A spec shown as a chip under its referencer already carries that
+           relation; drawing an edge from the card to its own chip only loops
+           out and back. */
+        if (chipPlacement.chips.has(reference.dst)) continue;
         out.push({
           id: `r:${reference.src}>${reference.dst}:${reference.via}`,
           source: reference.src,
@@ -734,7 +929,34 @@ function Canvas({
       }
     }
     return out;
-  }, [positions, bySlug, needs, links, loopAnchors, referenceEdges, showReferences]);
+  }, [positions, bySlug, needs, links, loopAnchors, referenceEdges, showReferences, chipPlacement]);
+
+  const edgeEnds = useMemo(
+    () => new Map(edges.map((edge) => [edge.id, [edge.source, edge.target] as const])),
+    [edges],
+  );
+
+  /* The highlight classes are toggled on the rendered nodes and edges directly,
+     not carried in the node data: rebuilding the node list on hover re-renders
+     every card and makes the hover blink. An edge stays lit only when both of
+     its ends are lit; every other edge dims with the nodes. */
+  useEffect(() => {
+    const root = canvasRef.current;
+    if (!root) return;
+    for (const el of root.querySelectorAll<HTMLElement>('.react-flow__node')) {
+      const id = el.getAttribute('data-id') ?? '';
+      const lit = highlight.lit.has(id);
+      el.classList.toggle('rc-active', highlight.active === id);
+      el.classList.toggle('rc-lit', highlight.on && lit);
+      el.classList.toggle('rc-dim', highlight.on && !lit);
+    }
+    for (const el of root.querySelectorAll<SVGGElement>('.react-flow__edge')) {
+      const ends = edgeEnds.get(el.getAttribute('data-id') ?? '');
+      const lit = !!ends && highlight.lit.has(ends[0]) && highlight.lit.has(ends[1]);
+      el.classList.toggle('rc-edge-lit', highlight.on && lit);
+      el.classList.toggle('rc-edge-dim', highlight.on && !lit);
+    }
+  }, [highlight, shownNodes, edgeEnds]);
 
   const subtree = useCallback(
     (slug: string): Set<string> => {
@@ -757,7 +979,7 @@ function Canvas({
       const own = subtree(dragged.id);
       const current = bySlug.get(dragged.id)?.parent;
       const width = dragged.measured?.width ?? WIDTH;
-      const height = dragged.measured?.height ?? ROW;
+      const height = dragged.measured?.height ?? CARD_H;
       const overlap = (node: CardNode) =>
         Math.max(
           0,
@@ -766,7 +988,7 @@ function Canvas({
         ) *
         Math.max(
           0,
-          Math.min(dragged.position.y + height, node.position.y + (node.measured?.height ?? ROW)) -
+          Math.min(dragged.position.y + height, node.position.y + (node.measured?.height ?? CARD_H)) -
             Math.max(dragged.position.y, node.position.y),
         );
       let over = '';
@@ -807,7 +1029,7 @@ function Canvas({
       const node = flow.getNode(id) as CanvasNode | undefined;
       if (!node) return false;
       const width = node.measured?.width ?? (node.type === 'loop' ? LOOP_WIDTH : WIDTH);
-      const height = node.measured?.height ?? (node.type === 'loop' ? 160 : 88);
+      const height = node.measured?.height ?? (node.type === 'loop' ? LOOP_HEIGHT : CARD_H);
       void flow.setCenter(node.position.x + width / 2, node.position.y + height / 2, { zoom, duration });
       return true;
     },
@@ -815,8 +1037,8 @@ function Canvas({
   );
 
   /* The first view opens on the work in motion: the live loop if one exists,
-     then the next queue item, then the focus container. A project with none of
-     those falls back to the whole tree. */
+     then the next queue item, then the focus container, once. The view stays
+     where the person left it when the tree re-lays out. */
   const initialFocus = useMemo(() => {
     const waiting = lanes.find(isWaiting);
     const lane = waiting ?? lanes[0];
@@ -826,17 +1048,36 @@ function Canvas({
     return nodes.find((node) => node.markers.includes('focus'))?.slug ?? '';
   }, [lanes, nodes]);
 
+  const centered = useRef('');
   useEffect(() => {
-    if (fitted.current || selected || expandedLoop || !initialized) return;
-    if (!positions.size && !lanes.length) return;
-    fitted.current = true;
-    const frame = requestAnimationFrame(() => {
-      if (!initialFocus || !centerOn(initialFocus, 1, 0)) {
-        void flow.fitView({ padding: 0.15, maxZoom: 1, duration: 0 });
+    if (!initialized || !initialFocus || centered.current === initialFocus) return;
+    if (!placement.cards.has(initialFocus) && !placement.loops.has(initialFocus)) return;
+    /* Open on the work in motion together with the card that holds it: a
+       live loop alone would hide the parent it hangs from. */
+    const anchor = loopAnchors.at.size
+      ? [...loopAnchors.at].find(([, ids]) => ids.includes(initialFocus))?.[0]
+      : initialFocus.startsWith('loop:')
+        ? undefined
+        : bySlug.get(initialFocus)?.parent ?? undefined;
+    const context = [initialFocus, ...(anchor && positions.has(anchor) ? [anchor] : [])];
+    let tries = 0;
+    let frame = 0;
+    const center = () => {
+      const ready = context.every((id) => !!flow.getNode(id));
+      if (ready && context.length > 1) {
+        centered.current = initialFocus;
+        void flow.fitView({ nodes: context.map((id) => ({ id })), padding: 0.35, maxZoom: 1, duration: 0 });
+        return;
       }
-    });
+      if (centerOn(initialFocus, 1, 0)) {
+        centered.current = initialFocus;
+        return;
+      }
+      if (tries++ < 20) frame = requestAnimationFrame(center);
+    };
+    frame = requestAnimationFrame(center);
     return () => cancelAnimationFrame(frame);
-  }, [centerOn, expandedLoop, flow, initialFocus, initialized, lanes.length, positions, selected]);
+  }, [centerOn, initialized, initialFocus, placement, loopAnchors, positions, bySlug, flow]);
 
   /* Selecting a loop fits its measured frame; collapsing fits everything. */
   const previousLoop = useRef(expandedLoop);
@@ -864,15 +1105,48 @@ function Canvas({
     };
     const frame = requestAnimationFrame(fit);
     return () => cancelAnimationFrame(frame);
-  }, [expandedLoop, flow, shown]);
+  }, [expandedLoop, flow, shownNodes]);
 
-  /* Find and an outside selection pan the camera; a click on the canvas
-     never moves what the person just clicked. */
+  /* A find or a facet narrows what is drawn: the camera frames the kept set
+     (every hit with the ancestors that hold it, a spec chip through the card
+     that carries it, a loop task through its loop). The zoom has a floor so a
+     large result stays readable; when the set is taller than the viewport at
+     that floor, the camera lands on the first hit instead of the middle of
+     the tree. Clearing the filter frames the whole map again. */
+  const fitted = useRef<Set<string> | null | undefined>(undefined);
   useEffect(() => {
-    if (!hits.size) return;
-    const ids = [...hits].filter((slug) => positions.has(slug)).map((id) => ({ id }));
-    if (ids.length) void flow.fitView({ nodes: ids, padding: 0.3, maxZoom: 1.1, duration: 350 });
-  }, [hits, positions, flow]);
+    if (fitted.current === visible) return;
+    const was = fitted.current;
+    if (visible) {
+      const ids = new Set<string>();
+      const hitIds: string[] = [];
+      for (const slug of visible) {
+        if (positions.has(slug)) {
+          ids.add(slug);
+          hitIds.push(slug);
+        }
+        const anchor = placedChips.get(slug);
+        if (anchor && positions.has(anchor)) ids.add(anchor);
+      }
+      for (const lane of lanes) {
+        const id = `loop:${lane.slug}`;
+        if (loopPositions.has(id) && lane.tasks.some((task) => visible.has(task.slug))) ids.add(id);
+      }
+      if (!ids.size) return;
+      fitted.current = visible;
+      const floor = 0.32;
+      const target = hitIds.find((id) => bySlug.get(id)?.markers.includes('focus')) ?? hitIds[0];
+      if (target) {
+        const at = displayPositions.get(target) ?? positions.get(target);
+        const height = flow.getNode(target)?.measured?.height ?? CARD_H;
+        void flow.setCenter((at?.x ?? 0) + WIDTH / 2, (at?.y ?? 0) + height / 2, { zoom: floor, duration: 0 });
+      }
+      void flow.fitView({ nodes: [...ids].map((id) => ({ id })), padding: 0.25, minZoom: floor, maxZoom: 1.1, duration: 350 });
+      return;
+    }
+    fitted.current = visible;
+    if (was) void flow.fitView({ padding: 0.15, duration: 350 });
+  }, [visible, positions, loopPositions, displayPositions, placedChips, lanes, bySlug, flow]);
 
   useEffect(() => {
     if (fromCanvas.current) {
@@ -880,7 +1154,7 @@ function Canvas({
       return;
     }
     const at = selected ? displayPositions.get(selected) : undefined;
-    if (at) void flow.setCenter(at.x + WIDTH / 2, at.y + 36, { zoom: Math.max(flow.getZoom(), 0.8), duration: 350 });
+    if (at) void flow.setCenter(at.x + WIDTH / 2, at.y + CARD_H / 2, { zoom: Math.max(flow.getZoom(), 0.8), duration: 350 });
   }, [selected, displayPositions, flow]);
 
   const focus = nodes.find((node) => node.markers.includes('focus'));
@@ -896,14 +1170,14 @@ function Canvas({
   }, [maxed]);
 
   return (
-    <div className={cn('rc-canvas', maxed && 'rc-canvas-full')}>
+    <div className={cn('rc-canvas', maxed && 'rc-canvas-full')} ref={canvasRef}>
       <ReactFlow<CanvasNode, Edge>
-        nodes={shown}
+        nodes={shownNodes}
         edges={edges}
         nodeTypes={NODE_TYPES}
         onNodesChange={onNodesChange}
         colorMode={theme}
-        minZoom={0.15}
+        minZoom={0.05}
         maxZoom={1.75}
         zoomOnScroll={false}
         preventScrolling={false}
@@ -911,8 +1185,12 @@ function Canvas({
         elementsSelectable
         selectNodesOnDrag={false}
         attributionPosition="top-right"
+        onNodeMouseEnter={(_, node) => {
+          if (selected) return;
+          setHovered(node.id);
+        }}
+        onNodeMouseLeave={(_, node) => setHovered((current) => (current === node.id ? '' : current))}
         onNodeClick={(_, node) => {
-          if (node.type === 'layer') return;
           fromCanvas.current = true;
           if (node.type === 'loop') {
             openDoc(node.id.slice('loop:'.length));
@@ -930,7 +1208,6 @@ function Canvas({
         }}
         onNodeDragStop={(_, node) => {
           const position = { x: node.position.x, y: node.position.y };
-          if (node.type === 'layer') return;
           if (node.type === 'loop') {
             setMoved((current) => new Map(current).set(node.id, position));
             return;
@@ -952,6 +1229,7 @@ function Canvas({
           <MiniMap
             pannable
             zoomable
+            style={{ width: 168, height: 112 }}
             nodeClassName={(node) => `rc-mini ${String(node.className ?? '')}`}
             nodeBorderRadius={6}
           />
@@ -981,6 +1259,15 @@ function Canvas({
           ) : null}
           <button type="button" className={cn('rf-chip', links && 'on')} aria-pressed={links} onClick={() => setLinks((value) => !value)}>
             <GitBranch size={13} aria-hidden="true" /> Dependencies
+          </button>
+          <button
+            type="button"
+            className={cn('rf-chip', showChips && 'on')}
+            aria-pressed={showChips}
+            title="Show the spec documents attached to the item that references them"
+            onClick={() => setShowChips((value) => !value)}
+          >
+            Specs
           </button>
           <button type="button" className={cn('rf-chip', maxed && 'on')} aria-pressed={maxed} onClick={() => setMaxed((value) => !value)}>
             {maxed ? <Minimize2 size={13} aria-hidden="true" /> : <Maximize2 size={13} aria-hidden="true" />}

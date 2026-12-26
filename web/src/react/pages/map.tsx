@@ -4,16 +4,17 @@
    read; the page only folds, filters and selects. The container hierarchy and
    the progress rule stay the pack's, through the compiled model. The canvas
    and the outline are two drawings of the same read. */
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronDown, History, ListChecks, MapIcon, RotateCcw, Search, Target, TriangleAlert, X } from '../icons';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, Filter, History, ListChecks, MapIcon, RotateCcw, Search, Target, TriangleAlert, X } from '../icons';
 import { object, rows, text, type Data, type PageProps } from '../contracts';
 import { cn } from '../ui';
-import { CATEGORY_LABEL } from '../capabilities';
+import { CATEGORY_LABEL, CATEGORY_ORDER, categoryOf } from '../capabilities';
 import {
   canvasOf,
   colorsOf,
   hierarchyLevels,
   iconsOf,
+  labelOf,
   parseGateRequirements,
   parseReferences,
   parseStaleness,
@@ -85,6 +86,7 @@ export const MARKER_LABEL: Record<string, string> = {
 
 const VISIT_KEY = 'rail.map.visit.';
 const VIEW_KEY = 'rail.map.view';
+const MARKER_ORDER = ['focus', 'next', 'blocked', 'changed'];
 
 type View = 'canvas' | 'outline';
 
@@ -213,6 +215,8 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
   const [moveError, setMoveError] = useState('');
   const [moving, setMoving] = useState(false);
   const [approval, setApproval] = useState<LoopLane | null>(null);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
     try {
@@ -242,6 +246,14 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
   const docParam = params.get('doc') ?? '';
   const expandedLoop = params.get('loop') ?? '';
   const needle = query.trim().toLowerCase();
+  const typeParam = params.get('types') ?? '';
+  const statusParam = params.get('status') ?? '';
+  const markerParam = params.get('markers') ?? '';
+  const chosenTypes = useMemo(() => typeParam.split(',').filter(Boolean), [typeParam]);
+  const chosenStatuses = useMemo(() => statusParam.split(',').filter(Boolean), [statusParam]);
+  const chosenMarkers = useMemo(() => markerParam.split(',').filter(Boolean), [markerParam]);
+  const filtersOn = chosenTypes.length > 0 || chosenStatuses.length > 0 || chosenMarkers.length > 0;
+  const activeFacets = chosenTypes.length + chosenStatuses.length + chosenMarkers.length;
 
   const bySlug = useMemo(() => new Map((data?.nodes ?? []).map((node) => [node.slug, node])), [data]);
   const selected = docParam && bySlug.has(docParam) ? docParam : itemParam;
@@ -277,21 +289,30 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
     [bySlug],
   );
 
-  /* A find or the changed filter keeps every hit with its ancestors, so a hit
-     never arrives without the branch that explains it. */
+  /* A find, a changed filter or a facet keeps every hit with its ancestors, so
+     a hit never arrives without the branch that explains it. A facet checks
+     the node itself; the trail only keeps the branch reachable. */
   const visible = useMemo(() => {
-    if (!needle && !showChanged) return null;
+    if (!needle && !showChanged && !filtersOn) return null;
     const words = needle.split(/\s+/).filter(Boolean);
+    const types = new Set(chosenTypes);
+    const statuses = new Set(chosenStatuses);
+    const markers = new Set(chosenMarkers);
     const keep = new Set<string>();
     for (const node of data?.nodes ?? []) {
       const hay = `${node.title} ${node.slug}`.toLowerCase();
-      const hit = words.every((word) => hay.includes(word)) && (!showChanged || changed.has(node.slug));
+      const hit =
+        words.every((word) => hay.includes(word)) &&
+        (!showChanged || changed.has(node.slug)) &&
+        (!types.size || types.has(node.preset)) &&
+        (!statuses.size || statuses.has(node.status)) &&
+        (!markers.size || [...markers].every((marker) => node.markers.includes(marker)));
       if (!hit) continue;
       keep.add(node.slug);
       for (const parent of trail(node.slug)) keep.add(parent.slug);
     }
     return keep;
-  }, [data, needle, showChanged, changed, trail]);
+  }, [data, needle, showChanged, changed, trail, filtersOn, chosenTypes, chosenStatuses, chosenMarkers]);
 
   const hits = useMemo(() => {
     const found = new Set<string>();
@@ -509,6 +530,65 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
   const roots = (data?.roots ?? []).map((slug) => bySlug.get(slug)).filter((node): node is MapNode => !!node);
   const shown = visible ? visible.size : data?.nodes.length ?? 0;
 
+  /* The filter choices come from the read itself: a type, a status or a marker
+     the store never uses is not offered. */
+  const typeCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const node of data?.nodes ?? []) counts.set(node.preset, (counts.get(node.preset) ?? 0) + 1);
+    return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [data]);
+  const statusCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const node of data?.nodes ?? []) {
+      if (node.status) counts.set(node.status, (counts.get(node.status) ?? 0) + 1);
+    }
+    const order = (name: string) => {
+      const index = (CATEGORY_ORDER as readonly string[]).indexOf(categoryOf(snapshot, name));
+      return index < 0 ? CATEGORY_ORDER.length : index;
+    };
+    return [...counts.entries()].sort((a, b) => order(a[0]) - order(b[0]) || a[0].localeCompare(b[0]));
+  }, [data, snapshot]);
+  const markerCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const node of data?.nodes ?? []) {
+      for (const marker of node.markers) counts.set(marker, (counts.get(marker) ?? 0) + 1);
+    }
+    return MARKER_ORDER.filter((marker) => counts.has(marker)).map(
+      (marker): [string, number] => [marker, counts.get(marker) ?? 0],
+    );
+  }, [data]);
+
+  const toggleFacet = (name: 'types' | 'status' | 'markers', current: string[], value: string) => {
+    const next = current.includes(value) ? current.filter((entry) => entry !== value) : [...current, value];
+    setParam(name, next.join(','));
+  };
+
+  const clearFacets = () => {
+    const values: Record<string, string> = {};
+    for (const [key, value] of params) {
+      if (!['types', 'status', 'markers'].includes(key)) values[key] = value;
+    }
+    navigate('lens', values);
+  };
+
+  /* The filter menu closes on a click outside it or on Escape, the same way
+     the app's other popovers do. */
+  useEffect(() => {
+    if (!filterOpen) return;
+    const onPointer = (event: PointerEvent) => {
+      if (!filterRef.current?.contains(event.target as globalThis.Node)) setFilterOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setFilterOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [filterOpen]);
+
   return (
     <div className="rm-page">
       <header className="rm-head">
@@ -665,6 +745,128 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
         <span className="rm-count">{`${shown} of ${data?.nodes.length ?? 0} items`}</span>
       </div>
 
+      {data?.nodes.length ? (
+        <div className="rm-filters" role="group" aria-label="Filter the map">
+          <div className="rm-filter" ref={filterRef}>
+            <button
+              type="button"
+              className={cn('rf-chip rm-filter-btn', filterOpen && 'open')}
+              aria-haspopup="true"
+              aria-expanded={filterOpen}
+              aria-controls="rm-filter-menu"
+              onClick={() => setFilterOpen((value) => !value)}
+            >
+              <Filter size={13} aria-hidden="true" />
+              Filter
+              {activeFacets ? <b className="rm-filter-badge">{activeFacets}</b> : null}
+              <ChevronDown size={12} aria-hidden="true" className="rm-filter-caret" />
+            </button>
+            {filterOpen ? (
+              <div className="rm-filter-menu" id="rm-filter-menu" role="group" aria-label="Filter by type, status or marker">
+                {typeCounts.length > 1 ? (
+                  <div className="rm-facet-group" role="group" aria-label="Type">
+                    <span className="rm-facet-label">Type</span>
+                    <div className="rm-facet-options">
+                      {typeCounts.map(([name, count]) => (
+                        <button
+                          type="button"
+                          key={name}
+                          className={cn('rm-facet-chip', chosenTypes.includes(name) && 'on')}
+                          aria-pressed={chosenTypes.includes(name)}
+                          onClick={() => toggleFacet('types', chosenTypes, name)}
+                        >
+                          {labelOf(snapshot, name, true)} <b>{count}</b>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+                {statusCounts.length > 1 ? (
+                  <div className="rm-facet-group" role="group" aria-label="Status">
+                    <span className="rm-facet-label">Status</span>
+                    <div className="rm-facet-options">
+                      {statusCounts.map(([name, count]) => (
+                        <button
+                          type="button"
+                          key={name}
+                          className={cn('rm-facet-chip', `cat-${categoryOf(snapshot, name)}`, chosenStatuses.includes(name) && 'on')}
+                          aria-pressed={chosenStatuses.includes(name)}
+                          onClick={() => toggleFacet('status', chosenStatuses, name)}
+                        >
+                          <i aria-hidden="true" />
+                          {labelOf(snapshot, name)} <b>{count}</b>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+                {markerCounts.length ? (
+                  <div className="rm-facet-group" role="group" aria-label="Marker">
+                    <span className="rm-facet-label">Marker</span>
+                    <div className="rm-facet-options">
+                      {markerCounts.map(([name, count]) => (
+                        <button
+                          type="button"
+                          key={name}
+                          className={cn('rm-facet-chip', `mark-${name}`, chosenMarkers.includes(name) && 'on')}
+                          aria-pressed={chosenMarkers.includes(name)}
+                          onClick={() => toggleFacet('markers', chosenMarkers, name)}
+                        >
+                          {MARKER_LABEL[name] ?? name} <b>{count}</b>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+          {chosenTypes.map((name) => (
+            <button
+              type="button"
+              key={`type:${name}`}
+              className="rm-filter-pill"
+              aria-label={`Remove type filter ${labelOf(snapshot, name, true)}`}
+              onClick={() => toggleFacet('types', chosenTypes, name)}
+            >
+              {labelOf(snapshot, name, true)}
+              <X size={11} aria-hidden="true" />
+            </button>
+          ))}
+          {chosenStatuses.map((name) => (
+            <button
+              type="button"
+              key={`status:${name}`}
+              className={cn('rm-filter-pill', `cat-${categoryOf(snapshot, name)}`)}
+              aria-label={`Remove status filter ${labelOf(snapshot, name)}`}
+              onClick={() => toggleFacet('status', chosenStatuses, name)}
+            >
+              <i aria-hidden="true" />
+              {labelOf(snapshot, name)}
+              <X size={11} aria-hidden="true" />
+            </button>
+          ))}
+          {chosenMarkers.map((name) => (
+            <button
+              type="button"
+              key={`marker:${name}`}
+              className={cn('rm-filter-pill', `mark-${name}`)}
+              aria-label={`Remove marker filter ${MARKER_LABEL[name] ?? name}`}
+              onClick={() => toggleFacet('markers', chosenMarkers, name)}
+            >
+              <i aria-hidden="true" />
+              {MARKER_LABEL[name] ?? name}
+              <X size={11} aria-hidden="true" />
+            </button>
+          ))}
+          {filtersOn ? (
+            <button type="button" className="rf-chip rm-facet-clear" onClick={clearFacets}>
+              <X size={12} aria-hidden="true" /> Clear filters
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       {needs.length ? (
         <section className="rm-needs" aria-label="Needs you">
           <div className="rm-needs-head">
@@ -732,8 +934,8 @@ export function MapPage({ snapshot, project, params, navigate, openDoc, read, mu
           ) : visible && !visible.size ? (
             <div className="rf-emptystate">
               <b>Nothing matches</b>
-              <span>{`${data.nodes.length} items are mapped. Clear the find or the since filter to see them.`}</span>
-              <button type="button" className="rf-chip" onClick={() => { setShowChanged(false); setParam('q', ''); }}>Clear filters</button>
+              <span>{`${data.nodes.length} items are mapped. Clear the find, the filters or the since filter to see them.`}</span>
+              <button type="button" className="rf-chip" onClick={() => { setShowChanged(false); clearFacets(); setParam('q', ''); }}>Clear filters</button>
             </div>
           ) : view === 'canvas' ? (
             <Suspense fallback={<div className="rf-emptystate"><b>Drawing the canvas...</b></div>}>
