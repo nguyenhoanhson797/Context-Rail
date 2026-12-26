@@ -197,7 +197,7 @@ def test_check_list_is_a_read_alias_for_checks(tmp_path: Path) -> None:
     listed = invoke("check list", {}, store=store, actor="cto")
 
     assert is_ok(listed), listed
-    assert listed["value"] == {"items": [], "total": 0, "omitted": 0}
+    assert listed["value"] == {"items": [], "total": 0, "offset": 0, "omitted": 0}
 
 
 def test_show_carries_the_workflow_card(tmp_path: Path) -> None:

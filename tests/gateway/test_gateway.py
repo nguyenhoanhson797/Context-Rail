@@ -787,7 +787,7 @@ def test_find_filters_and_orders(tmp_path):
 
     tasks = invoke("find", {"preset": "task"}, store=store)
     assert is_ok(tasks), tasks
-    assert set(tasks["value"]) == {"items", "total", "omitted"}
+    assert set(tasks["value"]) == {"items", "total", "offset", "omitted"}
     assert [item["slug"] for item in tasks["value"]["items"]] == ["task-two", "task-one"]
     assert set(tasks["value"]["items"][0]) == {
         "slug",
@@ -801,8 +801,10 @@ def test_find_filters_and_orders(tmp_path):
 
     tagged = invoke("find", {"tag": ["extra"]}, store=store)["value"]
     assert [item["slug"] for item in tagged["items"]] == ["task-two"]
-    related = invoke("find", {"rel": "part_of=auth"}, store=store)["value"]
+    related = invoke("find", {"rel": ["part_of=auth"]}, store=store)["value"]
     assert [item["slug"] for item in related["items"]] == ["task-one"]
+    incoming = invoke("find", {"rel": ["in:part_of=task-one"]}, store=store)["value"]
+    assert [item["slug"] for item in incoming["items"]] == ["auth"]
     category = invoke("find", {"category": "not_started"}, store=store)["value"]
     assert [item["slug"] for item in category["items"]] == ["auth", "task-two", "task-one"]
     text = invoke("find", {"text": "Task one"}, store=store)["value"]
@@ -816,13 +818,60 @@ def test_find_bounds_and_malformed_input(tmp_path):
     for title in ("One", "Two", "Three"):
         assert is_ok(invoke("add", {"preset": "task", "title": title}, store=store))
 
-    for bad in ({"limit": 0}, {"limit": 101}, {"text": '"unclosed'}, {"rel": "part_of"}):
+    for bad in (
+        {"limit": 0},
+        {"limit": 101},
+        {"offset": -1},
+        {"offset": True},
+        {"text": '"unclosed'},
+        {"rel": ["part_of"]},
+        {"rel": ["sideways:part_of=auth"]},
+        {"preset": "ghost"},
+        {"status": "ghost"},
+    ):
         result = invoke("find", bad, store=store)
         assert result["error"]["code"] == "VALIDATION_FAILED", bad
 
     one = invoke("find", {"limit": 1}, store=store)["value"]
     assert len(one["items"]) == 1
     assert one["omitted"] == one["total"] - 1
+
+    page = invoke("find", {"limit": 2, "offset": 1}, store=store)["value"]
+    assert page["total"] == one["total"]
+    assert page["offset"] == 1
+    assert len(page["items"]) == 2
+    assert page["omitted"] == one["total"] - 3
+
+
+def test_find_requires_every_repeated_relation_filter(tmp_path):
+    store = _init(tmp_path)
+    assert is_ok(invoke("add", {"preset": "goal", "title": "Auth"}, store=store))
+    assert is_ok(
+        invoke(
+            "add",
+            {"preset": "task", "title": "Root", "rel": ["part_of=auth"]},
+            store=store,
+        )
+    )
+    assert is_ok(
+        invoke(
+            "add",
+            {
+                "preset": "task",
+                "title": "Child",
+                "rel": ["part_of=root", "depends_on=root"],
+            },
+            store=store,
+        )
+    )
+    one = invoke("find", {"rel": ["depends_on=root"]}, store=store)["value"]
+    assert [item["slug"] for item in one["items"]] == ["child"]
+    both = invoke(
+        "find", {"rel": ["part_of=root", "depends_on=root"]}, store=store
+    )["value"]
+    assert [item["slug"] for item in both["items"]] == ["child"]
+    incoming = invoke("find", {"rel": ["in:depends_on=child"]}, store=store)["value"]
+    assert [item["slug"] for item in incoming["items"]] == ["root"]
 
 
 # ── show ──────────────────────────────────────────────────────────────────

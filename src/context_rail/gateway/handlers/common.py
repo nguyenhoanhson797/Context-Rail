@@ -574,20 +574,42 @@ def parse_relations(values: list[str]) -> dict[str, list[str]]:
     return relations
 
 
-def parse_relation_filter(value: str | None) -> tuple[str, str] | None:
-    """The single ``find --rel REL=SLUG`` filter, or None when unset."""
-    if value is None:
-        return None
-    name, separator, slug = value.partition("=")
-    name = name.strip()
-    slug = slug.strip()
-    if not separator or not name or not slug:
-        raise WriteRefused("VALIDATION_FAILED", f"{value!r} is not REL=SLUG")
-    if name not in RELATIONS:
-        raise WriteRefused(
-            "VALIDATION_FAILED", f"unknown relation {name!r}", {"rel": name}
-        )
-    return name, slug
+def parse_relation_filters(values: Sequence[str] | str | None) -> tuple[tuple[str, str, str], ...]:
+    """``["in:part_of=auth"]`` becomes ``(("in", "part_of", "auth"),)``.
+
+    A bare ``REL=SLUG`` means the matched document points at ``SLUG`` through
+    ``REL``; ``out:REL=SLUG`` says the same explicitly, and ``in:REL=SLUG``
+    matches documents that ``SLUG`` points at through ``REL``. Every supplied
+    filter must match.
+    """
+    if values is None:
+        return ()
+    entries = (values,) if isinstance(values, str) else tuple(values)
+    parsed: list[tuple[str, str, str]] = []
+    for value in entries:
+        if not isinstance(value, str):
+            raise WriteRefused(
+                "VALIDATION_FAILED", f"{value!r} is not a relation filter", {"rel": value}
+            )
+        left, separator, slug = value.partition("=")
+        left, slug = left.strip(), slug.strip()
+        direction = "out"
+        if left.startswith("in:"):
+            direction, left = "in", left[3:].strip()
+        elif left.startswith("out:"):
+            direction, left = "out", left[4:].strip()
+        if not separator or not left or not slug:
+            raise WriteRefused(
+                "VALIDATION_FAILED",
+                f"{value!r} is not [in:|out:]REL=SLUG",
+                {"rel": value},
+            )
+        if left not in RELATIONS:
+            raise WriteRefused(
+                "VALIDATION_FAILED", f"unknown relation {left!r}", {"rel": left}
+            )
+        parsed.append((direction, left, slug))
+    return tuple(parsed)
 
 
 def parse_set_values(values: list[str]) -> dict[str, Any]:

@@ -91,7 +91,8 @@ rail read map [<item>] [--depth N] [--find WORDS] [--since ISO] [--max-chars N]
 rail read loops [<loop>] [--max-chars N]
 rail read digest [--since ISO] [--limit N] [--max-chars N]
 rail read find [--primitive P] [--preset P] [--tag T] [--status S]
-               [--category C] [--text Q] [--rel REL=SLUG] [--limit N]
+               [--category C] [--text Q] [--rel [in:|out:]REL=SLUG]...
+               [--limit N] [--offset N]
 rail read show <slug> [--path PATH] [--body-chars N]
 rail alias propose "<phrase>" <slug> [--key KEY]
 rail alias accept <record> [--key KEY]
@@ -140,6 +141,13 @@ pack mismatches refuse the whole file.
 
 `model` prints the compiled operating model, presentation labels/screens/canvas
 config and its three digests.
+
+`read find` accepts only the pack's declared presets and statuses. Repeat
+`--rel` to require every relation filter; `REL=SLUG` (or `out:REL=SLUG`)
+matches documents whose outgoing `REL` points at `SLUG`, while
+`in:REL=SLUG` matches documents the slug points at through `REL`. `--limit N`
+(1-100) and `--offset N` page through the full list; the result reports
+`total`, `offset` and `omitted` (rows remaining after this page).
 
 `overview` is the bounded daily page. `read status` is the machine view.
 `read map` is the project map: the focus path, progress, next and the work

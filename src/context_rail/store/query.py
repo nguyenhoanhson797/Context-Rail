@@ -130,8 +130,9 @@ def find(
     status: str | None = None,
     category: str | None = None,
     text: str | None = None,
-    rel: tuple[str, str] | None = None,
+    rel: object = None,
     limit: int = DEFAULT_LIMIT,
+    offset: int = 0,
     allow: Callable[[str, str, str | None], bool] | None = None,
 ) -> dict[str, Any]:
     """Page through documents matching every supplied filter.
@@ -139,17 +140,21 @@ def find(
     Results are ordered by ``updated`` descending, then slug, then path; a
     text search orders by FTS relevance (bm25) first, then recency. The
     total counts each document once no matter how many of its rows match, and
-    ``omitted`` reports what the page left behind. ``allow`` filters a
-    restricted caller's matches by slug, path and preset before paging, and the
-    result then also says how many matches the reach alone left out.
+    ``omitted`` reports what the page after ``offset`` left behind. ``rel``
+    takes relation filters (a legacy ``(name, target)`` pair means outgoing
+    from the matched document; a ``(direction, name, target)`` triple may also
+    be incoming). ``allow`` filters a restricted caller's matches by slug, path
+    and preset before paging, and the result then also says how many matches
+    the reach alone left out.
     """
     limit = _bounded(limit, LIMIT_BOUNDS, "limit")
+    offset = _offset(offset)
     primitive = _optional_name(primitive, "primitive", PRIMITIVES)
     category = _optional_name(category, "category", CATEGORIES)
     preset = _optional_name(preset, "preset")
     status = _optional_name(status, "status")
     wanted_tags = _tag_list(tags)
-    relation = _relation_filter(rel)
+    relations = _relation_filters(rel)
     term = _text_filter(text)
 
     where = ["d.broken = 0"]
@@ -168,12 +173,19 @@ def find(
             "EXISTS (SELECT 1 FROM tags t WHERE t.path = d.path AND t.tag = ?)"
         )
         params.append(tag)
-    if relation is not None:
-        where.append(
-            "EXISTS (SELECT 1 FROM relations r "
-            "WHERE r.src_path = d.path AND r.rel = ? AND r.dst = ?)"
-        )
-        params.extend(relation)
+    for direction, name, target in relations:
+        if direction == "out":
+            where.append(
+                "EXISTS (SELECT 1 FROM relations r "
+                "WHERE r.src_path = d.path AND r.rel = ? AND r.dst = ?)"
+            )
+            params.extend((name, target))
+        else:
+            where.append(
+                "EXISTS (SELECT 1 FROM relations r "
+                "WHERE r.src = ? AND r.rel = ? AND r.dst = d.slug)"
+            )
+            params.extend((target, name))
     clause = " AND ".join(where)
     if term is not None:
         source = "docs d JOIN docs_fts ON docs_fts.rowid = d.rowid"
@@ -192,8 +204,8 @@ def find(
             ).fetchone()[0]
             rows = ix.conn.execute(
                 f"SELECT {_ITEM_COLUMNS} FROM {source} WHERE {clause} "
-                f"ORDER BY {order} LIMIT ?",
-                [*match_params, limit],
+                f"ORDER BY {order} LIMIT ? OFFSET ?",
+                [*match_params, limit, offset],
             ).fetchall()
             outside_reach = 0
         else:
@@ -205,7 +217,7 @@ def find(
                 row for row in candidates if allow(row[0], row[6], row[3])
             ]
             total = len(kept)
-            rows = kept[:limit]
+            rows = kept[offset : offset + limit]
             outside_reach = len(candidates) - total
     except sqlite3.OperationalError as exc:
         if term is not None and getattr(exc, "sqlite_errorcode", None) == _SQLITE_ERROR:
@@ -224,7 +236,12 @@ def find(
         }
         for slug, title, kind, preset_name, workflow, state, path in rows
     ]
-    result = {"items": items, "total": total, "omitted": total - len(items)}
+    result = {
+        "items": items,
+        "total": total,
+        "offset": offset,
+        "omitted": max(total - offset - len(items), 0),
+    }
     if allow is not None:
         result["omitted_outside_reach"] = outside_reach
     return result
@@ -2254,17 +2271,38 @@ def _tag_list(tags: object) -> tuple[str, ...]:
     return items
 
 
-def _relation_filter(rel: object) -> tuple[str, str] | None:
+def _offset(value: object) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise QueryError(f"offset must be a non-negative integer, not {value!r}")
+    return value
+
+
+def _relation_filters(rel: object) -> tuple[tuple[str, str, str], ...]:
     if rel is None:
-        return None
-    if isinstance(rel, str) or not isinstance(rel, (tuple, list)) or len(rel) != 2:
-        raise QueryError("rel must be a (relation, slug) pair")
-    name, target = rel
+        return ()
+    if isinstance(rel, str) or not isinstance(rel, (tuple, list)):
+        raise QueryError("rel must be a relation filter or sequence of filters")
+    if all(isinstance(part, str) for part in rel) and len(rel) in (2, 3):
+        entries: tuple[object, ...] = (rel,)
+    else:
+        entries = tuple(rel)
+    return tuple(_relation_filter(entry) for entry in entries)
+
+
+def _relation_filter(value: object) -> tuple[str, str, str]:
+    if not isinstance(value, (tuple, list)) or len(value) not in (2, 3):
+        raise QueryError("relation filter must be (relation, slug) or (direction, relation, slug)")
+    if len(value) == 2:
+        direction, name, target = "out", value[0], value[1]
+    else:
+        direction, name, target = value
+    if direction not in ("in", "out"):
+        raise QueryError(f"unknown relation direction {direction!r}")
     if name not in RELATIONS:
         raise QueryError(f"unknown relation {name!r}")
     if not isinstance(target, str) or not target:
         raise QueryError("relation target must be a non-empty string")
-    return name, target
+    return direction, name, target
 
 
 def _text_filter(text: object) -> str | None:

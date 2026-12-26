@@ -36,7 +36,8 @@ rail read map [<item>] [--depth N] [--find WORDS] [--since ISO] [--max-chars N]
 rail read loops [<loop>] [--max-chars N]
 rail read digest [--since ISO] [--limit N] [--max-chars N]
 rail read find [--primitive P] [--preset P] [--tag T] [--status S]
-               [--category C] [--text Q] [--rel REL=SLUG] [--limit N]
+               [--category C] [--text Q] [--rel [in:|out:]REL=SLUG]...
+               [--limit N] [--offset N]
 rail read show <slug> [--path PATH] [--body-chars N]
 rail read ledger [--item SLUG] [--profile NAME] [--since ISO] [--limit N]
 rail model
@@ -65,6 +66,12 @@ overrides the focus for one call, and `--focus-only` filters. `add` gives a unit
 its focus container as `part_of` unless `--rel part_of=...` is explicit.
 `model` prints the compiled operating model, presentation labels/screens/canvas
 config and its three digests.
+`read find` accepts only the pack's declared presets and statuses. Repeat
+`--rel` to require every relation filter; `REL=SLUG` (or `out:REL=SLUG`)
+matches documents whose outgoing `REL` points at `SLUG`, while
+`in:REL=SLUG` matches documents the slug points at through `REL`. `--limit N`
+(1-100) and `--offset N` page through the full list; the result reports
+`total`, `offset` and `omitted` (rows remaining after this page).
 `read map` is the project map: bare, the focus path, progress, next and the work
 tree; with `<item>`, that branch with its path, etag, dependencies, attachments,
 siblings and subtree; `--find` lists every hit with its branch; `--since` marks

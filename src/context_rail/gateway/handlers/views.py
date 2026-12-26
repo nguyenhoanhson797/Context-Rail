@@ -8,7 +8,8 @@ from typing import TYPE_CHECKING, Any
 from context_rail.context import operating, recipes
 from context_rail.gateway.confirmation import confirmation_phrase
 from context_rail.gateway.handlers.common import (
-    parse_relation_filter,
+    parse_relation_filters,
+    preset_for,
     read_refusal,
     read_row_refusal,
     slug_or_alias,
@@ -16,7 +17,7 @@ from context_rail.gateway.handlers.common import (
 from context_rail.kernel import structure
 from context_rail.model.primitives import CATEGORIES
 from context_rail.store import approval, query
-from context_rail.store.write import resolve_unique
+from context_rail.store.write import WriteRefused, resolve_unique
 
 if TYPE_CHECKING:
     from context_rail.gateway.gateway import Context
@@ -29,6 +30,9 @@ CHARTER_TARGET = "charter"
 
 def find(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
     """Page through the documents matching every filter, inside the read reach."""
+    if args["preset"] is not None:
+        preset_for(ctx.pack, args["preset"])
+    _validate_status(ctx, args["status"])
     return query.find(
         ctx.index,
         primitive=args["primitive"],
@@ -37,10 +41,18 @@ def find(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
         status=args["status"],
         category=args["category"],
         text=args["text"],
-        rel=parse_relation_filter(args["rel"]),
+        rel=parse_relation_filters(args["rel"]),
         limit=args["limit"],
+        offset=args["offset"],
         allow=_allow(ctx),
     )
+
+
+def _validate_status(ctx: Context, status: str | None) -> None:
+    if status is not None and status not in ctx.pack.statuses:
+        raise WriteRefused(
+            "VALIDATION_FAILED", f"unknown status {status!r}", {"status": status}
+        )
 
 
 def _allow(ctx: Context) -> Any:
@@ -53,6 +65,7 @@ def _allow(ctx: Context) -> Any:
 
 def check_list(ctx: Context, args: dict[str, Any], actor: str) -> dict[str, Any]:
     """Page through Check documents, never every primitive."""
+    _validate_status(ctx, args["status"])
     reach = ctx.reach
     if reach is None:
         allow = None

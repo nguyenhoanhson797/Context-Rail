@@ -105,8 +105,9 @@ def write_item(store: Path, slug: str, *, status: str, updated: str) -> None:
 def test_find_returns_pinned_shape_sorted_and_paged(indexed_store):
     result = find(indexed_store.ix, preset="task")
 
-    assert set(result) == {"items", "total", "omitted"}
+    assert set(result) == {"items", "total", "offset", "omitted"}
     assert result["total"] == 140
+    assert result["offset"] == 0
     assert len(result["items"]) == 50
     assert result["omitted"] == 90
     for item in result["items"]:
@@ -173,6 +174,41 @@ def test_find_filters_combine_and_count_each_doc_once(indexed_store):
     assert show(index, "dup")["out"]["depends_on"] == ["a", "b"]
 
 
+def test_find_pages_with_offset_and_filters_relations_both_ways(indexed_store):
+    index = indexed_store.ix
+
+    page = find(index, preset="task", limit=50, offset=50)
+    assert page["total"] == 140
+    assert page["offset"] == 50
+    assert len(page["items"]) == 50
+    assert page["omitted"] == 40
+    whole = find(index, preset="task", limit=100)["items"]
+    assert [item["slug"] for item in page["items"]] == [
+        item["slug"] for item in whole[50:100]
+    ]
+
+    end = find(index, preset="task", limit=50, offset=140)
+    assert end["items"] == []
+    assert end["omitted"] == 0
+    beyond = find(index, preset="task", limit=50, offset=500)
+    assert beyond["items"] == []
+    assert beyond["omitted"] == 0
+
+    (indexed_store.store / "items/task/dup.md").write_text(
+        DUP_TASK, encoding="utf-8", newline="\n"
+    )
+    index.sync()
+
+    incoming = find(index, rel=(("in", "part_of", "dup"),))
+    assert [item["slug"] for item in incoming["items"]] == ["g1"]
+    combined = find(
+        index,
+        rel=(("out", "part_of", "g1"), ("out", "depends_on", "a")),
+    )
+    assert [item["slug"] for item in combined["items"]] == ["dup"]
+    assert find(index, rel=("out", "part_of", "g1"))["total"] == 8
+
+
 def test_find_text_uses_fts_and_binds_tag_values(indexed_store):
     store, index = indexed_store.store, indexed_store.ix
     note = store / "notes/note/zz.md"
@@ -187,7 +223,7 @@ def test_find_text_uses_fts_and_binds_tag_values(indexed_store):
     assert find(index, text='"zorbtok"*')["total"] == 1
 
     injected = find(index, tags=("x' OR '1'='1",))
-    assert injected == {"items": [], "total": 0, "omitted": 0}
+    assert injected == {"items": [], "total": 0, "offset": 0, "omitted": 0}
     assert find(index, preset="task")["total"] == 140
 
 
@@ -285,6 +321,13 @@ def test_duplicate_slug_text_search_matches_by_path(indexed_store_with_duplicate
 def test_find_refuses_invalid_limits(indexed_store, limit):
     with pytest.raises(QueryError) as caught:
         find(indexed_store.ix, limit=limit)
+    assert caught.value.code == "VALIDATION_FAILED"
+
+
+@pytest.mark.parametrize("offset", [-1, True, "1"])
+def test_find_refuses_invalid_offsets(indexed_store, offset):
+    with pytest.raises(QueryError) as caught:
+        find(indexed_store.ix, offset=offset)
     assert caught.value.code == "VALIDATION_FAILED"
 
 
