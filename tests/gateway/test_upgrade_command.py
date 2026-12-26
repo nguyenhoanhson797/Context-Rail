@@ -11,6 +11,7 @@ import yaml
 from context_rail.core.result import is_ok
 from context_rail.gateway.gateway import invoke
 from helpers import (
+    add_retired_cto_placement,
     as_human,
     as_seat,
     latest_record,
@@ -387,6 +388,46 @@ def test_upgrade_promotes_a_schema_four_store_that_declares_loop(
         again = invoke("upgrade", {"confirm": PHRASE}, store=store, actor=None)
     assert is_ok(again), again
     assert "rail.yaml" not in again["value"]["changed"]
+
+
+@pytest.mark.parametrize(
+    "schema",
+    (pytest.param(3, id="schema-three-bot-task"), pytest.param(4, id="schema-four-loop")),
+)
+def test_upgrade_promotes_a_schema_with_the_retired_cto_placement(
+    role_store: SimpleNamespace, schema: int
+) -> None:
+    store = role_store.store
+    before = _schema_three(store, scoped=True)
+    path = store / "rail.yaml"
+    if schema == 4:
+        document = yaml.safe_load(path.read_text(encoding="utf-8"))
+        document["schema"] = 4
+        document["loop"] = "loops/{preset}/{slug}.md"
+        path.write_text(
+            yaml.safe_dump(document, sort_keys=False), encoding="utf-8", newline="\n"
+        )
+    add_retired_cto_placement(store)
+    untouched = tree_bytes(store)
+
+    dry = invoke("upgrade", {"dry_run": True}, store=store)
+
+    assert is_ok(dry), dry
+    assert "rail.yaml" in dry["value"]["changed"]
+    assert "removed the retired cto preset placement" in dry["value"]["reasons"]["rail.yaml"]
+    assert dry["value"]["shipped"] is not None
+    assert tree_bytes(store) == untouched
+
+    with as_human():
+        upgraded = invoke("upgrade", {"confirm": PHRASE}, store=store, actor=None)
+
+    assert is_ok(upgraded), upgraded
+    after = yaml.safe_load(path.read_text(encoding="utf-8"))
+    assert after["schema"] == (5 if schema == 4 else 4)
+    assert "cto" not in after["presets"]
+    assert after["bot"] == before["bot"] and after["task"] == before["task"]
+    if schema == 4:
+        assert after["loop"] == "loops/{preset}/{slug}.md"
 
 
 def test_upgrade_leaves_a_schema_four_store_without_loop(

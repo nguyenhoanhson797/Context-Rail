@@ -8,7 +8,8 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from helpers import records_of, tree_bytes
+import yaml
+from helpers import add_retired_cto_placement, records_of, tree_bytes
 
 import context_rail.gateway.handlers.upgrade as upgrade_handler
 from context_rail.core.result import is_ok
@@ -96,6 +97,7 @@ def test_upgrade_keeps_a_customised_retired_cto_profile_and_reports_it(
     git_approved_store: SimpleNamespace,
 ) -> None:
     store = _legacy(git_approved_store)
+    add_retired_cto_placement(store)
     path = store / CTO
     path.write_text(
         path.read_text(encoding="utf-8").rstrip("\n") + "\n- Our own CTO rule.\n",
@@ -106,11 +108,45 @@ def test_upgrade_keeps_a_customised_retired_cto_profile_and_reports_it(
     result = _upgrade(store, confirm=PHRASE)
 
     assert is_ok(result), result
+    assert "rail.yaml" in result["value"]["changed"]
     shipped = result["value"]["shipped"]
     assert CTO not in shipped["removed"] and CTO not in shipped["adopted"]
     [entry] = [row for row in shipped["customized"] if row["path"] == CTO]
     assert "retired in this pack" in entry["diff"]
     assert path.read_bytes() == before
+    assert is_ok(invoke("start", {}, store=store, actor="cto"))
+
+
+def test_upgrade_repairs_a_manifest_with_the_retired_cto_placement(
+    git_approved_store: SimpleNamespace,
+) -> None:
+    store = _legacy(git_approved_store)
+    add_retired_cto_placement(store)
+    calls = (("start", {}), ("why", {"slug": git_approved_store.item}))
+
+    for tool, args in calls:
+        refused = invoke(tool, args, store=store, actor="cto")
+        assert refused["ok"] is False
+        assert refused["error"]["code"] == "VALIDATION_FAILED"
+        assert "preset placement for undeclared preset(s): cto" in refused["error"]["message"]
+
+    before = tree_bytes(store)
+    dry = _upgrade(store, dry_run=True)
+
+    assert is_ok(dry), dry
+    assert "rail.yaml" in dry["value"]["changed"]
+    assert "removed the retired cto preset placement" in dry["value"]["reasons"]["rail.yaml"]
+    assert CTO in dry["value"]["shipped"]["removed"]
+    assert tree_bytes(store) == before
+
+    upgraded = _upgrade(store, confirm=PHRASE)
+
+    assert is_ok(upgraded), upgraded
+    manifest = yaml.safe_load((store / "rail.yaml").read_text(encoding="utf-8"))
+    assert "cto" not in manifest["presets"]
+    assert not (store / CTO).exists()
+    for tool, args in calls:
+        assert is_ok(invoke(tool, args, store=store, actor="cto"))
 
 
 def test_upgrade_dry_run_reports_shipped_changes_and_writes_nothing(

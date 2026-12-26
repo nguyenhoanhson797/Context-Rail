@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import copy
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, NoReturn
@@ -186,7 +186,8 @@ def load_manifest_for_upgrade(store: Path) -> Manifest:
     who has added either scoped map has adopted the schema 4 boundary; one who
     has also added ``loop`` has adopted schema 5. Upgrade reads the declared
     file as the boundary it is becoming, and leaves an unadopted schema 3
-    manifest alone.
+    manifest alone. A manifest that still declares the retired ``cto`` preset
+    placement is checked without that entry because upgrade removes it.
     """
     path = Path(store) / "rail.yaml"
     if not path.is_file():
@@ -203,8 +204,21 @@ def load_manifest_for_upgrade(store: Path) -> Manifest:
         load_pack(manifest.pack, Path(store))
     except (ModelError, OSError):
         return manifest
-    _check_against_pack(manifest, Path(store))
+    _check_against_pack(_without_retired_cto(manifest), Path(store))
     return manifest
+
+
+def _without_retired_cto(manifest: Manifest) -> Manifest:
+    if "cto" not in manifest.preset_placement:
+        return manifest
+    return replace(
+        manifest,
+        preset_placement={
+            key: value
+            for key, value in manifest.preset_placement.items()
+            if key != "cto"
+        },
+    )
 
 
 def _upgrade_schema(data: dict[str, Any]) -> int | None:

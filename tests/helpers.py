@@ -1939,6 +1939,16 @@ Work the item.
 """
 
 
+def add_retired_cto_placement(store: Path) -> None:
+    """Put the retired ``cto`` preset placement back into the store manifest."""
+    path = Path(store) / "rail.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document["presets"]["cto"] = "workspace/cto/profile.md"
+    path.write_text(
+        yaml.safe_dump(document, sort_keys=False), encoding="utf-8", newline="\n"
+    )
+
+
 def write_legacy_runtime_files(store: Path) -> None:
     """Make a store look like one written before the engine became runtime neutral.
 

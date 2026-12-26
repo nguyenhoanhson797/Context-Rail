@@ -175,14 +175,14 @@ def _preview_shipped(store: Path, actor: str) -> ShippedPlan | None:
     store carrying a retired preset shows its shipped changes before the write.
     """
     from context_rail.gateway.gateway import Context, _open_context
-    from context_rail.model.manifest import load_manifest_unchecked
+    from context_rail.model.manifest import load_manifest_for_upgrade
     from context_rail.model.pack import load_pack
 
     try:
         context = _open_context(store, actor)
     except (ModelError, WriteRefused):
         try:
-            manifest = load_manifest_unchecked(store)
+            manifest = load_manifest_for_upgrade(store)
             pack = load_pack(manifest.pack, store)
         except (ModelError, WriteRefused, OSError):
             return None
