@@ -33,6 +33,7 @@ def test_engine_skills_load_and_validate() -> None:
         "context-rail-project-picture",
         "lean-testing",
         "rail-coordinate",
+        "rail-project-discovery",
         "rail-recover",
         "rail-triage",
     ]

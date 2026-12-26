@@ -36,6 +36,10 @@ Use `rail next --all` when the focus is not what you need, `rail next --into
 stay inside it. Never infer the focus from item names or from a container's
 children.
 
+For project discovery, load the `rail-project-discovery` skill (in the store's
+`.agents/skills/`): read the compiled surface, `rail read find`,
+`rail read show` and `rail explain` before grepping store files.
+
 ## Role mode
 
 Run `rail bot show` first (the old `rail agent show` still resolves). If it

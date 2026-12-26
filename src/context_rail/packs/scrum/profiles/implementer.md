@@ -4,7 +4,8 @@ version: 1
 recipe: implementer
 allowed_methods: [do, find, show, cto brief, brief, ledger, verify, result, candidate, report, propose]
 budget: {max_chars: 12000, max_docs: 20}
-skills: [workspace/profiles/implementer/skills/lean-testing.md]
+skills: [workspace/profiles/implementer/skills/lean-testing.md,
+         workspace/profiles/implementer/skills/rail-project-discovery.md]
 budgets: {attempts: 2, seconds: 3600, tokens: null, credits: null}
 ---
 # Implementer

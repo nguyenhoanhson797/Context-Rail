@@ -752,6 +752,7 @@ def _agents_payload(
         "3. Record, never fabricate. Code: commit, then `rail task submit --commit <sha> --body-file <md>` (`-` reads stdin). Research: `rail task submit --body-file <md>`. A separate reviewer runs `rail task review --verdict approve|reject --notes-file <md>`. Prove with `rail check run <item>`; a lead moves the item when it is done.",
         "4. Before you stop, run `rail pending`: it lists unrecorded work and the command that records each piece.",
         "5. New project or changed scope: load the `context-rail-project-picture` skill; it drafts the picture and a work-plan JSON for the owner to import. Never self-approve or invent pack fields.",
+        "6. New to the project or its rules: load the `rail-project-discovery` skill; it teaches discovery through the rail's compiled surface and reads, not grep.",
         "## When a command is refused",
         "Read `error.code` and `error.details`, then run the `command` the refusal names. `CONFLICT`: re-read, retry with the new `--expect`. `AMBIGUOUS_FOCUS`: pass `--into`. `stale`: re-run `rail check run`. A role-mode store with no bot: ask the owner to enable a bot for your role; never ask for a token in chat.",
         "## Boundaries",

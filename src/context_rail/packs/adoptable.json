@@ -11,7 +11,8 @@
       "b047889c00197fa54227bf13bf49e05c98bd5ce56af3f2406d392220d51ec9db",
       "41978e1b677f6b09df4e9e14e2747a59bf54d931643cbc04b90fad636c394f5f",
       "988dbe1c39d2f5ab7c16d8997d3b8d866668ecd81bfb856cbe31649431500e64",
-      "96c431999f7ccb245d4e42690f8c238bb6705f1452ee660f4ce3acf2492a9f63"
+      "96c431999f7ccb245d4e42690f8c238bb6705f1452ee660f4ce3acf2492a9f63",
+      "534030a1fec67aa88c02c7dd354d5341d55b9dcf53018eb2c23d80685ea35be4"
     ],
     "workspace/cto/skills/code-map.md": [
       "1593c325a9aeef316047aa9eeb82f0cee6d2d6ac29844c64f0e7a713b0f09a5b"
@@ -66,7 +67,8 @@
       "991b5e42ece6338adbc9a1bd76913cf4ad7fae827c0f963f5c3442adfe3d1efc",
       "a6d2c17b8275e949f9d4e102b88e7dbe30fd8c7d25c885315c961562a0778411",
       "ec6a52f41241bdee0ac6864e54cc7643835f309842d41b5088334809bb7e5afe",
-      "397b82ae6d247333d535afea16229d0b12837bb3e0b7eebef91c9f76d1acf13c"
+      "397b82ae6d247333d535afea16229d0b12837bb3e0b7eebef91c9f76d1acf13c",
+      "6c4dfda6d4e00285ca30d42dcc785be769899a92c5ad7a0b29b8104541e62818"
     ],
     "workspace/profiles/implementer/skills/code-map.md": [
       "1593c325a9aeef316047aa9eeb82f0cee6d2d6ac29844c64f0e7a713b0f09a5b"
@@ -82,7 +84,8 @@
       "6a0f092c60f211d5d39cb9948be2212cdafc4b6f61c5d792965570e6fec2b8da",
       "f4fe3e701eedc3cf61b9c97fd5a7a150157e5948f6e4162c1593f60b270fc725",
       "f0fce04a01514af9dd378dd8094785d779ec32fc63560a604a7289d25dac47ec",
-      "aa77d7a30e6d0816b65d9d6a1368154329b71306c7267fd2aa71192483b6f802"
+      "aa77d7a30e6d0816b65d9d6a1368154329b71306c7267fd2aa71192483b6f802",
+      "d98162a4e5d17f743bd73d1dee0b6af779b186bca757a82f3665a0a039b72fe9"
     ],
     "workspace/profiles/reviewer/skills/code-map.md": [
       "1593c325a9aeef316047aa9eeb82f0cee6d2d6ac29844c64f0e7a713b0f09a5b"
@@ -97,6 +100,15 @@
     "workspace/cto/skills/context-rail-project-picture.md": [
       "8eb6cb551cd120914af58b74e765b1a7460ed0b81d1fb4000af0f84e30588bdc",
       "8d97eec107329c80b4996c75f193c6ffd4a8ed14f658eb66d2ade74498fe92d8"
+    ],
+    "workspace/cto/skills/rail-project-discovery.md": [
+      "458b7e1cde63cda6b6ee6ea94863fe012438f9f280fdf4a501ba0ba6a3670d02"
+    ],
+    "workspace/profiles/implementer/skills/rail-project-discovery.md": [
+      "458b7e1cde63cda6b6ee6ea94863fe012438f9f280fdf4a501ba0ba6a3670d02"
+    ],
+    "workspace/profiles/reviewer/skills/rail-project-discovery.md": [
+      "458b7e1cde63cda6b6ee6ea94863fe012438f9f280fdf4a501ba0ba6a3670d02"
     ]
   },
   "waterfall": {
@@ -110,7 +122,8 @@
       "1048e2de922a0815deef413f92aae6556ae9e32e31d1ead0baac2a43cc4c3f2e",
       "11ef77bad542ce6d13096b8a6d294a81b7c4377d85c50b13465f90b839d34625",
       "0afd3a7233e320e4fc4469258f88d4614c6baa3a4a1f5ffdf44f69abd08dabba",
-      "76be36bebd50d5817a6afcfdc5f940242da92e4f9b98325abfb371d03cc408c3"
+      "76be36bebd50d5817a6afcfdc5f940242da92e4f9b98325abfb371d03cc408c3",
+      "f9e183e2d3cc54d2b568e77bcc1a0d6dfe760fb0d76517ead75b49b861a5f18f"
     ],
     "workspace/cto/skills/code-map.md": [
       "1593c325a9aeef316047aa9eeb82f0cee6d2d6ac29844c64f0e7a713b0f09a5b"
@@ -168,7 +181,8 @@
       "6d1b31e8437aa9d27eb055909fe629aebf7ba898575ef50ac8b88d3e844eb741",
       "864faa723fa25bf14cb82ab610331ca75daf9922fa55ad81e51932ba131a765b",
       "fe1cfa8e67bcd64a8b61c1fbf2989ffec1efd38016d815a25439740e2f67da5f",
-      "2038801f9435a091ffa61d5a2c8325ccfd1e41ae208b1419c0511d52555c5926"
+      "2038801f9435a091ffa61d5a2c8325ccfd1e41ae208b1419c0511d52555c5926",
+      "6abbbe82f38d06631f5be005a3f0a26786fa17e8001b46fea74d81538f5eb33f"
     ],
     "workspace/profiles/implementer/skills/code-map.md": [
       "1593c325a9aeef316047aa9eeb82f0cee6d2d6ac29844c64f0e7a713b0f09a5b"
@@ -183,7 +197,8 @@
       "b61009bc1ab683ef27929f32d89b0b4e95951c394da5dc5c38e05b8bebba8fe3",
       "7a04fc23c36165c35bed11fd8df6354220d5b5d10b5d6d2dedb684e94b9627fb",
       "ffba9ec9dd73b2a48ed4aaefe90f95ee77d1a523c198007ad26a7cfaf6a78f27",
-      "aee35544ad919b6004282af18020f324d26da8e37e22c16c077ac065668dff00"
+      "aee35544ad919b6004282af18020f324d26da8e37e22c16c077ac065668dff00",
+      "2bd2494d3037d089d9376b66e519e771f6e740a2399c2a72e3a3b57233ebee11"
     ],
     "workspace/profiles/reviewer/skills/code-map.md": [
       "1593c325a9aeef316047aa9eeb82f0cee6d2d6ac29844c64f0e7a713b0f09a5b"
@@ -198,12 +213,22 @@
     "workspace/cto/skills/context-rail-project-picture.md": [
       "8eb6cb551cd120914af58b74e765b1a7460ed0b81d1fb4000af0f84e30588bdc",
       "8d97eec107329c80b4996c75f193c6ffd4a8ed14f658eb66d2ade74498fe92d8"
+    ],
+    "workspace/cto/skills/rail-project-discovery.md": [
+      "458b7e1cde63cda6b6ee6ea94863fe012438f9f280fdf4a501ba0ba6a3670d02"
+    ],
+    "workspace/profiles/implementer/skills/rail-project-discovery.md": [
+      "458b7e1cde63cda6b6ee6ea94863fe012438f9f280fdf4a501ba0ba6a3670d02"
+    ],
+    "workspace/profiles/reviewer/skills/rail-project-discovery.md": [
+      "458b7e1cde63cda6b6ee6ea94863fe012438f9f280fdf4a501ba0ba6a3670d02"
     ]
   },
   "vibe": {
     "workspace/cto/profile.md": [
       "9a368d29777bfacc48203f6f63161a1f5db26b694faafde8a5b763d007507675",
-      "b0d8fdec6fb10a220251503e2d744ef4dbffe512fd045b5ccd6febb45d091273"
+      "b0d8fdec6fb10a220251503e2d744ef4dbffe512fd045b5ccd6febb45d091273",
+      "38dd7c29d19e3b815fb65d40262d7e67b70fb6941838c86f6c22401da99a0aec"
     ],
     "workspace/cto/skills/rail-coordinate.md": [
       "1322964132953f4d4d2168a06ec5b85a0db8e3cedc18a6d21a7dc2d8f78948db"
@@ -218,7 +243,8 @@
       "148979ad9c14cf0d1ec6cb9d40450a5a8028cbd1dfd1673f04cac3f8b72aa57d"
     ],
     "workspace/profiles/implementer/profile.md": [
-      "ff5bf46343733aff9175e5e18ae957922a2e7e2cc515d1a54c0621d2fb9b051d"
+      "ff5bf46343733aff9175e5e18ae957922a2e7e2cc515d1a54c0621d2fb9b051d",
+      "c48893ed9fb7366b9f190255c60ca81e6a75bf8d47de287833f1b851a6afcc1b"
     ],
     "workspace/profiles/implementer/skills/vibe-task.md": [
       "7537e2ef9fc2eee95caa54f5175dd0104698bcdfe045690854235aae5992f6d5"
@@ -227,7 +253,8 @@
       "72da2a3e98adfc86902a9cedda6add9cde59f89af232ef897cb535c441aef68e"
     ],
     "workspace/profiles/reviewer/profile.md": [
-      "cd69b282ff8e078a1a69e08d5f18f1ccbbcb3b73fe4944fd86cc3304b9480a3c"
+      "cd69b282ff8e078a1a69e08d5f18f1ccbbcb3b73fe4944fd86cc3304b9480a3c",
+      "f08d544f7db9bdfd48eb22329d3ac7b51badae345ba7d85ea2b3c017d8efea42"
     ],
     "workspace/profiles/reviewer/skills/vibe-review.md": [
       "738d1ef476014a342473a36dacd222d2cb183922cbb4bc31bbe7f3b9f992cf4d"
@@ -238,6 +265,15 @@
     "workspace/cto/skills/context-rail-project-picture.md": [
       "8eb6cb551cd120914af58b74e765b1a7460ed0b81d1fb4000af0f84e30588bdc",
       "8d97eec107329c80b4996c75f193c6ffd4a8ed14f658eb66d2ade74498fe92d8"
+    ],
+    "workspace/cto/skills/rail-project-discovery.md": [
+      "458b7e1cde63cda6b6ee6ea94863fe012438f9f280fdf4a501ba0ba6a3670d02"
+    ],
+    "workspace/profiles/implementer/skills/rail-project-discovery.md": [
+      "458b7e1cde63cda6b6ee6ea94863fe012438f9f280fdf4a501ba0ba6a3670d02"
+    ],
+    "workspace/profiles/reviewer/skills/rail-project-discovery.md": [
+      "458b7e1cde63cda6b6ee6ea94863fe012438f9f280fdf4a501ba0ba6a3670d02"
     ]
   }
 }

@@ -4,7 +4,8 @@ version: 1
 recipe: reviewer
 allowed_methods: [find, show, cto brief, brief, ledger, verify, review, report]
 budget: {max_chars: 12000, max_docs: 20}
-skills: [workspace/profiles/reviewer/skills/review-checklist.md]
+skills: [workspace/profiles/reviewer/skills/review-checklist.md,
+         workspace/profiles/reviewer/skills/rail-project-discovery.md]
 budgets: {attempts: 2, seconds: 3600, tokens: null, credits: null}
 ---
 # Reviewer
