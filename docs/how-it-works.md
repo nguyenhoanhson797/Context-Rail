@@ -551,8 +551,8 @@ Stores made with the earlier packs keep working: while the implementer profile
 still pins the `code-map` skill, a candidate keeps allowing `code` notes in a
 candidate. `rail ops doctor` reports `code_map_not_adopted` (info). Run
 `rail --actor human ops codegraph adopt` (`--dry-run` first if you like) to
-rewrite the cto, implementer and reviewer profiles and the `review-checklist`
-skill and to delete the `code-map` skill copies. A copy you edited is left
+rewrite the implementer and reviewer profiles and the `review-checklist` skill
+and to delete the `code-map` skill copies. A copy you edited is left
 alone and listed under `customized` with its difference from the pack. Existing
 `code` notes stay as hand-written intent notes, found by their anchors: a note
 that still has a `source_path` field is moved into `anchors` by

@@ -196,7 +196,7 @@ proposal refuses the whole batch.
 
 Every pack also declares the shared base presets (`goal`, `scope`, `task`, `bug`,
 `risk`, `question`, `note`, `convention`, `code`, `decision`, `event`, `check`,
-`charter`, `vision`, `wont`, `skill`, `cto`, `profile`, `fix`, `result` and
+`charter`, `vision`, `wont`, `skill`, `profile`, `fix`, `result` and
 `review-result`). If none fits, copy one with `rail ops pack create` and edit
 the copy — never fork the engine.
 

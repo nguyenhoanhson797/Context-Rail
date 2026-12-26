@@ -39,40 +39,20 @@ def test_overview_counts_only_the_operating_unit_in_the_workflow_section(
     assert "send-invoice" not in section
 
 
-def test_overview_prints_each_identical_skill_once(
-    approved_store: Path, tmp_path: Path
-) -> None:
-    shipped = (
-        approved_store / "workspace" / "profiles" / "reviewer" / "skills" / "review-checklist.md"
-    ).read_text(encoding="utf-8")
-    body = tmp_path / "review-checklist.md"
-    body.write_text(shipped.split("\n---\n", 1)[1], encoding="utf-8", newline="\n")
-    copied = invoke(
-        "add",
-        {
-            "preset": "skill",
-            "title": "Review checklist",
-            "set": ["version=1", "description=The checks a reviewer runs."],
-            "body_file": str(body),
-        },
-        store=approved_store,
-        actor="cto",
-    )
-    assert is_ok(copied), copied
-
+def test_overview_prints_each_identical_skill_once(approved_store: Path) -> None:
     result = invoke(
         "overview", {"max_chars": 20000}, store=approved_store, actor="cto"
     )
 
     assert is_ok(result), result
     section = _section(result["value"]["text"], "## Conventions and memory")
-    review = [
+    discovery = [
         line
         for line in section.splitlines()
-        if line.startswith("- Review checklist — ")
+        if line.startswith("- Discover the project through the rail ")
     ]
-    assert len(review) == 1
-    assert review[0].endswith("(2 copies)")
+    assert len(discovery) == 1
+    assert discovery[0].endswith("(2 copies)")
 
 
 def test_overview_ends_with_the_cto_role_and_its_skills(

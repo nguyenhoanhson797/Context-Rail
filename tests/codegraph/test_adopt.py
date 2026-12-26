@@ -46,7 +46,9 @@ def test_adopt_rewrites_unmodified_profiles_and_drops_the_code_map(legacy_store:
 
     assert result["ok"], result
     value = result["value"]
-    assert {IMPLEMENTER, REVIEWER, CTO} <= set(value["adopted"])
+    assert {IMPLEMENTER, REVIEWER} <= set(value["adopted"])
+    assert CTO not in value["adopted"]
+    assert CTO in value["removed"]
     assert set(RETIRED) <= set(value["removed"])
     assert value["customized"] == []
     text = (legacy_store / IMPLEMENTER).read_text(encoding="utf-8")
@@ -73,7 +75,8 @@ def test_adopt_leaves_a_customized_profile_and_reports_the_difference(
     assert IMPLEMENTER not in value["adopted"]
     [entry] = [row for row in value["customized"] if row["path"] == IMPLEMENTER]
     assert "Never write to" in entry["diff"]
-    assert {REVIEWER, CTO} <= set(value["adopted"])
+    assert REVIEWER in value["adopted"]
+    assert CTO in value["removed"]
 
 
 def test_adopt_twice_changes_nothing_the_second_time(legacy_store: Path) -> None:

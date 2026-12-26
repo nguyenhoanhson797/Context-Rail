@@ -114,7 +114,7 @@ QUESTIONS = (
 )
 SCOPE_PRIORITIES = ("must", "should", "could")
 CHARTER_TARGET = "charter"
-_PROFILE_TITLES = {"cto": "CTO", "implementer": "Implementer", "reviewer": "Reviewer"}
+_PROFILE_TITLES = {"implementer": "Implementer", "reviewer": "Reviewer"}
 _YES = ("y", "yes", "true")
 _NO = ("n", "no", "false")
 
@@ -1226,19 +1226,24 @@ def _charter_frontmatter(
 
 
 def agent_ops(store: Path, manifest: Manifest, pack_name: str) -> list[Op]:
-    """The active pack's Actor profiles and scoped skill Notes, absent-only."""
+    """The active pack's Actor profiles and skill Notes, absent-only.
+
+    Every engine and pack skill is seeded at its canonical workspace path; each
+    worker profile also keeps the scoped copy its pins declare.
+    """
     ops: list[Op] = []
+    emitted_paths: set[str] = set()
     emitted_skills: set[str] = set()
     pack = load_pack(pack_name, store)
     skills = load_skill_sources(pack_name)
-    for name in ("cto", "implementer", "reviewer"):
+    for name in ("implementer", "reviewer"):
         profile = load_pack_profile(pack_name, name)
-        preset = "cto" if name == "cto" else "profile"
-        path = render_path(manifest, primitive="actor", preset=preset, slug=name)
+        path = render_path(manifest, primitive="actor", preset="profile", slug=name)
         text = _apply_metadata(
-            _materialised_profile(pack_name, name, preset), pack.presets[preset]
+            _materialised_profile(pack_name, name, "profile"), pack.presets["profile"]
         )
         ops.append(Op(path, text.encode("utf-8"), ABSENT))
+        emitted_paths.add(path)
         for declared in profile.skills:
             slug = PurePosixPath(declared).stem
             text = skills.get(slug)
@@ -1248,9 +1253,30 @@ def agent_ops(store: Path, manifest: Manifest, pack_name: str) -> list[Op]:
                     f"the packaged {name} profile pins {declared}, "
                     f"but no pack or engine skill is named {slug}",
                 )
-            text = _apply_metadata(text, pack.presets["skill"])
-            ops.append(Op(declared, text.encode("utf-8"), ABSENT))
+            if declared in emitted_paths:
+                continue
+            ops.append(
+                Op(
+                    declared,
+                    _apply_metadata(text, pack.presets["skill"]).encode("utf-8"),
+                    ABSENT,
+                )
+            )
+            emitted_paths.add(declared)
             emitted_skills.add(slug)
+    for slug, text in skills.items():
+        path = render_path(manifest, primitive="note", preset="skill", slug=slug)
+        if path in emitted_paths:
+            continue
+        ops.append(
+            Op(
+                path,
+                _apply_metadata(text, pack.presets["skill"]).encode("utf-8"),
+                ABSENT,
+            )
+        )
+        emitted_paths.add(path)
+        emitted_skills.add(slug)
     if pack.operating is not None and pack.operating.roles:
         for role in pack.operating.roles.values():
             for slug in role.skills:
@@ -1267,7 +1293,11 @@ def agent_ops(store: Path, manifest: Manifest, pack_name: str) -> list[Op]:
                 path = render_path(
                     manifest, primitive="note", preset="skill", slug=slug
                 )
+                if path in emitted_paths:
+                    emitted_skills.add(slug)
+                    continue
                 ops.append(Op(path, text.encode("utf-8"), ABSENT))
+                emitted_paths.add(path)
                 emitted_skills.add(slug)
     return ops
 

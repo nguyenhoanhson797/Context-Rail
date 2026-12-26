@@ -33,7 +33,7 @@ binary.
 Every pack also declares `blocked` and `dropped`; the table lists the flow the
 team sees. Every built-in pack also declares the shared base presets: `goal`, `scope`, `task`, `bug`,
 `risk`, `question`, `note`, `convention`, `code`, `decision`, `event`, `check`,
-`charter`, `vision`, `wont`, `skill`, `cto`, `profile`, `fix`, `result` and
+`charter`, `vision`, `wont`, `skill`, `profile`, `fix`, `result` and
 `review-result`.
 
 - All code packs keep a `code` note preset for hand-written intent that the code graph cannot
@@ -110,7 +110,7 @@ policy: {stuck_hours: 24, measurement_min_runs: 10}
 ```
 
 - Every pack must declare these presets, because the engine reads them by
-  name: `charter`, `goal`, `vision`, `scope`, `wont`, `skill`, `cto`,
+  name: `charter`, `goal`, `vision`, `scope`, `wont`, `skill`,
   `profile`, `decision` and `note`. `pack validate` reports a missing one.
 - Every preset's `template` must exist in the pack. `pack validate` reports a
   missing file, and `add` refuses rather than inventing an empty body.
@@ -178,7 +178,7 @@ rail change update implement-checkout --set area=backend --expect <etag>
   `kind:<kind>` record placement, because only a record knows its item.
   `{kind}` is record-only and places a record by its kind.
 - A record must stay under `records/`; a document may not enter it. `skill`,
-  `profile`, `cto` and `actor` are fixed to their `workspace/` shapes.
+  `profile` and `actor` are fixed to their `workspace/` shapes.
 - A path-affecting edit moves the document and every descendant in one commit;
   records move with them and are never rewritten.
 
@@ -343,7 +343,7 @@ loop — presets, required metadata, placement recipes and pitfalls — load
 ## Gotchas
 
 - `pack validate` checks the pack alone. The manifest also places presets
-  (`decision`, `charter`, `goal`, `vision`, `scope`, `wont`, `skill`, `cto`,
+  (`decision`, `charter`, `goal`, `vision`, `scope`, `wont`, `skill`,
   `profile` by default); a store-local pack must declare them or the next write
   fails with `preset placement for undeclared preset(s)`.
 - One active pack per store. Different teams → different stores, or one

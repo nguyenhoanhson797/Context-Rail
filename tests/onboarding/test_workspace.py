@@ -45,11 +45,12 @@ def test_workspace_seed_writes_profiles_and_skills(tmp_path: Path) -> None:
         context.close()
 
     assert result["state"] == "written"
-    assert "workspace/cto/profile.md" in result["written"]
     assert "workspace/profiles/implementer/profile.md" in result["written"]
     assert "workspace/profiles/reviewer/profile.md" in result["written"]
-    assert (store / "workspace" / "cto" / "profile.md").is_file()
-    assert (store / "workspace" / "cto" / "skills" / "rail-coordinate.md").is_file()
+    assert "workspace/skills/rail-coordinate.md" in result["written"]
+    assert not (store / "workspace" / "cto" / "profile.md").exists()
+    assert (store / "workspace" / "profiles" / "implementer" / "profile.md").is_file()
+    assert (store / "workspace" / "skills" / "rail-coordinate.md").is_file()
     assert (
         store / "workspace" / "profiles" / "implementer" / "skills" / "lean-testing.md"
     ).is_file()
@@ -61,7 +62,7 @@ def test_workspace_seed_is_absent_only(tmp_path: Path) -> None:
     context = _context(store)
     try:
         workspace_seed(context)
-        path = store / "workspace" / "cto" / "profile.md"
+        path = store / "workspace" / "profiles" / "implementer" / "profile.md"
         edited = path.read_bytes() + b"\nlocal edit\n"
         path.write_bytes(edited)
 
@@ -95,7 +96,8 @@ def test_an_unresolvable_pin_is_refused_at_seeding(
     monkeypatch.setattr(onboarding, "load_skill_sources", lambda pack: {})
 
     pattern = (
-        r"the packaged cto profile pins workspace/cto/skills/[a-z-]+\.md, "
+        r"the packaged implementer profile pins "
+        r"workspace/profiles/implementer/skills/[a-z-]+\.md, "
         r"but no pack or engine skill is named [a-z-]+"
     )
     with pytest.raises(WriteRefused, match=pattern) as refused:

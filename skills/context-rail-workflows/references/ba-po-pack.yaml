@@ -7,7 +7,7 @@
 #
 # The manifest places these presets by default, so a store-local pack must
 # declare them or the next write fails with "undeclared preset(s)":
-#   decision, charter, goal, vision, scope, wont, skill, cto, profile
+#   decision, charter, goal, vision, scope, wont, skill, profile
 #
 # What this example shows:
 #   - `statuses` is one pack-wide dictionary; a status name has one category.
@@ -124,7 +124,6 @@ presets:
   vision:     {primitive: note, tags: []}
   wont:       {primitive: note, tags: []}
   skill:      {primitive: note, tags: []}
-  cto:        {primitive: actor, tags: []}
   profile:    {primitive: actor, tags: []}
 
 policy: {stuck_hours: 24, measurement_min_runs: 10}

@@ -172,7 +172,6 @@ presets:
   vision:     {primitive: note,   tags: []}
   wont:       {primitive: note,   tags: []}
   skill:      {primitive: note,   tags: []}
-  cto:        {primitive: actor,  tags: []}
   profile:    {primitive: actor,  tags: []}
   bot-profile: {primitive: actor, tags: []}
   bot-brief:  {primitive: note,   tags: []}

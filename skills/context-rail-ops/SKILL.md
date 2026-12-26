@@ -14,7 +14,7 @@ my-project/
 │   ├── charter.md           gates, rights, budgets
 │   ├── project/ items/ notes/ checks/
 │   ├── records/YYYY-MM/     runs, reports, verdicts, approvals
-│   └── workspace/           cto + profile prompts, skills, memory
+│   └── workspace/           worker profiles, skills, memory
 └── .git/
     └── context-rail/        index cache: DISPOSABLE, never commit
 

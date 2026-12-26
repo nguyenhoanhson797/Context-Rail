@@ -90,7 +90,6 @@ presets:
   vision:     {primitive: note,   tags: []}
   wont:       {primitive: note,   tags: []}
   skill:      {primitive: note,   tags: []}
-  cto:        {primitive: actor,  tags: []}
   profile:    {primitive: actor,  tags: []}
   fix:        {primitive: item,   tags: [], container: false, workflow: bugfix}
 policy: {stuck_hours: 24, measurement_min_runs: 10}

@@ -28,7 +28,7 @@ packs/<name>/
   pack.yaml        # name, version, statuses, transitions, presets, policy, operating
   layout.yaml      # optional: initial placement + preset placements
   surface.yaml     # optional: labels, screens, card/filter/column fields, canvas config
-  profiles/        # cto.md, implementer.md, reviewer.md, ...
+  profiles/        # implementer.md, reviewer.md, ...
   skills/          # worker skills copied into the store's workspace
   templates/       # one body template per primitive or preset
 ```
@@ -72,11 +72,11 @@ presets:
   frontmatter.
 - The engine writes these presets itself, so a required field on one of them
   must have a default: `event`, `check`, `fix`, `note`, `goal`, `vision`,
-  `scope`, `wont`, `charter`, `profile`, `cto`, `skill`. `pack validate`
+  `scope`, `wont`, `charter`, `profile`, `skill`. `pack validate`
   reports the omission; `pack use` refuses the target.
 
 Every preset's `template` must exist in the pack or `add` refuses. Every pack
-must declare `charter`, `cto`, `decision`, `goal`, `note`, `profile`, `scope`,
+must declare `charter`, `decision`, `goal`, `note`, `profile`, `scope`,
 `skill`, `vision` and `wont`; the engine reads them by name.
 
 ## Workflows, quality and verbs
@@ -449,15 +449,14 @@ on `init`, onboarding and `migrate`.
   **path** token such as `{part_of}`, which inherits the parent's folder. Every
   template that has tokens must contain `{slug}` or `{id}`. Two presets may not
   share a token-bearing template; a token-free template is a singleton and may
-  be shared. This is how `charter.md` and `workspace/cto/profile.md` stay valid.
+  be shared. This is how `charter.md` stays valid.
 - `{item}` and `{item.*}` are only for a `kind:<kind>` record placement, because
   only a record knows its item at write time. `{kind}` is record-only.
 - A record placement must stay under `records/`; a document placement must not
   enter it.
-- `skill`, `profile`, `cto` and `actor` are fixed to
-  `workspace/skills/{slug}.md`, `workspace/profiles/{slug}/profile.md`,
-  `workspace/cto/profile.md` and `workspace/profiles/{slug}/profile.md`. Those
-  paths are read by versioning, the doctor and adapter sync.
+- `skill`, `profile` and `actor` are fixed to
+  `workspace/skills/{slug}.md` and `workspace/profiles/{slug}/profile.md`.
+  Those paths are read by versioning, the doctor and adapter sync.
 - Path segments are safe by construction: no `..`, no separators, no NUL, no
   Windows device names, at most 80 characters a segment and 200 the whole path.
   A value with `/` or `\` is slugified into one segment.
@@ -568,8 +567,9 @@ anchor is visible rather than silently ignored.
   CTO updates the existing documents first.
 - **Duplicate slug.** A slug is store-wide identity. Renaming to an existing
   slug refuses; `doctor` reports `duplicate_slug`.
-- **Scoped skill copies.** `workspace/<pack>/skills/` copies are pack-shipped
-  material: they are not moved and not reported as misplaced.
+- **Scoped skill copies.** `workspace/profiles/<role>/skills/` copies (and
+  legacy `workspace/cto/skills/`) are shipped copies: they are not moved and
+  not reported as misplaced.
 - **Windows names and length.** `CON`, `NUL`, `COM1` and friends are refused in
   a path; so is a segment over 80 characters or a path over 200. Keep folders
   short and derive them from short fields.

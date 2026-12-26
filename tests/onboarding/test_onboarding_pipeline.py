@@ -30,7 +30,9 @@ def test_bare_init_scaffolds_and_seeds_the_workspace(
     assert stages["approval"]["reason"] == "picture_deferred"
     assert value["next"][0] == "rail init --interview"
     store = Path(value["store"])
-    assert (store / "workspace" / "cto" / "profile.md").is_file()
+    assert (store / "workspace" / "profiles" / "implementer" / "profile.md").is_file()
+    assert (store / "workspace" / "skills" / "rail-coordinate.md").is_file()
+    assert not (store / "workspace" / "cto" / "profile.md").exists()
     assert not (store / "charter.md").exists()
     assert not (tmp_path / "AGENTS.md").exists()
 
@@ -124,7 +126,7 @@ def test_scaffold_keeps_the_old_result_and_refusal(tmp_path: Path) -> None:
     assert is_ok(first), first
     assert set(first["value"]) == {"store", "pack"}
     store = tmp_path / "context-rail"
-    assert not (store / "workspace" / "cto" / "profile.md").exists()
+    assert not (store / "workspace" / "profiles" / "implementer" / "profile.md").exists()
 
     second = invoke("init", {"dir": str(tmp_path), "scaffold": True}, actor="human")
     assert second["error"]["code"] == "CONFLICT"

@@ -237,6 +237,8 @@ class Context:
         """The validated charter, or None when this store has no picture yet."""
         from context_rail.store.approval import charter_document
 
+        if self.pack is None:
+            return None
         found = charter_document(self)
         return None if found is None else parse_charter(found[1])
 
@@ -319,6 +321,8 @@ class Context:
 
     def profile_document(self, name: str) -> Doc | None:
         """The store document of the Actor profile called ``name``, or None."""
+        if self.pack is None:
+            return None
         candidates: list[tuple[str, Doc]] = []
         for preset in self.pack.presets.values():
             if preset.primitive != "actor":

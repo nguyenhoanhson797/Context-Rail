@@ -215,8 +215,8 @@ def test_default_manifest_still_loads_and_renders(tmp_path: Path) -> None:
     assert render_path(manifest, primitive="policy", preset="charter", slug="charter") == (
         "charter.md"
     )
-    assert render_path(manifest, primitive="actor", preset="cto", slug="cto") == (
-        "workspace/cto/profile.md"
+    assert render_path(manifest, primitive="actor", preset="profile", slug="cto") == (
+        "workspace/profiles/cto/profile.md"
     )
 
 

@@ -90,9 +90,7 @@ TOKENS = (
 _PRESET_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 _SKILL_PATH = "workspace/skills/{slug}.md"
 _PROFILE_PATH = "workspace/profiles/{slug}/profile.md"
-_CTO_PATH = "workspace/cto/profile.md"
 _ACTOR_PATH = "workspace/profiles/{slug}/profile.md"
-_FIXED_ACTOR_PRESETS = frozenset({"profile", "cto"})
 
 
 @dataclass(frozen=True)
@@ -128,7 +126,6 @@ DEFAULT_MANIFEST: dict[str, Any] = {
         "scope": "project/{slug}.md",
         "wont": "project/{slug}.md",
         "skill": "workspace/skills/{slug}.md",
-        "cto": "workspace/cto/profile.md",
         "profile": "workspace/profiles/{slug}/profile.md",
     },
     "loop": "loops/{preset}/{slug}.md",
@@ -388,12 +385,6 @@ def _check_against_pack(manifest: Manifest, store: Path) -> None:
             _PROFILE_PATH,
             "presets.profile",
         )
-    if pack.presets.get("cto") is not None:
-        _check_fixed(
-            manifest.preset_placement.get("cto", _CTO_PATH),
-            _CTO_PATH,
-            "presets.cto",
-        )
     if "actor" in manifest.placement:
         _check_fixed(manifest.placement["actor"], _ACTOR_PATH, "placement.actor")
 
@@ -434,9 +425,8 @@ def _check_preset_template(
     elif first == "records":
         _refuse(f"{where} must not place a document under records/")
 
-    if preset.name in _FIXED_ACTOR_PRESETS or preset.primitive == "actor":
-        expected = _CTO_PATH if preset.name == "cto" else _PROFILE_PATH
-        _check_fixed(template, expected, where)
+    if preset.primitive == "actor":
+        _check_fixed(template, _PROFILE_PATH, where)
 
 
 def _check_primitive_template(

@@ -92,7 +92,9 @@ def test_claude_agent_file_points_at_the_brief(approved_store: Path) -> None:
     )
     first_rule = next(line for line in profile.body.splitlines() if line.startswith("- "))
     assert first_rule not in implementer
-    assert "rail overview" in (agents_dir / "cto.md").read_text(encoding="utf-8")
+    assert not (agents_dir / "cto.md").exists()
+    root_agents = (approved_store.parent / AGENTS).read_text(encoding="utf-8")
+    assert "rail start" in root_agents
 
 
 def test_a_removed_skill_file_is_deleted_when_unedited(skill_store: Path) -> None:

@@ -22,9 +22,12 @@ PHRASE = "UPGRADE store"
 CTO = "workspace/cto/profile.md"
 IMPLEMENTER = "workspace/profiles/implementer/profile.md"
 REVIEWER = "workspace/profiles/reviewer/profile.md"
-PROFILES = (CTO, IMPLEMENTER, REVIEWER)
-COORDINATE = "workspace/cto/skills/rail-coordinate.md"
+PROFILES = (IMPLEMENTER, REVIEWER)
+COORDINATE = "workspace/skills/rail-coordinate.md"
 RETIRED = (
+    CTO,
+    "workspace/cto/skills/code-map.md",
+    "workspace/cto/skills/review-checklist.md",
     "workspace/cto/skills/test-first.md",
     "workspace/profiles/implementer/skills/test-first.md",
 )
@@ -52,14 +55,16 @@ def test_upgrade_replaces_unedited_shipped_copies_and_seeds_new_skills(
     assert is_ok(result), result
     shipped = result["value"]["shipped"]
     assert set(PROFILES) <= set(shipped["adopted"])
+    assert CTO not in shipped["adopted"]
     assert set(RETIRED) <= set(shipped["removed"])
     assert COORDINATE in shipped["seeded"]
     assert shipped["customized"] == []
     text = (store / IMPLEMENTER).read_text(encoding="utf-8")
     assert "version: 2" in text
     assert "workspace/profiles/implementer/skills/lean-testing.md" in text
-    assert "measure usage" in (store / CTO).read_text(encoding="utf-8")
+    assert "measure usage" in (store / COORDINATE).read_text(encoding="utf-8")
     assert (store / COORDINATE).is_file()
+    assert not (store / CTO).exists()
     for path in RETIRED:
         assert not (store / path).exists()
     changed = records_of(store, "profile.changed")
@@ -85,6 +90,27 @@ def test_upgrade_keeps_a_customised_profile_and_reports_it(
     assert IMPLEMENTER not in shipped["adopted"]
     [entry] = [row for row in shipped["customized"] if row["path"] == IMPLEMENTER]
     assert "Our own rule" in entry["diff"]
+
+
+def test_upgrade_keeps_a_customised_retired_cto_profile_and_reports_it(
+    git_approved_store: SimpleNamespace,
+) -> None:
+    store = _legacy(git_approved_store)
+    path = store / CTO
+    path.write_text(
+        path.read_text(encoding="utf-8").rstrip("\n") + "\n- Our own CTO rule.\n",
+        encoding="utf-8",
+    )
+    before = path.read_bytes()
+
+    result = _upgrade(store, confirm=PHRASE)
+
+    assert is_ok(result), result
+    shipped = result["value"]["shipped"]
+    assert CTO not in shipped["removed"] and CTO not in shipped["adopted"]
+    [entry] = [row for row in shipped["customized"] if row["path"] == CTO]
+    assert "retired in this pack" in entry["diff"]
+    assert path.read_bytes() == before
 
 
 def test_upgrade_dry_run_reports_shipped_changes_and_writes_nothing(
@@ -154,7 +180,8 @@ def test_a_half_finished_upgrade_says_so_and_a_rerun_finishes_it(
 
     assert is_ok(result), result
     shipped = result["value"]["shipped"]
-    assert {CTO, REVIEWER} <= set(shipped["adopted"])
+    assert REVIEWER in shipped["adopted"] and CTO not in shipped["adopted"]
+    assert RETIRED[1] in shipped["removed"]
     assert COORDINATE in shipped["seeded"]
     assert [row["path"] for row in shipped["customized"]] == [IMPLEMENTER]
     [record] = records_of(store, "upgrade.completed")

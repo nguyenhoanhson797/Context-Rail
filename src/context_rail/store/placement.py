@@ -414,6 +414,8 @@ class PlacementGraph:
         ).fetchall()
         by_path: dict[str, _Node] = {}
         for slug, path, primitive, preset, created, record_at, broken, title in rows:
+            if is_scoped_skill(path):
+                continue
             node = _Node(
                 slug=slug,
                 primitive=primitive or "",
@@ -726,7 +728,7 @@ def record_root(manifest: Manifest) -> str:
 
 
 def is_scoped_skill(path: str) -> bool:
-    """A generated copy under ``workspace/<pack>/skills/``, not the canonical skill."""
+    """A role-local copy under ``workspace/<scope>/skills/``, not the canonical skill."""
     parts = PurePosixPath(path).parts
     return len(parts) > 3 and parts[0] == "workspace" and parts[-2] == "skills"
 

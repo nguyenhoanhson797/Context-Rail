@@ -34,7 +34,6 @@ ENGINE_PRESETS = frozenset(
         "wont",
         "charter",
         "profile",
-        "cto",
         "skill",
     }
 )

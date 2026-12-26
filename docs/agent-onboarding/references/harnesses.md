@@ -98,8 +98,9 @@ for a real boundary.
   `.claude/agents/<role>.md`.
 - MCP: `.mcp.json` at the project root, or the user-level MCP config, with the
   `mcpServers` descriptor above.
-- The rail can generate `.claude/agents/{cto,implementer,reviewer}.md` from the
-  store's profiles: `rail ops adapters render --harness claude`.
+- The rail can generate `.claude/agents/{implementer,reviewer}.md` from the
+  store's worker profiles: `rail ops adapters render --harness claude`. The
+  project root is the CTO workspace and reads the root `AGENTS.md`.
 - Use a distinct `--actor` for review so the implementer cannot approve its own
   work.
 

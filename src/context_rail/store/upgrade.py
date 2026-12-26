@@ -273,20 +273,30 @@ def _plan_manifest(store: Path) -> UpgradeChange | None:
     elif schema == 4 and "loop" in data:
         target = 5
     else:
+        target = None
+    presets = data.get("presets")
+    retired = isinstance(presets, dict) and "cto" in presets
+    if target is None and not retired:
         return None
     updated = _copy(data)
-    updated["schema"] = target
+    reasons: list[str] = []
+    if target is not None:
+        updated["schema"] = target
+        reasons.append(
+            "promoted the adopted "
+            + ("loop placement" if target == 5 else "bot/task placements")
+            + f" to schema {target}"
+        )
+    if retired:
+        del updated["presets"]["cto"]
+        reasons.append("removed the retired cto preset placement")
     newline = "\r\n" if "\r\n" in text else "\n"
     dumped = yaml.safe_dump(updated, sort_keys=False, allow_unicode=True, width=1000)
     return UpgradeChange(
         "rail.yaml",
         before,
         dumped.replace("\n", newline).encode("utf-8"),
-        (
-            "promoted the adopted "
-            + ("loop placement" if target == 5 else "bot/task placements")
-            + f" to schema {target}",
-        ),
+        tuple(reasons),
     )
 
 
@@ -381,7 +391,6 @@ def _profile_paths(store: Path, manifest: Manifest) -> list[str]:
     roots = {"workspace"}
     templates = [
         manifest.preset_placement.get("profile"),
-        manifest.preset_placement.get("cto"),
         manifest.placement.get("actor"),
     ]
     for template in templates:
@@ -398,7 +407,12 @@ def _profile_paths(store: Path, manifest: Manifest) -> list[str]:
             names[:] = [name for name in names if name not in _SKIPPED_FOLDERS]
             for name in files:
                 if name.endswith(".md") and _is_actor(Path(folder) / name):
-                    found.append(Path(folder, name).relative_to(store).as_posix())
+                    rel = Path(folder, name).relative_to(store).as_posix()
+                    # The retired CTO profile belongs to the shipped planner:
+                    # unedited copies are deleted, edited copies stay untouched.
+                    if rel == "workspace/cto/profile.md":
+                        continue
+                    found.append(rel)
     return sorted(set(found))
 
 

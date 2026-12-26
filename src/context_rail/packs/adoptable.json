@@ -49,7 +49,8 @@
     ],
     "workspace/cto/skills/review-checklist.md": [
       "2ae8b02f8872962919fbd77db616f01eb64bbf4b1f32fad4fea2a169fe5258a6",
-      "1e2d721620cc5b5ee6bc8adf80b7ccdf613cfa86a8530473092c25c006bbf304"
+      "1e2d721620cc5b5ee6bc8adf80b7ccdf613cfa86a8530473092c25c006bbf304",
+      "56009b88369e4e40855cbbe1ae5c3125b221db3c9aee87bcef4bf1c54844a8f8"
     ],
     "workspace/cto/skills/sprint-cadence.md": [
       "84ef856b9a16f198d90200fd9a46b6f8c8c86ebd1c4ab08ba616daa6767cf28f",
@@ -102,13 +103,40 @@
       "8d97eec107329c80b4996c75f193c6ffd4a8ed14f658eb66d2ade74498fe92d8"
     ],
     "workspace/cto/skills/rail-project-discovery.md": [
-      "458b7e1cde63cda6b6ee6ea94863fe012438f9f280fdf4a501ba0ba6a3670d02"
+      "458b7e1cde63cda6b6ee6ea94863fe012438f9f280fdf4a501ba0ba6a3670d02",
+      "9d5e913221bf9243249d68440fe89d41b94165fa486386f74530177acbb61289"
     ],
     "workspace/profiles/implementer/skills/rail-project-discovery.md": [
-      "458b7e1cde63cda6b6ee6ea94863fe012438f9f280fdf4a501ba0ba6a3670d02"
+      "458b7e1cde63cda6b6ee6ea94863fe012438f9f280fdf4a501ba0ba6a3670d02",
+      "9d5e913221bf9243249d68440fe89d41b94165fa486386f74530177acbb61289"
     ],
     "workspace/profiles/reviewer/skills/rail-project-discovery.md": [
-      "458b7e1cde63cda6b6ee6ea94863fe012438f9f280fdf4a501ba0ba6a3670d02"
+      "458b7e1cde63cda6b6ee6ea94863fe012438f9f280fdf4a501ba0ba6a3670d02",
+      "9d5e913221bf9243249d68440fe89d41b94165fa486386f74530177acbb61289"
+    ],
+    "workspace/skills/context-rail-project-picture.md": [
+      "8d97eec107329c80b4996c75f193c6ffd4a8ed14f658eb66d2ade74498fe92d8"
+    ],
+    "workspace/skills/lean-testing.md": [
+      "72da2a3e98adfc86902a9cedda6add9cde59f89af232ef897cb535c441aef68e"
+    ],
+    "workspace/skills/rail-coordinate.md": [
+      "1322964132953f4d4d2168a06ec5b85a0db8e3cedc18a6d21a7dc2d8f78948db"
+    ],
+    "workspace/skills/rail-project-discovery.md": [
+      "9d5e913221bf9243249d68440fe89d41b94165fa486386f74530177acbb61289"
+    ],
+    "workspace/skills/rail-recover.md": [
+      "5964698582bbc486be70b9ac85119c8c40166e81b989ece0b2bcc7bf92c1dbd5"
+    ],
+    "workspace/skills/rail-triage.md": [
+      "b69b630d4bc90a0c42e2951f67a61c43bba108f54d59f06c87c22e3acfc1b4ff"
+    ],
+    "workspace/skills/review-checklist.md": [
+      "56009b88369e4e40855cbbe1ae5c3125b221db3c9aee87bcef4bf1c54844a8f8"
+    ],
+    "workspace/skills/sprint-cadence.md": [
+      "beb30ffbac96bfaf6e48b6ea95307ad6e9fc77c1ce1a528c046affe5106e0c68"
     ]
   },
   "waterfall": {
@@ -169,7 +197,8 @@
     ],
     "workspace/cto/skills/review-checklist.md": [
       "2ae8b02f8872962919fbd77db616f01eb64bbf4b1f32fad4fea2a169fe5258a6",
-      "1e2d721620cc5b5ee6bc8adf80b7ccdf613cfa86a8530473092c25c006bbf304"
+      "1e2d721620cc5b5ee6bc8adf80b7ccdf613cfa86a8530473092c25c006bbf304",
+      "56009b88369e4e40855cbbe1ae5c3125b221db3c9aee87bcef4bf1c54844a8f8"
     ],
     "workspace/cto/skills/test-first.md": [
       "21b9e2d72c41441cc291066dccb0a5ef8bb5216531487a194edf38933b90dcad"
@@ -215,13 +244,40 @@
       "8d97eec107329c80b4996c75f193c6ffd4a8ed14f658eb66d2ade74498fe92d8"
     ],
     "workspace/cto/skills/rail-project-discovery.md": [
-      "458b7e1cde63cda6b6ee6ea94863fe012438f9f280fdf4a501ba0ba6a3670d02"
+      "458b7e1cde63cda6b6ee6ea94863fe012438f9f280fdf4a501ba0ba6a3670d02",
+      "9d5e913221bf9243249d68440fe89d41b94165fa486386f74530177acbb61289"
     ],
     "workspace/profiles/implementer/skills/rail-project-discovery.md": [
-      "458b7e1cde63cda6b6ee6ea94863fe012438f9f280fdf4a501ba0ba6a3670d02"
+      "458b7e1cde63cda6b6ee6ea94863fe012438f9f280fdf4a501ba0ba6a3670d02",
+      "9d5e913221bf9243249d68440fe89d41b94165fa486386f74530177acbb61289"
     ],
     "workspace/profiles/reviewer/skills/rail-project-discovery.md": [
-      "458b7e1cde63cda6b6ee6ea94863fe012438f9f280fdf4a501ba0ba6a3670d02"
+      "458b7e1cde63cda6b6ee6ea94863fe012438f9f280fdf4a501ba0ba6a3670d02",
+      "9d5e913221bf9243249d68440fe89d41b94165fa486386f74530177acbb61289"
+    ],
+    "workspace/skills/context-rail-project-picture.md": [
+      "8d97eec107329c80b4996c75f193c6ffd4a8ed14f658eb66d2ade74498fe92d8"
+    ],
+    "workspace/skills/lean-testing.md": [
+      "72da2a3e98adfc86902a9cedda6add9cde59f89af232ef897cb535c441aef68e"
+    ],
+    "workspace/skills/rail-coordinate.md": [
+      "1322964132953f4d4d2168a06ec5b85a0db8e3cedc18a6d21a7dc2d8f78948db"
+    ],
+    "workspace/skills/rail-project-discovery.md": [
+      "9d5e913221bf9243249d68440fe89d41b94165fa486386f74530177acbb61289"
+    ],
+    "workspace/skills/rail-recover.md": [
+      "5964698582bbc486be70b9ac85119c8c40166e81b989ece0b2bcc7bf92c1dbd5"
+    ],
+    "workspace/skills/rail-triage.md": [
+      "b69b630d4bc90a0c42e2951f67a61c43bba108f54d59f06c87c22e3acfc1b4ff"
+    ],
+    "workspace/skills/phase-gates.md": [
+      "90ae4c931d7ad387b3c0444be25513e18639e6250ff1c95685f6bee103c2b5e8"
+    ],
+    "workspace/skills/review-checklist.md": [
+      "56009b88369e4e40855cbbe1ae5c3125b221db3c9aee87bcef4bf1c54844a8f8"
     ]
   },
   "vibe": {
@@ -267,13 +323,46 @@
       "8d97eec107329c80b4996c75f193c6ffd4a8ed14f658eb66d2ade74498fe92d8"
     ],
     "workspace/cto/skills/rail-project-discovery.md": [
-      "458b7e1cde63cda6b6ee6ea94863fe012438f9f280fdf4a501ba0ba6a3670d02"
+      "458b7e1cde63cda6b6ee6ea94863fe012438f9f280fdf4a501ba0ba6a3670d02",
+      "9d5e913221bf9243249d68440fe89d41b94165fa486386f74530177acbb61289"
     ],
     "workspace/profiles/implementer/skills/rail-project-discovery.md": [
-      "458b7e1cde63cda6b6ee6ea94863fe012438f9f280fdf4a501ba0ba6a3670d02"
+      "458b7e1cde63cda6b6ee6ea94863fe012438f9f280fdf4a501ba0ba6a3670d02",
+      "9d5e913221bf9243249d68440fe89d41b94165fa486386f74530177acbb61289"
     ],
     "workspace/profiles/reviewer/skills/rail-project-discovery.md": [
-      "458b7e1cde63cda6b6ee6ea94863fe012438f9f280fdf4a501ba0ba6a3670d02"
+      "458b7e1cde63cda6b6ee6ea94863fe012438f9f280fdf4a501ba0ba6a3670d02",
+      "9d5e913221bf9243249d68440fe89d41b94165fa486386f74530177acbb61289"
+    ],
+    "workspace/skills/context-rail-project-picture.md": [
+      "8d97eec107329c80b4996c75f193c6ffd4a8ed14f658eb66d2ade74498fe92d8"
+    ],
+    "workspace/skills/lean-testing.md": [
+      "72da2a3e98adfc86902a9cedda6add9cde59f89af232ef897cb535c441aef68e"
+    ],
+    "workspace/skills/rail-coordinate.md": [
+      "1322964132953f4d4d2168a06ec5b85a0db8e3cedc18a6d21a7dc2d8f78948db"
+    ],
+    "workspace/skills/rail-project-discovery.md": [
+      "9d5e913221bf9243249d68440fe89d41b94165fa486386f74530177acbb61289"
+    ],
+    "workspace/skills/rail-recover.md": [
+      "5964698582bbc486be70b9ac85119c8c40166e81b989ece0b2bcc7bf92c1dbd5"
+    ],
+    "workspace/skills/rail-triage.md": [
+      "b69b630d4bc90a0c42e2951f67a61c43bba108f54d59f06c87c22e3acfc1b4ff"
+    ],
+    "workspace/skills/review-checklist.md": [
+      "8571ff5d9ad89b68101d1f486f15ea54cfc8440e55f152a9be92c0e72388669f"
+    ],
+    "workspace/skills/vibe-plan.md": [
+      "148979ad9c14cf0d1ec6cb9d40450a5a8028cbd1dfd1673f04cac3f8b72aa57d"
+    ],
+    "workspace/skills/vibe-review.md": [
+      "738d1ef476014a342473a36dacd222d2cb183922cbb4bc31bbe7f3b9f992cf4d"
+    ],
+    "workspace/skills/vibe-task.md": [
+      "7537e2ef9fc2eee95caa54f5175dd0104698bcdfe045690854235aae5992f6d5"
     ]
   }
 }

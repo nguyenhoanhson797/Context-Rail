@@ -94,19 +94,19 @@ def test_customized_guidance_and_profiles_remain_protected_during_adoption(
     assert agents_path.read_text(encoding="utf-8") == edited_agents
 
     # Custom profile edit stays protected under upgrade.
-    cto_profile = approved_store / "workspace/cto/profile.md"
-    custom_cto = cto_profile.read_text(encoding="utf-8") + "\nCustom team note.\n"
-    cto_profile.write_text(custom_cto, encoding="utf-8", newline="\n")
+    profile = approved_store / "workspace/profiles/implementer/profile.md"
+    custom_profile = profile.read_text(encoding="utf-8") + "\nCustom team note.\n"
+    profile.write_text(custom_profile, encoding="utf-8", newline="\n")
     upgraded = invoke(
         "upgrade", {"confirm": "UPGRADE store"}, store=approved_store, actor="human"
     )
     assert is_ok(upgraded), upgraded
-    assert cto_profile.read_text(encoding="utf-8") == custom_cto
+    assert profile.read_text(encoding="utf-8") == custom_profile
     customized_paths = {
         entry["path"] if isinstance(entry, dict) else entry
         for entry in upgraded["value"]["shipped"]["customized"]
     }
-    assert "workspace/cto/profile.md" in customized_paths
+    assert "workspace/profiles/implementer/profile.md" in customized_paths
 
 
 def test_public_docs_and_skills_document_result_records_and_limits() -> None:

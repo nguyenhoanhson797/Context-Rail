@@ -19,5 +19,4 @@ presets:
   scope: "project/{slug}.md"
   wont: "project/{slug}.md"
   skill: "workspace/skills/{slug}.md"
-  cto: "workspace/cto/profile.md"
   profile: "workspace/profiles/{slug}/profile.md"

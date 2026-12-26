@@ -1109,8 +1109,8 @@ def _relation_type_issues(
 def _duplicate_issues(slugs: dict[str, list[str]]) -> list[dict[str, Any]]:
     """One issue per shared slug, at its first path, naming every path.
 
-    Scoped Actor skill copies (``workspace/cto/skills`` and
-    ``workspace/profiles/<role>/skills``) intentionally share the shipped
+    Scoped Actor skill copies (``workspace/profiles/<role>/skills`` and
+    legacy ``workspace/cto/skills``) intentionally share the shipped
     skill's slug; only the shared workspace source can collide.
     """
     issues: list[dict[str, Any]] = []

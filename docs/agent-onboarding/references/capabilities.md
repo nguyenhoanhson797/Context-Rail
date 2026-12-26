@@ -63,7 +63,7 @@ packs/<name>/
   pack.yaml        # name, version, statuses, transitions, presets, policy, operating
   layout.yaml      # optional: seed placement + preset placements
   surface.yaml     # optional presentation: labels, screens, fields, canvas config
-  profiles/        # cto, implementer, reviewer, ...
+  profiles/        # implementer, reviewer, ...
   skills/          # worker skills copied into the store's workspace
   templates/       # one body template per primitive or preset
 ```
@@ -75,7 +75,7 @@ exists.
 
 Unknown keys are refused. A pack that cannot compile does not run.
 
-Every pack must declare the presets the engine reads by name: `charter`, `cto`,
+Every pack must declare the presets the engine reads by name: `charter`,
 `decision`, `goal`, `note`, `profile`, `scope`, `skill`, `vision`, `wont`.
 Every preset's `template` must exist.
 
@@ -285,7 +285,7 @@ Rules:
 - A record stays under `records/`; a document may not enter it.
 - `{item.*}` is only for a `kind:<kind>` record placement; `{kind}` is
   record-only.
-- `skill`, `profile`, `cto` and `actor` are fixed to their `workspace/` shapes.
+- `skill`, `profile` and `actor` are fixed to their `workspace/` shapes.
 - Safe segments: no `..`, no separators, no NUL, no Windows device names, 80
   characters per segment and 200 per path.
 - A path-affecting edit moves the document and every descendant in one commit;

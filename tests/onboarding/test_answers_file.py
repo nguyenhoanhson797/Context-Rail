@@ -261,23 +261,24 @@ def test_shipped_profiles_are_materialized_without_runtime_fields(
     assert is_ok(result), result
     store = tmp_path / STORE
 
-    cto = _frontmatter(store / "workspace/cto/profile.md")
-    assert cto["recipe"] == "cto"
-    assert not {"dispatch", "merge", "cto tick"} & set(cto["allowed_methods"])
+    assert not (store / "workspace/cto/profile.md").exists()
     implementer = _frontmatter(store / "workspace/profiles/implementer/profile.md")
     assert implementer["recipe"] == "implementer"
     assert "candidate" in implementer["allowed_methods"]
     reviewer = _frontmatter(store / "workspace/profiles/reviewer/profile.md")
     assert reviewer["recipe"] == "reviewer"
     assert "review" in reviewer["allowed_methods"]
-    for fields in (cto, implementer, reviewer):
+    for fields in (implementer, reviewer):
         assert not {"model", "effort", "auto", "tools", "runner"} & set(fields)
 
     profiles = invoke("find", {"preset": "profile"}, store=store)
     assert profiles["value"]["total"] == 2
-    assert invoke("find", {"preset": "cto"}, store=store)["value"]["total"] == 1
+    retired = invoke("find", {"preset": "cto"}, store=store)
+    assert retired["error"]["code"] == "VALIDATION_FAILED"
     skills = invoke("find", {"preset": "skill"}, store=store)
-    assert skills["value"]["total"] == 7
+    assert skills["value"]["total"] == 12
+    assert (store / "workspace/skills/rail-coordinate.md").is_file()
+    assert (store / "workspace/skills/rail-project-discovery.md").is_file()
 
 
 def test_materialized_profiles_are_well_formed_store_documents(
@@ -287,12 +288,17 @@ def test_materialized_profiles_are_well_formed_store_documents(
     assert is_ok(result), result
     store = tmp_path / STORE
 
-    cto = _frontmatter(store / "workspace/cto/profile.md")
-    assert (cto["primitive"], cto["preset"], cto["title"]) == ("actor", "cto", "CTO")
+    assert not (store / "workspace/cto/profile.md").exists()
     for name in ("implementer", "reviewer"):
         front = _frontmatter(store / f"workspace/profiles/{name}/profile.md")
         assert (front["primitive"], front["preset"]) == ("actor", "profile")
         assert front["title"]
+    skill = _frontmatter(store / "workspace/skills/rail-coordinate.md")
+    assert (skill["primitive"], skill["preset"], skill["name"]) == (
+        "note",
+        "skill",
+        "rail-coordinate",
+    )
 
     report = invoke("doctor", {}, store=store)["value"]
     assert [

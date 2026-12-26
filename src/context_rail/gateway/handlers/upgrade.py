@@ -170,14 +170,23 @@ def _plain_summary(
 def _preview_shipped(store: Path, actor: str) -> ShippedPlan | None:
     """The shipped writes a real run would make, read without writing.
 
-    None when the pack cannot load yet, because the rewrite has not run.
+    None when the pack cannot load yet, because the rewrite has not run. A
+    manifest the upgrade will repair still previews against the pack, so a
+    store carrying a retired preset shows its shipped changes before the write.
     """
-    from context_rail.gateway.gateway import _open_context
+    from context_rail.gateway.gateway import Context, _open_context
+    from context_rail.model.manifest import load_manifest_unchecked
+    from context_rail.model.pack import load_pack
 
     try:
         context = _open_context(store, actor)
     except (ModelError, WriteRefused):
-        return None
+        try:
+            manifest = load_manifest_unchecked(store)
+            pack = load_pack(manifest.pack, store)
+        except (ModelError, WriteRefused, OSError):
+            return None
+        context = Context(store=store, manifest=manifest, pack=pack, actor=actor)
     try:
         return plan_shipped(context, reason=_SHIPPED_REASON, seed=True)
     finally:

@@ -57,7 +57,7 @@ def test_human_only_actions_include_the_upgrade_and_its_delegation(
     assert "role-mode store" in coordinate
 
 
-@pytest.mark.parametrize("role", ["cto", "implementer", "reviewer"])
+@pytest.mark.parametrize("role", ["implementer", "reviewer"])
 def test_claude_agent_files_inherit_model(approved_store: Path, role: str) -> None:
     _sync(approved_store, "claude")
 

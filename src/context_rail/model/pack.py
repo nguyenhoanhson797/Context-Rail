@@ -119,7 +119,6 @@ _GATE_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 # must declare them rather than letting a store fail later.
 REQUIRED_PRESETS = (
     "charter",
-    "cto",
     "decision",
     "goal",
     "note",

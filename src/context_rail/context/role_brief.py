@@ -16,6 +16,7 @@ from context_rail.model.errors import ModelError
 from context_rail.model.manifest import render_path
 from context_rail.store.doc import Doc, parse_doc
 from context_rail.store.location import PathEscape, confine
+from context_rail.store.placement import is_scoped_skill
 from context_rail.store.write import WriteRefused
 
 if TYPE_CHECKING:
@@ -164,6 +165,16 @@ def _pins(
                 continue
             seen.add(name)
             pins.append(SkillSource(name=name, declared=declared))
+    elif not ctx.role_mode and role_name == "cto":
+        rows = ctx.index.conn.execute(
+            "SELECT slug, path FROM docs WHERE preset = 'skill' AND broken = 0 "
+            "ORDER BY slug, path"
+        ).fetchall()
+        for slug, path in rows:
+            if is_scoped_skill(path) or slug in seen:
+                continue
+            seen.add(slug)
+            pins.append(SkillSource(name=slug, declared=path))
     if ctx.role_mode:
         declared_role = ctx.pack.operating.roles.get(role_name)
         if declared_role is not None:

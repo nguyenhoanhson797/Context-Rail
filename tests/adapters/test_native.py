@@ -19,7 +19,6 @@ def test_native_harnesses_write_their_own_files(approved_store: Path) -> None:
     root = approved_store.parent
     expected = {
         "CLAUDE.md",
-        ".claude/agents/cto.md",
         ".claude/agents/implementer.md",
         ".claude/agents/reviewer.md",
         ".cursor/rules/context-rail.mdc",
@@ -30,8 +29,9 @@ def test_native_harnesses_write_their_own_files(approved_store: Path) -> None:
         assert (root / rel).is_file(), rel
     claude = (root / "CLAUDE.md").read_text(encoding="utf-8")
     assert "CONTEXT-RAIL-START" in claude
-    agent = (root / ".claude/agents/cto.md").read_text(encoding="utf-8")
-    assert agent.startswith("---\nname: context-rail-cto\n")
+    assert not (root / ".claude/agents/cto.md").exists()
+    agent = (root / ".claude/agents/implementer.md").read_text(encoding="utf-8")
+    assert agent.startswith("---\nname: context-rail-implementer\n")
     assert "model:" in agent
     assert "CONTEXT-RAIL-START" in agent
     cursor = (root / ".cursor/rules/context-rail.mdc").read_text(encoding="utf-8")

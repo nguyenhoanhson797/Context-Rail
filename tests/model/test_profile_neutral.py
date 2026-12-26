@@ -69,7 +69,7 @@ def shipped_profiles() -> list[tuple[str, str, str]]:
     found = []
     for pack in PACKS:
         folder = resources.files("context_rail").joinpath("packs", pack, "profiles")
-        for role in ("cto", "implementer", "reviewer"):
+        for role in ("implementer", "reviewer"):
             found.append((pack, role, folder.joinpath(f"{role}.md").read_text(encoding="utf-8")))
     return found
 
@@ -84,11 +84,11 @@ def test_shipped_profiles_parse_and_name_no_runtime(pack: str, role: str, text: 
     lowered = body.lower()
     for word in FORBIDDEN_WORDS:
         assert word not in lowered, (pack, role, word)
-    assert "rail work brief" in body or role == "cto"
+    assert "rail work brief" in body
 
 
 def test_shipped_profiles_cover_every_pack_and_role() -> None:
-    assert len(shipped_profiles()) == len(PACKS) * 3
+    assert len(shipped_profiles()) == len(PACKS) * 2
 
 
 def test_skill_allowed_tools_is_free_form(tmp_path: Any) -> None:

@@ -11,7 +11,6 @@ from helpers import record_inventory, serve_ui, tree_bytes, ui_call
 _LEGACY_EVENTS = ("01JLEGACYEVENT00000000001", "01JLEGACYEVENT00000000002")
 _HARNESS_FILES = {
     "CLAUDE.md",
-    ".claude/agents/cto.md",
     ".claude/agents/implementer.md",
     ".claude/agents/reviewer.md",
     ".cursor/rules/context-rail.mdc",
